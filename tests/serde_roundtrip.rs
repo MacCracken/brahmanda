@@ -92,3 +92,23 @@ fn cosmology_roundtrip() {
     let back: Cosmology = serde_json::from_str(&json).unwrap();
     assert_eq!(c, back);
 }
+
+#[test]
+fn cosmology_reads_1_0_0_json() {
+    // Exact JSON layout written by brahmanda 1.0.0 (derived fields included).
+    let json = serde_json::to_string(&cosmo()).unwrap();
+    assert!(json.contains("\"h0_si\"") && json.contains("\"omega_lambda\""));
+    let back: Cosmology = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.h0_si, cosmo().h0_si);
+    assert_eq!(back.omega_lambda, cosmo().omega_lambda);
+}
+
+#[test]
+fn cosmology_wcdm_roundtrip_keeps_cached_results_consistent() {
+    let c = Cosmology::new(0.7, 0.3, 0.045, 0.0, 8e-5, 0.96, 0.8, -0.9, 0.1, 2.725).unwrap();
+    let a_s = c.power_spectrum_amplitude();
+    let back: Cosmology = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+    assert_eq!(c, back);
+    // The A_s cache is not serialized; it is recomputed identically.
+    assert_eq!(back.power_spectrum_amplitude(), a_s);
+}

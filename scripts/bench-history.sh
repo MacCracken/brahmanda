@@ -39,15 +39,18 @@ parse_benchmarks() {
             local mid=$(echo "$bracket" | awk '{print $3}')
             local unit=$(echo "$bracket" | awk '{print $4}')
 
-            # Normalize to nanoseconds
-            local ns="$mid"
+            # Normalize to nanoseconds (awk is POSIX; bc is often not installed)
+            local scale
             case "$unit" in
-                ps)  ns=$(echo "$mid * 0.001" | bc -l 2>/dev/null || echo "$mid") ;;
-                ns)  ns="$mid" ;;
-                "µs"|us) ns=$(echo "$mid * 1000" | bc -l 2>/dev/null || echo "$mid") ;;
-                ms)  ns=$(echo "$mid * 1000000" | bc -l 2>/dev/null || echo "$mid") ;;
-                s)   ns=$(echo "$mid * 1000000000" | bc -l 2>/dev/null || echo "$mid") ;;
+                ps) scale=0.001 ;;
+                ns) scale=1 ;;
+                "µs"|us) scale=1000 ;;
+                ms) scale=1000000 ;;
+                s)  scale=1000000000 ;;
+                *)  scale=1 ;;
             esac
+            local ns
+            ns=$(awk -v m="$mid" -v s="$scale" 'BEGIN { printf "%.6g", m * s }')
 
             if [ -n "$current_name" ] && [ -n "$ns" ]; then
                 echo "$TIMESTAMP,$COMMIT,$BRANCH,$current_name,$ns,$unit"
@@ -75,26 +78,19 @@ fi
     echo ""
     echo "> Last run: $TIMESTAMP | Commit: \`$COMMIT\` | Branch: \`$BRANCH\` | Samples: $SAMPLES"
     echo ""
-    echo "| Benchmark | Time | Unit |"
-    echo "|-----------|------|------|"
+    echo "| Benchmark | Time | ns |"
+    echo "|-----------|-----:|---:|"
 
     if [ -n "$NEW_ROWS" ]; then
         echo "$NEW_ROWS" | while IFS=, read -r ts co br name time_ns unit; do
             # Human-readable display
-            if command -v bc &>/dev/null && [ "$time_ns" != "" ]; then
-                if [ "$(echo "$time_ns < 1000" | bc -l 2>/dev/null)" = "1" ]; then
-                    display=$(printf "%.1f ns" "$time_ns")
-                elif [ "$(echo "$time_ns < 1000000" | bc -l 2>/dev/null)" = "1" ]; then
-                    display=$(printf "%.1f µs" "$(echo "$time_ns / 1000" | bc -l)")
-                elif [ "$(echo "$time_ns < 1000000000" | bc -l 2>/dev/null)" = "1" ]; then
-                    display=$(printf "%.1f ms" "$(echo "$time_ns / 1000000" | bc -l)")
-                else
-                    display=$(printf "%.2f s" "$(echo "$time_ns / 1000000000" | bc -l)")
-                fi
-            else
-                display="$time_ns ns"
-            fi
-            echo "| \`$name\` | $display | $unit |"
+            display=$(awk -v t="$time_ns" 'BEGIN {
+                if (t < 1e3)      printf "%.1f ns", t
+                else if (t < 1e6) printf "%.1f µs", t / 1e3
+                else if (t < 1e9) printf "%.1f ms", t / 1e6
+                else              printf "%.2f s",  t / 1e9
+            }')
+            echo "| \`$name\` | $display | $time_ns |"
         done
     fi
 } > "$MD"

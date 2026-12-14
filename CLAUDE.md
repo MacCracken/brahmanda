@@ -6,8 +6,8 @@
 
 - **Type**: Flat library crate
 - **License**: GPL-3.0-only
-- **MSRV**: 1.89
-- **Version**: SemVer 1.0.0
+- **MSRV**: 1.100
+- **Version**: SemVer 1.0.1
 
 ## Consumers
 
@@ -17,7 +17,7 @@ hisab-mimamsa (unified::scale_bridge Scale 5), kiran/joshua (galaxy simulation),
 
 - All cosmological functions take `&Cosmology` — never hardcode parameters
 - Physical constants (C, G, M_sun) live in `constants.rs`; cosmological parameters live in `Cosmology` struct
-- Exact numerical integration via `hisab::calc::integral_adaptive_simpson` for sigma(R) and normalization
+- Exact numerical integration via hisab for sigma(R), its slope and the sigma_8 normalization: composite Gauss-Legendre in ln k (`hisab::calc::integral_gauss_legendre`, 16 panels per e-fold); see docs/adr/001-sigma-quadrature.md
 - Power spectrum amplitude A_s cached per `Cosmology` instance via `OnceLock`
 - Pure math functions (NFW, Sersic, classification) take only physics inputs, no cosmology context
 

@@ -1,4 +1,11 @@
 //! Error types for brahmanda.
+//!
+//! Every error constructed by the crate goes through a `#[cold]` helper in
+//! this module, which also emits a structured [`tracing`] event:
+//!
+//! - `warn!` for rejected inputs (non-finite values, out-of-domain parameters)
+//! - `error!` for computational failures (non-finite results, quadrature or
+//!   root-finding that did not converge)
 
 use thiserror::Error;
 
@@ -41,7 +48,7 @@ pub fn require_finite(value: f64, context: &'static str) -> Result<(), Brahmanda
     if value.is_finite() {
         Ok(())
     } else {
-        Err(BrahmandaError::NonFinite { context, value })
+        Err(non_finite_input(value, context))
     }
 }
 
@@ -74,8 +81,58 @@ pub fn ensure_finite(value: f64, context: &'static str) -> Result<f64, Brahmanda
     if value.is_finite() {
         Ok(value)
     } else {
-        Err(BrahmandaError::Computation(format!(
-            "{context}: result is {value}"
-        )))
+        Err(non_finite_result(value, context))
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn non_finite_input(value: f64, context: &'static str) -> BrahmandaError {
+    tracing::warn!(context, value, "non-finite input rejected");
+    BrahmandaError::NonFinite { context, value }
+}
+
+#[cold]
+#[inline(never)]
+fn non_finite_result(value: f64, context: &'static str) -> BrahmandaError {
+    tracing::error!(context, value, "computation produced a non-finite result");
+    BrahmandaError::Computation(format!("{context}: result is {value}"))
+}
+
+/// Out-of-domain structure / cosmology parameter.
+#[cold]
+#[inline(never)]
+pub(crate) fn invalid_structure(reason: &'static str) -> BrahmandaError {
+    tracing::warn!(reason, "invalid structure parameter");
+    BrahmandaError::InvalidStructure(reason.to_string())
+}
+
+/// Out-of-domain galaxy parameter.
+#[cold]
+#[inline(never)]
+pub(crate) fn invalid_galaxy(reason: &'static str) -> BrahmandaError {
+    tracing::warn!(reason, "invalid galaxy parameter");
+    BrahmandaError::InvalidGalaxy(reason.to_string())
+}
+
+/// Generic computational failure with a static description.
+#[cold]
+#[inline(never)]
+pub(crate) fn computation(
+    context: &'static str,
+    detail: impl core::fmt::Display,
+) -> BrahmandaError {
+    tracing::error!(context, %detail, "computation failed");
+    BrahmandaError::Computation(format!("{context}: {detail}"))
+}
+
+/// Iterative method that did not converge.
+#[cold]
+#[inline(never)]
+pub(crate) fn not_converged(iterations: usize, detail: &'static str) -> BrahmandaError {
+    tracing::error!(iterations, detail, "iteration did not converge");
+    BrahmandaError::ConvergenceFailed {
+        iterations,
+        detail: detail.to_string(),
     }
 }

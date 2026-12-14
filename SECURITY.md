@@ -14,4 +14,5 @@ We will respond within 48 hours and aim to release a fix within 7 days.
 
 | Version | Supported |
 |---------|-----------|
-| 0.1.x   | Yes       |
+| 1.0.x   | Yes       |
+| 0.1.x   | No        |

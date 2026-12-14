@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{BrahmandaError, ensure_finite, require_finite};
+use crate::error::{BrahmandaError, ensure_finite, invalid_galaxy, require_finite};
 
 /// Hubble classification of galaxy morphology.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -55,8 +55,14 @@ pub struct GalaxyProperties {
 ///
 /// Returns the intensity ratio I(R)/I_e.
 ///
+/// b_n (defined by γ(2n, b_n) = Γ(2n)/2, so that R_e encloses half the
+/// light) uses the Ciotti & Bertin (1999) expansion
+/// b_n ≈ 2n − 1/3 + 4/(405n) + 46/(25515n²) for n ≥ 1 (relative error
+/// ≤ 4×10⁻⁶; 5×10⁻⁷ at n = 1, 1.3×10⁻⁷ at n = 4) and is solved exactly
+/// (≈ 10⁻¹⁵) for n < 1, where the asymptotic series degrades.
+///
 /// # Arguments
-/// * `r` — Galactocentric radius.
+/// * `r` — Galactocentric radius (≥ 0).
 /// * `r_e` — Effective (half-light) radius (same units as r).
 /// * `n` — Sersic index (must be > 0).
 ///
@@ -77,14 +83,84 @@ pub fn sersic_profile(r: f64, r_e: f64, n: f64) -> Result<f64, BrahmandaError> {
     require_finite(r_e, "sersic_profile")?;
     require_finite(n, "sersic_profile")?;
     if r_e <= 0.0 || n <= 0.0 {
-        return Err(BrahmandaError::InvalidGalaxy(
-            "sersic_profile: r_e and n must be positive".to_string(),
-        ));
+        return Err(invalid_galaxy("sersic_profile: r_e and n must be positive"));
     }
-    // Approximation: b_n ≈ 2n - 1/3 + 4/(405n) (Ciotti & Bertin 1999)
-    let b_n = 2.0 * n - 1.0 / 3.0 + 4.0 / (405.0 * n);
+    if r < 0.0 {
+        return Err(invalid_galaxy("sersic_profile: r must be non-negative"));
+    }
+    let b_n = sersic_b(n);
     let ratio = (r / r_e).powf(1.0 / n);
     ensure_finite((-b_n * (ratio - 1.0)).exp(), "sersic_profile")
+}
+
+/// Sersic b_n, defined by γ(2n, b_n) = Γ(2n)/2.
+///
+/// For n ≥ 1, the Ciotti & Bertin (1999) expansion through the n⁻² term
+/// (relative error ≤ 4×10⁻⁶). Below n = 1 that asymptotic series degrades
+/// (7×10⁻⁴ at n = 0.5), so b_n is solved exactly by Newton iteration in
+/// ln b on the regularized incomplete gamma function (≤ 6 iterations).
+#[inline]
+fn sersic_b(n: f64) -> f64 {
+    if n >= 1.0 {
+        2.0 * n - 1.0 / 3.0 + 4.0 / (405.0 * n) + 46.0 / (25_515.0 * n * n)
+    } else {
+        sersic_b_exact(n)
+    }
+}
+
+/// Solve P(2n, b) = 1/2 for b, with P the regularized lower incomplete gamma.
+///
+/// With a = 2n and S(x) = Σ_k x^k / ((a+1)…(a+k)),
+/// ln P = a ln x − x − ln Γ(a+1) + ln S and d ln P / d ln x = a / S.
+/// ln P is concave in ln x and the start point (the root of its small-x
+/// linearization) lies left of the root, so Newton converges monotonically.
+#[cold]
+fn sersic_b_exact(n: f64) -> f64 {
+    let a = 2.0 * n;
+    let ln_gamma_a1 = ln_gamma_1_to_3(a + 1.0);
+    let ln_half = -std::f64::consts::LN_2;
+    let mut u = (ln_half + ln_gamma_a1) / a;
+    for _ in 0..60 {
+        let x = u.exp();
+        // S(x); for b < a + 1 (always the case here) the terms shrink geometrically.
+        let (mut term, mut sum, mut k) = (1.0_f64, 1.0_f64, 1.0_f64);
+        while term > 1e-17 * sum {
+            term *= x / (a + k);
+            sum += term;
+            k += 1.0;
+        }
+        let f = a * u - x - ln_gamma_a1 + sum.ln() - ln_half;
+        let du = -f * sum / a;
+        u += du;
+        if du.abs() < 1e-14 {
+            break;
+        }
+    }
+    u.exp()
+}
+
+/// ln Γ(x) for 1 ≤ x ≤ 3: Lanczos approximation (g = 7, 9 terms), absolute
+/// error < 5×10⁻¹⁵ on that range. (`f64::ln_gamma` is not stable in std.)
+fn ln_gamma_1_to_3(x: f64) -> f64 {
+    const G: f64 = 7.0;
+    const P: [f64; 9] = [
+        0.999_999_999_999_809_9,
+        676.520_368_121_885_1,
+        -1_259.139_216_722_402_8,
+        771.323_428_777_653_1,
+        -176.615_029_162_140_6,
+        12.507_343_278_686_905,
+        -0.138_571_095_265_720_12,
+        9.984_369_578_019_572e-6,
+        1.505_632_735_149_311_6e-7,
+    ];
+    let x = x - 1.0;
+    let t = x + G + 0.5;
+    let mut sum = P[0];
+    for (i, &p) in P.iter().enumerate().skip(1) {
+        sum += p / (x + i as f64);
+    }
+    0.5 * (2.0 * std::f64::consts::PI).ln() + (x + 0.5) * t.ln() - t + sum.ln()
 }
 
 /// Faber-Jackson relation: L ∝ σ⁴ (for elliptical galaxies).
@@ -107,8 +183,8 @@ pub fn faber_jackson_ratio(sigma: f64, sigma_ref: f64) -> Result<f64, BrahmandaE
     require_finite(sigma, "faber_jackson_ratio")?;
     require_finite(sigma_ref, "faber_jackson_ratio")?;
     if sigma <= 0.0 || sigma_ref <= 0.0 {
-        return Err(BrahmandaError::InvalidGalaxy(
-            "faber_jackson_ratio: dispersions must be positive".to_string(),
+        return Err(invalid_galaxy(
+            "faber_jackson_ratio: dispersions must be positive",
         ));
     }
     ensure_finite((sigma / sigma_ref).powi(4), "faber_jackson_ratio")
@@ -131,8 +207,8 @@ pub fn tully_fisher_ratio(v_rot: f64, v_ref: f64, alpha: f64) -> Result<f64, Bra
     require_finite(v_ref, "tully_fisher_ratio")?;
     require_finite(alpha, "tully_fisher_ratio")?;
     if v_rot <= 0.0 || v_ref <= 0.0 {
-        return Err(BrahmandaError::InvalidGalaxy(
-            "tully_fisher_ratio: velocities must be positive".to_string(),
+        return Err(invalid_galaxy(
+            "tully_fisher_ratio: velocities must be positive",
         ));
     }
     ensure_finite((v_rot / v_ref).powf(alpha), "tully_fisher_ratio")
@@ -186,9 +262,7 @@ pub fn mass_metallicity_tremonti(log_m_star: f64) -> Result<f64, BrahmandaError>
 pub fn mass_metallicity_z(log_m_star: f64, z: f64) -> Result<f64, BrahmandaError> {
     require_finite(z, "mass_metallicity_z")?;
     if z < 0.0 {
-        return Err(BrahmandaError::InvalidGalaxy(
-            "mass_metallicity_z: z must be non-negative".to_string(),
-        ));
+        return Err(invalid_galaxy("mass_metallicity_z: z must be non-negative"));
     }
     let mzr_0 = mass_metallicity_tremonti(log_m_star)?;
     ensure_finite(mzr_0 - 0.3 * z, "mass_metallicity_z")
@@ -213,8 +287,8 @@ pub fn mass_metallicity_z(log_m_star: f64, z: f64) -> Result<f64, BrahmandaError
 pub fn sfr_density_madau_dickinson(z: f64) -> Result<f64, BrahmandaError> {
     require_finite(z, "sfr_density_madau_dickinson")?;
     if z < 0.0 {
-        return Err(BrahmandaError::InvalidGalaxy(
-            "sfr_density_madau_dickinson: z must be non-negative".to_string(),
+        return Err(invalid_galaxy(
+            "sfr_density_madau_dickinson: z must be non-negative",
         ));
     }
     let opz = 1.0 + z;
@@ -227,9 +301,11 @@ pub fn sfr_density_madau_dickinson(z: f64) -> Result<f64, BrahmandaError> {
 /// ρ*(z) = ∫_z^∞ ρ_SFR(z') |dt/dz'| dz'
 ///
 /// Approximate: integrates from z to z_max=10 using the SFR density
-/// and cosmic time relation |dt/dz| = 1/((1+z)H(z)).
+/// and cosmic time relation |dt/dz| = 1/((1+z)H(z)). Returns 0 for z ≥ 10.
 ///
-/// Returns stellar mass density in M_sun Mpc⁻³.
+/// Returns the stellar mass formed, in M_sun Mpc⁻³. No return fraction is
+/// applied: Madau & Dickinson's (2014) surviving stellar mass density is
+/// (1 − R) times this, with R = 0.27 for a Salpeter IMF.
 ///
 /// ```
 /// use brahmanda::Cosmology;
@@ -241,14 +317,15 @@ pub fn sfr_density_madau_dickinson(z: f64) -> Result<f64, BrahmandaError> {
 /// assert!(rho_0 > rho_2, "more stars at z=0 than z=2");
 /// assert!(rho_0 > 1e7, "ρ*(z=0) should be substantial");
 /// ```
+#[tracing::instrument(level = "trace", skip(cosmo))]
 pub fn stellar_mass_density(
     z: f64,
     cosmo: &crate::cosmology::Cosmology,
 ) -> Result<f64, BrahmandaError> {
     require_finite(z, "stellar_mass_density")?;
     if z < 0.0 {
-        return Err(BrahmandaError::InvalidGalaxy(
-            "stellar_mass_density: z must be non-negative".to_string(),
+        return Err(invalid_galaxy(
+            "stellar_mass_density: z must be non-negative",
         ));
     }
 
@@ -257,28 +334,17 @@ pub fn stellar_mass_density(
         return Ok(0.0);
     }
 
-    let n = 200_usize;
-    let dz = (z_max - z) / n as f64;
-    let mut sum = 0.0;
-
-    let h0_per_yr = cosmo.h0_si * 3.15576e7; // s⁻¹ → yr⁻¹
-
-    for i in 0..n {
-        let z0 = z + i as f64 * dz;
-        let z1 = z0 + dz / 2.0;
-        let z2 = z0 + dz;
-
-        let integrand = |zz: f64| -> Result<f64, BrahmandaError> {
+    let h0_per_yr = cosmo.h0_si * 3.155_76e7; // s⁻¹ → yr⁻¹
+    let sum = crate::power_spectrum::simpson(
+        |zz| {
             let sfr = sfr_density_madau_dickinson(zz)?;
             let e = crate::power_spectrum::hubble_parameter_ratio(zz, cosmo)?;
             Ok(sfr / ((1.0 + zz) * h0_per_yr * e))
-        };
-
-        let f0 = integrand(z0)?;
-        let f1 = integrand(z1)?;
-        let f2 = integrand(z2)?;
-        sum += (dz / 6.0) * (f0 + 4.0 * f1 + f2);
-    }
+        },
+        z,
+        z_max,
+        200,
+    )?;
 
     ensure_finite(sum, "stellar_mass_density")
 }
@@ -408,5 +474,70 @@ mod tests {
     fn test_stellar_mass_density_invalid() {
         let cosmo = crate::Cosmology::planck2018();
         assert!(stellar_mass_density(-1.0, &cosmo).is_err());
+    }
+
+    #[test]
+    fn test_sersic_b_reference() {
+        // Exact b_n from γ(2n, b) = Γ(2n)/2 (bisection on the incomplete gamma
+        // in stdlib Python with math.lgamma).
+        for (n, exact, tol) in [
+            (0.02, 1.728_164_683_942_634_2e-8, 1e-12),
+            (0.05, 5.933_911_044_602_232e-4, 1e-12),
+            (0.1, 0.020_746_339_192_824_793, 1e-12),
+            (0.2, 0.145_078_141_643_435_35, 1e-12),
+            (0.3, 0.315_702_017_016_108, 1e-12),
+            (0.36, 0.426_062_166_786_737_14, 1e-12),
+            (0.5, std::f64::consts::LN_2, 1e-12),
+            (0.75, 1.182_986_942_187_668_9, 1e-12),
+            (0.99, 1.658_482_609_081_207_5, 1e-12),
+            (1.0, 1.678_346_990_017, 1e-6),
+            (2.0, 3.672_060_748_851, 2e-6),
+            (4.0, 7.669_249_442_501, 2e-7),
+            (8.0, 15.667_929_544_317, 1e-8),
+        ] {
+            let b = sersic_b(n);
+            assert!((b / exact - 1.0).abs() < tol, "b({n}) = {b}, exact {exact}");
+        }
+    }
+
+    #[test]
+    fn test_sersic_b_positive_and_monotonic() {
+        // The 1.0.0 series was negative for 0.04 < n < 0.13, making the
+        // profile rise outward.
+        let mut prev = 0.0;
+        for i in 1..=300 {
+            let n = f64::from(i) * 0.01;
+            let b = sersic_b(n);
+            assert!(b > prev, "b({n}) = {b} not increasing");
+            prev = b;
+        }
+        // Switch-over at n = 1 is continuous to the series' accuracy.
+        let jump = sersic_b(1.0) / sersic_b(1.0 - 1e-12) - 1.0;
+        assert!(jump.abs() < 1e-6, "jump at n = 1: {jump:e}");
+    }
+
+    #[test]
+    fn test_ln_gamma_reference() {
+        // Γ(1) = Γ(2) = 1, Γ(3) = 2, Γ(1.5) = √π/2
+        assert!(ln_gamma_1_to_3(1.0).abs() < 5e-15);
+        assert!(ln_gamma_1_to_3(2.0).abs() < 5e-15);
+        assert!((ln_gamma_1_to_3(3.0) - std::f64::consts::LN_2).abs() < 5e-15);
+        let half_sqrt_pi = (std::f64::consts::PI.sqrt() / 2.0).ln();
+        assert!((ln_gamma_1_to_3(1.5) - half_sqrt_pi).abs() < 5e-15);
+    }
+
+    #[test]
+    fn test_sersic_half_light_at_re() {
+        // n = 0.5 is a Gaussian with b = ln 2 exactly: I(0)/I_e = 2.
+        let i0 = sersic_profile(0.0, 1.0, 0.5).unwrap();
+        assert!((i0 - 2.0).abs() < 2e-3, "I(0)/I_e = {i0}");
+    }
+
+    #[test]
+    fn test_sersic_negative_radius_rejected() {
+        assert!(matches!(
+            sersic_profile(-1.0, 1.0, 4.0),
+            Err(BrahmandaError::InvalidGalaxy(_))
+        ));
     }
 }

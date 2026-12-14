@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::{G, KPC_M, M_SUN, MPC_M};
 use crate::cosmology::Cosmology;
-use crate::error::{BrahmandaError, ensure_finite, require_finite};
+use crate::error::{BrahmandaError, computation, ensure_finite, invalid_structure, require_finite};
 use crate::power_spectrum;
 
 /// Mean matter density in M_sun / (Mpc/h)³.
@@ -39,8 +39,8 @@ pub fn nfw_density(r: f64, rho_s: f64, r_s: f64) -> Result<f64, BrahmandaError> 
     require_finite(rho_s, "nfw_density")?;
     require_finite(r_s, "nfw_density")?;
     if r <= 0.0 || rho_s <= 0.0 || r_s <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "nfw_density: r, rho_s, r_s must be positive".to_string(),
+        return Err(invalid_structure(
+            "nfw_density: r, rho_s, r_s must be positive",
         ));
     }
     let x = r / r_s;
@@ -64,8 +64,8 @@ pub fn nfw_enclosed_mass(r: f64, rho_s: f64, r_s: f64) -> Result<f64, BrahmandaE
     require_finite(rho_s, "nfw_enclosed_mass")?;
     require_finite(r_s, "nfw_enclosed_mass")?;
     if r <= 0.0 || rho_s <= 0.0 || r_s <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "nfw_enclosed_mass: r, rho_s, r_s must be positive".to_string(),
+        return Err(invalid_structure(
+            "nfw_enclosed_mass: r, rho_s, r_s must be positive",
         ));
     }
     let x = r / r_s;
@@ -100,7 +100,8 @@ pub fn nfw_circular_velocity(
 ///
 /// R_vir = [3 M_vir / (4π × Δ_vir × ρ_crit)]^(1/3)
 ///
-/// Uses Δ_vir = 200 (standard definition).
+/// Uses Δ = 200 relative to the critical density today (M200c at z = 0),
+/// the definition the Dutton & Maccio (2014) concentrations refer to.
 ///
 /// ```
 /// use brahmanda::Cosmology;
@@ -113,9 +114,7 @@ pub fn nfw_circular_velocity(
 pub fn virial_radius(m_vir_msun: f64, cosmo: &Cosmology) -> Result<f64, BrahmandaError> {
     require_finite(m_vir_msun, "virial_radius")?;
     if m_vir_msun <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "virial_radius: mass must be positive".to_string(),
-        ));
+        return Err(invalid_structure("virial_radius: mass must be positive"));
     }
     let delta = 200.0;
     let m_kg = m_vir_msun * M_SUN;
@@ -126,7 +125,8 @@ pub fn virial_radius(m_vir_msun: f64, cosmo: &Cosmology) -> Result<f64, Brahmand
 
 /// Concentration parameter: c = R_vir / r_s.
 ///
-/// Uses Dutton & Maccio (2014) fitting formula.
+/// Uses the Dutton & Maccio (2014) NFW fit for Δ = 200c at z = 0:
+/// log₁₀ c = 0.905 − 0.101 log₁₀(M / 10¹² h⁻¹ M_sun).
 ///
 /// ```
 /// use brahmanda::Cosmology;
@@ -142,8 +142,8 @@ pub fn concentration_dutton_maccio(
 ) -> Result<f64, BrahmandaError> {
     require_finite(m_vir_msun, "concentration_dutton_maccio")?;
     if m_vir_msun <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "concentration_dutton_maccio: mass must be positive".to_string(),
+        return Err(invalid_structure(
+            "concentration_dutton_maccio: mass must be positive",
         ));
     }
     let log_m = (m_vir_msun / (1e12 / cosmo.h)).log10();
@@ -207,8 +207,8 @@ pub const DELTA_C: f64 = 1.686;
 pub fn lagrangian_radius(m_msun: f64, cosmo: &Cosmology) -> Result<f64, BrahmandaError> {
     require_finite(m_msun, "lagrangian_radius")?;
     if m_msun <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "lagrangian_radius: mass must be positive".to_string(),
+        return Err(invalid_structure(
+            "lagrangian_radius: mass must be positive",
         ));
     }
     let m_kg = m_msun * M_SUN;
@@ -233,29 +233,27 @@ pub fn peak_height(m_msun: f64, z: f64, cosmo: &Cosmology) -> Result<f64, Brahma
     ensure_finite(DELTA_C / sigma, "peak_height")
 }
 
-/// Convert a multiplicity function f(ν) value to dn/dlnM (h³/Mpc³).
+/// dn/dlnM (h³/Mpc³) for a multiplicity function f(ν):
 ///
-/// dn/dlnM = (ρ̄_m / M) × |dlnσ/dlnM| × f(ν)
+/// dn/dlnM = (ρ̄_m / M) × |dlnσ/dlnM| × f(ν), ν = δ_c/σ(M, z),
 ///
-/// Computes exact |dlnσ/dlnM| via finite-difference of σ(R).
-fn mass_function_from_fnu(
-    f_nu: f64,
+/// with dlnσ/dlnM = (1/3) dlnσ/dlnR from its own integral
+/// ([`power_spectrum::sigma_and_log_slope`]).
+fn mass_function(
     m_msun: f64,
     z: f64,
     cosmo: &Cosmology,
+    f_nu: impl Fn(f64) -> f64,
 ) -> Result<f64, BrahmandaError> {
     let r = lagrangian_radius(m_msun, cosmo)?;
-    let dr = r * 0.01;
-    let s_lo = power_spectrum::sigma_r(r - dr, z, cosmo)?;
-    let s_hi = power_spectrum::sigma_r(r + dr, z, cosmo)?;
-    let dlns_dlnr = (s_hi.ln() - s_lo.ln()) / ((r + dr).ln() - (r - dr).ln());
-    // dlnσ/dlnM = dlnσ/dlnR × dlnR/dlnM = dlnσ/dlnR / 3
+    let (sigma, dlns_dlnr) = power_spectrum::sigma_and_log_slope(r, z, cosmo)?;
+    let nu = DELTA_C / sigma;
+    // dlnR/dlnM = 1/3
     let dlns_dlnm = dlns_dlnr / 3.0;
-
     let rho_m = mean_matter_density_h2(cosmo);
     ensure_finite(
-        (rho_m / m_msun) * dlns_dlnm.abs() * f_nu,
-        "mass_function_from_fnu",
+        (rho_m / m_msun) * dlns_dlnm.abs() * f_nu(nu),
+        "mass_function",
     )
 }
 
@@ -270,6 +268,7 @@ fn mass_function_from_fnu(
 /// let n_high = press_schechter_dndlnm(1e14, 0.0, &cosmo).unwrap();
 /// assert!(n_low > n_high);
 /// ```
+#[tracing::instrument(level = "trace", skip(cosmo))]
 pub fn press_schechter_dndlnm(
     m_msun: f64,
     z: f64,
@@ -278,14 +277,14 @@ pub fn press_schechter_dndlnm(
     require_finite(m_msun, "press_schechter_dndlnm")?;
     require_finite(z, "press_schechter_dndlnm")?;
     if m_msun <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "press_schechter_dndlnm: mass must be positive".to_string(),
+        return Err(invalid_structure(
+            "press_schechter_dndlnm: mass must be positive",
         ));
     }
 
-    let nu = peak_height(m_msun, z, cosmo)?;
-    let f_nu = (2.0 / PI).sqrt() * nu * (-nu * nu / 2.0).exp();
-    mass_function_from_fnu(f_nu, m_msun, z, cosmo)
+    mass_function(m_msun, z, cosmo, |nu| {
+        (2.0 / PI).sqrt() * nu * (-nu * nu / 2.0).exp()
+    })
 }
 
 /// Linear halo bias — Mo & White (1996).
@@ -327,21 +326,20 @@ pub const ST_BIG_A: f64 = 0.3222;
 /// let n_ps = press_schechter_dndlnm(1e15, 0.0, &cosmo).unwrap();
 /// assert!(n_st > n_ps);
 /// ```
+#[tracing::instrument(level = "trace", skip(cosmo))]
 pub fn sheth_tormen_dndlnm(m_msun: f64, z: f64, cosmo: &Cosmology) -> Result<f64, BrahmandaError> {
     require_finite(m_msun, "sheth_tormen_dndlnm")?;
     require_finite(z, "sheth_tormen_dndlnm")?;
     if m_msun <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "sheth_tormen_dndlnm: mass must be positive".to_string(),
+        return Err(invalid_structure(
+            "sheth_tormen_dndlnm: mass must be positive",
         ));
     }
 
-    let nu = peak_height(m_msun, z, cosmo)?;
-    let a_nu2 = ST_A * nu * nu;
-    let f_nu =
-        ST_BIG_A * (2.0 * ST_A / PI).sqrt() * nu * (1.0 + a_nu2.powf(-ST_P)) * (-a_nu2 / 2.0).exp();
-
-    mass_function_from_fnu(f_nu, m_msun, z, cosmo)
+    mass_function(m_msun, z, cosmo, |nu| {
+        let a_nu2 = ST_A * nu * nu;
+        ST_BIG_A * (2.0 * ST_A / PI).sqrt() * nu * (1.0 + a_nu2.powf(-ST_P)) * (-a_nu2 / 2.0).exp()
+    })
 }
 
 /// Sheth-Tormen linear halo bias.
@@ -365,7 +363,12 @@ pub fn bias_sheth_tormen(m_msun: f64, z: f64, cosmo: &Cosmology) -> Result<f64, 
 // Tinker (2008) mass function & (2010) bias
 // ============================================================
 
-/// Tinker et al. (2008) halo mass function: dn/dlnM.
+/// Tinker et al. (2008) halo mass function: dn/dlnM (h³/Mpc³).
+///
+/// f(σ) = A [(σ/b)^−a + 1] exp(−c/σ²) for Δ = 200 relative to the mean
+/// matter density, with the redshift evolution of Tinker et al. Eqs. 5–8:
+/// A ∝ (1+z)^−0.14, a ∝ (1+z)^−0.06, b ∝ (1+z)^−α,
+/// log₁₀ α = −[0.75 / log₁₀(Δ/75)]^1.2. Calibrated for z ≤ 2.5.
 ///
 /// ```
 /// use brahmanda::Cosmology;
@@ -376,17 +379,13 @@ pub fn bias_sheth_tormen(m_msun: f64, z: f64, cosmo: &Cosmology) -> Result<f64, 
 /// let n_high = tinker08_dndlnm(1e14, 0.0, &cosmo).unwrap();
 /// assert!(n_low > n_high);
 /// ```
+#[tracing::instrument(level = "trace", skip(cosmo))]
 pub fn tinker08_dndlnm(m_msun: f64, z: f64, cosmo: &Cosmology) -> Result<f64, BrahmandaError> {
     require_finite(m_msun, "tinker08_dndlnm")?;
     require_finite(z, "tinker08_dndlnm")?;
     if m_msun <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "tinker08_dndlnm: mass must be positive".to_string(),
-        ));
+        return Err(invalid_structure("tinker08_dndlnm: mass must be positive"));
     }
-
-    let nu = peak_height(m_msun, z, cosmo)?;
-    let sigma = DELTA_C / nu;
 
     let a0 = 0.186;
     let a_a = 1.47;
@@ -395,16 +394,30 @@ pub fn tinker08_dndlnm(m_msun: f64, z: f64, cosmo: &Cosmology) -> Result<f64, Br
 
     let big_a = a0 * (1.0 + z).powf(-0.14);
     let a = a_a * (1.0 + z).powf(-0.06);
-    let log_alpha = -(0.75 / ((z / 2.3).powi(2) + 1.0).log10()).max(-10.0);
-    let b = a_b * (1.0 + z).powf(-10.0_f64.powf(log_alpha));
+    let b = a_b * (1.0 + z).powf(-tinker08_alpha(TINKER_DELTA));
     let c = a_c;
 
-    let f_sigma = big_a * ((sigma / b).powf(-a) + 1.0) * (-c / (sigma * sigma)).exp();
+    mass_function(m_msun, z, cosmo, |nu| {
+        let sigma = DELTA_C / nu;
+        big_a * ((sigma / b).powf(-a) + 1.0) * (-c / (sigma * sigma)).exp()
+    })
+}
 
-    mass_function_from_fnu(f_sigma, m_msun, z, cosmo)
+/// Overdensity Δ (relative to the mean) of the Tinker mass function and bias.
+const TINKER_DELTA: f64 = 200.0;
+
+/// Tinker et al. (2008) Eq. 8: log₁₀ α(Δ) = −[0.75 / log₁₀(Δ/75)]^1.2.
+#[inline]
+fn tinker08_alpha(delta: f64) -> f64 {
+    10.0_f64.powf(-(0.75 / (delta / 75.0).log10()).powf(1.2))
 }
 
 /// Tinker et al. (2010) linear halo bias.
+///
+/// b(ν) = 1 − A ν^a/(ν^a + δ_c^a) + B ν^b + C ν^c with ν = δ_c/σ and the
+/// Δ = 200m coefficients of Tinker et al. (2010) Table 2, y = log₁₀ Δ:
+/// A = 1 + 0.24 y e^−(4/y)⁴, a = 0.44 y − 0.88, B = 0.183, b = 1.5,
+/// C = 0.019 + 0.107 y + 0.19 e^−(4/y)⁴, c = 2.4.
 ///
 /// ```
 /// use brahmanda::Cosmology;
@@ -416,19 +429,23 @@ pub fn tinker08_dndlnm(m_msun: f64, z: f64, cosmo: &Cosmology) -> Result<f64, Br
 /// ```
 pub fn bias_tinker10(m_msun: f64, z: f64, cosmo: &Cosmology) -> Result<f64, BrahmandaError> {
     let nu = peak_height(m_msun, z, cosmo)?;
+    ensure_finite(tinker10_bias_nu(nu, TINKER_DELTA), "bias_tinker10")
+}
 
-    let big_a = 1.005;
-    let a_a = 0.378;
+/// Tinker et al. (2010) b(ν) for overdensity Δ (relative to the mean).
+#[inline]
+fn tinker10_bias_nu(nu: f64, delta: f64) -> f64 {
+    let y = delta.log10();
+    let damp = (-(4.0 / y).powi(4)).exp();
+    let big_a = 1.0 + 0.24 * y * damp;
+    let a = 0.44 * y - 0.88;
     let big_b = 0.183;
-    let a_b = 1.5;
-    let big_c = 0.265;
-    let a_c = 2.4;
+    let b = 1.5;
+    let big_c = 0.019 + 0.107 * y + 0.19 * damp;
+    let c = 2.4;
 
-    let nu_a = nu.powf(a_a);
-    let b = 1.0 - big_a * nu_a / (nu_a + DELTA_C.powf(a_a))
-        + big_b * nu.powf(a_b)
-        + big_c * nu.powf(a_c);
-    ensure_finite(b, "bias_tinker10")
+    let nu_a = nu.powf(a);
+    1.0 - big_a * nu_a / (nu_a + DELTA_C.powf(a)) + big_b * nu.powf(b) + big_c * nu.powf(c)
 }
 
 // ============================================================
@@ -437,7 +454,8 @@ pub fn bias_tinker10(m_msun: f64, z: f64, cosmo: &Cosmology) -> Result<f64, Brah
 
 /// Halo mass accretion history — Wechsler et al. (2002).
 ///
-/// M(z) = M₀ × exp(-α × z)
+/// M(z) = M₀ × exp(-α × z), with α = 2 a_c (Wechsler et al. Eq. 3, S = 2);
+/// see [`accretion_rate_from_concentration`].
 ///
 /// ```
 /// use brahmanda::halo::mass_accretion_wechsler;
@@ -451,35 +469,39 @@ pub fn mass_accretion_wechsler(m0_msun: f64, z: f64, alpha: f64) -> Result<f64, 
     require_finite(z, "mass_accretion_wechsler")?;
     require_finite(alpha, "mass_accretion_wechsler")?;
     if m0_msun <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "mass_accretion_wechsler: mass must be positive".to_string(),
+        return Err(invalid_structure(
+            "mass_accretion_wechsler: mass must be positive",
         ));
     }
     if alpha <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "mass_accretion_wechsler: alpha must be positive".to_string(),
+        return Err(invalid_structure(
+            "mass_accretion_wechsler: alpha must be positive",
         ));
     }
     ensure_finite(m0_msun * (-alpha * z).exp(), "mass_accretion_wechsler")
 }
 
-/// Accretion rate parameter α from concentration.
+/// Accretion rate parameter α from concentration — Wechsler et al. (2002).
+///
+/// The formation epoch is a_c = c₁/c_vir with c₁ = 4.1 (at a = 1), and the
+/// accretion history M(z) = M₀ exp(−S a_c z) has S = 2, so α = 8.2 / c_vir.
+/// More concentrated halos formed earlier and grow more slowly today.
 ///
 /// ```
 /// use brahmanda::halo::accretion_rate_from_concentration;
 ///
-/// let alpha = accretion_rate_from_concentration(8.0).unwrap();
-/// assert!(alpha > 1.0 && alpha < 3.0);
+/// let alpha = accretion_rate_from_concentration(8.2).unwrap();
+/// assert!((alpha - 1.0).abs() < 1e-12);
 /// ```
 #[inline]
 pub fn accretion_rate_from_concentration(c: f64) -> Result<f64, BrahmandaError> {
     require_finite(c, "accretion_rate_from_concentration")?;
     if c <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "accretion_rate_from_concentration: c must be positive".to_string(),
+        return Err(invalid_structure(
+            "accretion_rate_from_concentration: c must be positive",
         ));
     }
-    ensure_finite(c / 4.1, "accretion_rate_from_concentration")
+    ensure_finite(2.0 * 4.1 / c, "accretion_rate_from_concentration")
 }
 
 /// Halo mass accretion history — McBride et al. (2009).
@@ -504,13 +526,13 @@ pub fn mass_accretion_mcbride(
     require_finite(beta, "mass_accretion_mcbride")?;
     require_finite(gamma, "mass_accretion_mcbride")?;
     if m0_msun <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "mass_accretion_mcbride: mass must be positive".to_string(),
+        return Err(invalid_structure(
+            "mass_accretion_mcbride: mass must be positive",
         ));
     }
     if gamma <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "mass_accretion_mcbride: gamma must be positive".to_string(),
+        return Err(invalid_structure(
+            "mass_accretion_mcbride: gamma must be positive",
         ));
     }
     ensure_finite(
@@ -542,8 +564,8 @@ pub fn schechter_smf(
     require_finite(phi_star, "schechter_smf")?;
     require_finite(alpha, "schechter_smf")?;
     if phi_star <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "schechter_smf: phi_star must be positive".to_string(),
+        return Err(invalid_structure(
+            "schechter_smf: phi_star must be positive",
         ));
     }
 
@@ -553,6 +575,9 @@ pub fn schechter_smf(
 }
 
 /// Cumulative stellar mass function n(>M*).
+///
+/// n(>M*) = ∫ φ(log M*) d log M* from `log_m_star_min` to log M*₀ + 4
+/// (200 Simpson panels), in the units of `phi_star`.
 ///
 /// ```
 /// use brahmanda::halo::schechter_cumulative;
@@ -568,29 +593,28 @@ pub fn schechter_cumulative(
     alpha: f64,
 ) -> Result<f64, BrahmandaError> {
     require_finite(log_m_star_min, "schechter_cumulative")?;
+    require_finite(log_m_star_0, "schechter_cumulative")?;
     let log_max = log_m_star_0 + 4.0;
     if log_m_star_min >= log_max {
         return Ok(0.0);
     }
 
-    let n = 200_usize;
-    let dlog = (log_max - log_m_star_min) / n as f64;
-    let mut sum = 0.0;
-
-    for i in 0..n {
-        let l0 = log_m_star_min + i as f64 * dlog;
-        let l1 = l0 + dlog / 2.0;
-        let l2 = l0 + dlog;
-        let f0 = schechter_smf(l0, log_m_star_0, phi_star, alpha)?;
-        let f1 = schechter_smf(l1, log_m_star_0, phi_star, alpha)?;
-        let f2 = schechter_smf(l2, log_m_star_0, phi_star, alpha)?;
-        sum += (dlog / 6.0) * (f0 + 4.0 * f1 + f2);
-    }
-
-    ensure_finite(sum, "schechter_cumulative")
+    let n = power_spectrum::simpson(
+        |l| schechter_smf(l, log_m_star_0, phi_star, alpha),
+        log_m_star_min,
+        log_max,
+        200,
+    )?;
+    ensure_finite(n, "schechter_cumulative")
 }
 
 /// Subhalo abundance matching — stellar mass from halo mass.
+///
+/// Finds log₁₀ M* such that n_gal(>M*) from [`schechter_cumulative`] equals
+/// the cumulative abundance of halos above `m_halo_msun` (Press-Schechter,
+/// integrated up to 10¹⁶ M_sun). Halo abundances are in h³/Mpc³, so
+/// `phi_star` must be given per (Mpc/h)³ per dex; the result is searched in
+/// log₁₀ M* ∈ [6, log M*₀ + 3].
 ///
 /// ```
 /// use brahmanda::Cosmology;
@@ -600,6 +624,7 @@ pub fn schechter_cumulative(
 /// let log_ms = sham_stellar_mass(1e12, 0.0, 10.65, 4.5e-3, -1.2, &cosmo).unwrap();
 /// assert!(log_ms > 9.0 && log_ms < 12.0);
 /// ```
+#[tracing::instrument(level = "debug", skip(cosmo))]
 pub fn sham_stellar_mass(
     m_halo_msun: f64,
     z: f64,
@@ -610,44 +635,49 @@ pub fn sham_stellar_mass(
 ) -> Result<f64, BrahmandaError> {
     require_finite(m_halo_msun, "sham_stellar_mass")?;
     require_finite(z, "sham_stellar_mass")?;
+    require_finite(log_m_star_0, "sham_stellar_mass")?;
+    require_finite(phi_star, "sham_stellar_mass")?;
+    require_finite(alpha, "sham_stellar_mass")?;
     if m_halo_msun <= 0.0 {
-        return Err(BrahmandaError::InvalidStructure(
-            "sham_stellar_mass: halo mass must be positive".to_string(),
+        return Err(invalid_structure(
+            "sham_stellar_mass: halo mass must be positive",
+        ));
+    }
+    const LOG_M_HALO_MAX: f64 = 16.0;
+    let log_m_h = m_halo_msun.log10();
+    if log_m_h >= LOG_M_HALO_MAX {
+        return Err(invalid_structure(
+            "sham_stellar_mass: halo mass must be below 1e16 M_sun",
         ));
     }
 
-    let log_m_h = m_halo_msun.log10();
-    let log_m_max = 16.0;
-    let n_steps = 100_usize;
-    let dlog = (log_m_max - log_m_h) / n_steps as f64;
-    let mut n_halo = 0.0;
-
-    for i in 0..n_steps {
-        let l0 = log_m_h + i as f64 * dlog;
-        let l1 = l0 + dlog / 2.0;
-        let l2 = l0 + dlog;
-        let f = |log_m: f64| -> Result<f64, BrahmandaError> {
-            let m = 10.0_f64.powf(log_m);
-            let dn = press_schechter_dndlnm(m, z, cosmo)?;
-            Ok(dn * 10.0_f64.ln())
-        };
-        let f0 = f(l0)?;
-        let f1 = f(l1)?;
-        let f2 = f(l2)?;
-        n_halo += (dlog / 6.0) * (f0 + 4.0 * f1 + f2);
-    }
-
+    // n(>M) = ∫ dn/dlnM · ln 10 · d log₁₀ M
+    let n_halo = power_spectrum::simpson(
+        |log_m| {
+            Ok(press_schechter_dndlnm(10.0_f64.powf(log_m), z, cosmo)? * std::f64::consts::LN_10)
+        },
+        log_m_h,
+        LOG_M_HALO_MAX,
+        100,
+    )?;
     if n_halo <= 0.0 {
-        return Err(BrahmandaError::Computation(format!(
-            "sham_stellar_mass(m={m_halo_msun:.2e}, z={z}): halo cumulative density is zero"
-        )));
+        return Err(computation(
+            "sham_stellar_mass",
+            "cumulative halo density is not positive",
+        ));
     }
 
     let mut lo = 6.0_f64;
     let mut hi = log_m_star_0 + 3.0;
-
-    for _ in 0..80 {
-        let mid = (lo + hi) / 2.0;
+    if schechter_cumulative(lo, log_m_star_0, phi_star, alpha)? < n_halo {
+        return Err(computation(
+            "sham_stellar_mass",
+            "halo abundance exceeds n_gal(>10^6 M_sun); outside the search range",
+        ));
+    }
+    // n_gal is monotonic in log M*; 60 halvings resolve the bracket to 1e-17.
+    for _ in 0..60 {
+        let mid = 0.5 * (lo + hi);
         let n_gal = schechter_cumulative(mid, log_m_star_0, phi_star, alpha)?;
         if n_gal > n_halo {
             lo = mid;
@@ -656,7 +686,7 @@ pub fn sham_stellar_mass(
         }
     }
 
-    ensure_finite((lo + hi) / 2.0, "sham_stellar_mass")
+    ensure_finite(0.5 * (lo + hi), "sham_stellar_mass")
 }
 
 #[cfg(test)]
@@ -877,8 +907,43 @@ mod tests {
 
     #[test]
     fn test_accretion_rate_from_concentration() {
+        // Wechsler et al. 2002: α = S a_c = 2 × 4.1 / c (1.0.0 returned c/4.1).
         let alpha = accretion_rate_from_concentration(8.0).unwrap();
-        assert!((alpha - 8.0 / 4.1).abs() < 1e-10);
+        assert!((alpha - 8.2 / 8.0).abs() < 1e-12);
+        // Higher concentration → earlier formation → slower recent accretion.
+        let a_lo = accretion_rate_from_concentration(4.0).unwrap();
+        let a_hi = accretion_rate_from_concentration(16.0).unwrap();
+        assert!(a_hi < alpha && alpha < a_lo);
+    }
+
+    #[test]
+    fn test_tinker10_reference() {
+        // Δ = 200 values from Tinker et al. (2010) Table 2 formulas.
+        for (nu, want) in [
+            (0.5, 0.655_087_33),
+            (1.0, 0.965_492_05),
+            (2.0, 2.411_813_20),
+            (3.0, 5.136_167_18),
+        ] {
+            let b = tinker10_bias_nu(nu, TINKER_DELTA);
+            assert!((b - want).abs() < 1e-8, "b(ν={nu}) = {b}, want {want}");
+        }
+    }
+
+    #[test]
+    fn test_tinker08_alpha_reference() {
+        // 1.0.0 evaluated α ≈ 1e-10 (z/2.3 in place of Δ/75), freezing b at b₀.
+        let a = tinker08_alpha(TINKER_DELTA);
+        assert!((a - 0.010_675_628_652_295_9).abs() < 1e-15, "α = {a}");
+    }
+
+    #[test]
+    fn test_sham_out_of_range() {
+        let c = cosmo();
+        assert!(sham_stellar_mass(1e17, 0.0, 10.65, 4.5e-3, -1.2, &c).is_err());
+        assert!(sham_stellar_mass(1e12, 0.0, f64::NAN, 4.5e-3, -1.2, &c).is_err());
+        // φ* so small that even 10⁶ M_sun galaxies are rarer than the halos
+        assert!(sham_stellar_mass(1e10, 0.0, 10.65, 1e-12, -1.2, &c).is_err());
     }
 
     #[test]
