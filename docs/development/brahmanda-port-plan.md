@@ -2,8 +2,8 @@
 
 > **Plan of record.** The maintainer accepted D1–D20 (§0.2) on 2026-12-20, with D9 changed ("Accept, but keep hisab").
 >
-> **The port has not started.** Nothing is ported or moved. hisab comes first: "hisab will be updated before any porting". The gate is
-> in §5, step 0, and M0 then begins on the maintainer's word.
+> **The gate is open; the port has not started.** hisab **3.6.0** has the rule this port asked for, and it passed every check of §5,
+> step 0, on 2026-12-21. Nothing is ported or moved. M0 begins on the maintainer's word.
 >
 > **The goal**, in the maintainer's words (2026-12-20): "Rust is taken as functionality and features - accuracy is the oracle.
 > Moving away from Rust do not make oracles in that language. Bridges can be held until after primary port process."
@@ -16,18 +16,18 @@
 >
 > **What is different from falak.** falak's weak spots were formulas. brahmanda's are mostly **integrals**: σ(R), distances, ages,
 > number densities and C_l. 1.0.1 stops each at a fixed rule, with errors from 1e-13 to 2e-4, and 7 % in one tail (§3.3). The port
-> converges them (D4), with a rule that hisab provides (D9).
+> converges them (D4), with hisab 3.6.0's `calc_integral_gauss_legendre` (D9).
 
 | Thing | Value | Source |
 |---|---|---|
-| Rust source (spec) | brahmanda **1.0.1** (tag `1.0.1`, commit affa1b5, which is `main`'s head; crates.io 2026-12-14)<br>• **1,987** library code lines (no tests, comments or blanks) in 9 files: `power_spectrum` 805, `halo` 368, `cosmic_web` 278, `cosmology` 249, `morphology` 174, `error` 80; `logging`, `lib` and `constants` 33 together<br>• **69** public functions and methods, 3 public structs, 5 public enums (one carries data: `BrahmandaError`, 5 variants), 14 public constants<br>• **7** serde types | counted 2026-12-20 over the non-test part of each file |
+| Rust source (spec) | brahmanda **1.0.1** (tag `1.0.1`, commit affa1b5; `main` has added only this plan since; crates.io 2026-12-14)<br>• **1,987** library code lines (no tests, comments or blanks) in 9 files: `power_spectrum` 805, `halo` 368, `cosmic_web` 278, `cosmology` 249, `morphology` 174, `error` 80; `logging`, `lib` and `constants` 33 together<br>• **69** public functions and methods, 3 public structs, 5 public enums (one carries data: `BrahmandaError`, 5 variants), 14 public constants<br>• **7** serde types | counted 2026-12-20 over the non-test part of each file |
 | Rust tests | **343**: 198 unit, 74 integration (32 adversarial, 27 invariants, 8 serde, 7 cross-module), 71 doc. 1 example | `#[test]` and doc-block counts; not run for this plan |
 | Rust's math | f64 only. Call sites: `powf` 65, `exp` 29, `sqrt` 21, `ln` 20, `powi` 16, `log10` 5, `cbrt` 4, and two each of `exp_m1`, `ln_1p`, `sin_cos`, `sin`. 618 float literals, 55 with an exponent | pattern counts over the same text |
 | Rust's state | One lazily filled value, `Cosmology`'s cached A_s (`OnceLock`). One `Vec`, the Halofit table, freed inside the call | `src/` |
 | Rust benchmark record | **25 criterion benches**, 2026-12-14T06:26:03Z, commit `c6d3ac4` | `bench-history.csv`, `BENCHMARKS.md` |
-| AGNOS dependency | **hisab 1.4.0**, for one function: composite 5-point Gauss-Legendre. hisab 3.5.0, its Cyrius release, has no counterpart; 3.6.0 is in work (D9) | `Cargo.toml`, `src/power_spectrum.rs` |
+| AGNOS dependency | **hisab 1.4.0**, for one function: composite 5-point Gauss-Legendre. Its Cyrius counterpart is in hisab **3.6.0** (tag `3.6.0`, commit 4b40cac, 2026-12-20): 5 or 16 points, with a context word (D9) | `Cargo.toml`, `src/power_spectrum.rs`; hisab's CHANGELOG |
 | Dependents | **kiran** is the only crates.io dependent. hisab-mimamsa's scale 5 bridge takes plain f64 values and names brahmanda only in comments and documents. agnosai does not name it, and kiran and joshua have no local repository. The zugot recipe still names 1.0.0 | crates.io API, `~/Repos` |
-| Toolchain | cyrius **6.7.24**, as falak | `cyrius --version` |
+| Toolchain | cyrius **6.7.24**, as falak and hisab 3.6.0. hisab 3.6.0 needs 6.7.23 or later | `cyrius --version`; hisab's CHANGELOG |
 | Oracle tooling on this host | Python 3, gcc 16.2.1 with libquadmath, wine, `qemu-aarch64`, and MPFR, which falak's oracle calls. Not installed: mpmath | checked 2026-12-20 |
 
 ---
@@ -63,8 +63,8 @@
 | D6 | Features → bundles | One bundle, `dist/brahmanda.cyr`. `logging` becomes `-D BRAHMANDA_LOGGING`. `std` and `full` have no meaning in Cyrius. | — |
 | D7 | JSON | Hand-written codecs on bayan, byte-compatible with 1.x both ways for all 7 types. `Cosmology` writes 13 fields, reads the ten primary ones, validates them and recomputes the rest, as 1.0.1 does. | `#derive` JSON. |
 | D8 | Errors | `BRAHMANDA_ERR_*`, append-only: 1.0.1's five variants in order, then the port's own (`OUT_OF_MEMORY`, `DESERIALIZE`, `BUFFER_TOO_SMALL`). A `BrahmandaError` record holds the message, iteration count and value. Display text matches 1.0.1 byte for byte, except where a repaired value is printed. | Codes with no text. |
-| D9 | **The hisab dependency** | **Kept, as the one source of quadrature.** brahmanda writes no rule of its own, and the design decision in `CLAUDE.md` stands. The port needs a composite rule of 16 points whose callback takes a context word. hisab 3.5.0 has only the 5-point rule on one interval, with a callback that takes `x` alone: each integral would leave a closure of 16 bytes or more on the heap, and σ(R) would take about five times the evaluations. So hisab is asked for it (§9, L2). `[deps.hisab]` names the release that has it. | brahmanda's own `src/quad.cyr`, which this plan first proposed. A stand-in until hisab has the rule: the port waits instead (D20). |
-| D10 | Integrands | Internal only: a plain function with a context word and `x`, returning an f64's word, with a record for the context. No public function takes a callback. The form gave the same bits on three targets (§5, P1). hisab chooses the order of the two arguments. | Capturing closures: they allocate and are never freed. |
+| D9 | **The hisab dependency** | **Kept, as the one source of quadrature.** brahmanda writes no rule of its own, and the design decision in `CLAUDE.md` stands. The rule is hisab 3.6.0's `calc_integral_gauss_legendre(f, ctx, a, b, points, panels, out)`: 5 or 16 points a panel, a context word, nothing on the heap, and an order of operations that its comment fixes as part of the contract. The port uses 16 points. `[deps.hisab]` names the tag **3.6.0**. (3.5.0 had only the 5-point rule on one interval, with a callback that takes `x` alone; L2 asked for this one.) | brahmanda's own `src/quad.cyr`, which this plan first proposed. A stand-in until hisab had the rule: the port waited instead (D20). |
+| D10 | Integrands | Internal only: a plain function `f(ctx, x)`, hisab's order, returning an f64's word, with a record for the context. No public function takes a callback. The form gave the same bits on three targets (§5, step 0). | Capturing closures: they allocate and are never freed. |
 | D11 | The A_s cache | Lazy, as in Rust: a value and a flag in `BrahmandaCosmology`, the flag stored last with release order. Two threads that race work out the same bits, so no lock is needed. A copy made by `_clone` starts empty; JSON and `_eq` leave it out. | Compute it in `_new`: every background-only caller would pay for a σ integral. |
 | D12 | Math functions | ganita's correctly rounded tier has everything 1.0.1 calls. **`erfc` is pramana's port of CORE-MATH** (correctly rounded, MIT notice kept). Sersic's b_n uses pramana's incomplete gamma (≤ 4 ulp). Both are copied and marked `UPSTREAM(L1)`: ganita has agreed to take them when a second consumer asks, and brahmanda is that consumer. | 1.0.1's Chebyshev `erfc`: 1.6e-13 off in the far tail. |
 | D13 | **Constants and presets** | Each comes from one cited source, checked in P3 and shown to the maintainer before M1 (R15, R16). It changes published values, so each gets a register row. | Keep 1.0.1's values. |
@@ -74,14 +74,16 @@
 | D17 | The roadmap | **None of P7 to P10 folds into 2.0.0**, nor the 1.0.1 audit's follow-ups (exact growth, Takahashi Halofit, caching). Parity could no longer prove the port. | Exact growth now: the most tempting, and a new model. |
 | D18 | Files and order | `power_spectrum.rs` (805 lines) becomes five files along its own section headers: `background`, `transfer`, `power`, `halofit`, `angular`. Dependency order (§7). Function names stay: `brahmanda_comoving_distance`. | One file. |
 | D19 | Rust users meanwhile | crates.io keeps `brahmanda = "1"` for kiran. The zugot recipe moves from 1.0.0 to 1.0.1 now, and to the bundle at 2.0.0. | — |
-| D20 | Pin, ADRs, start | cyrius **6.7.24**, following its releases through the port. ADR 001 (the σ(R) quadrature) stays and is superseded; new ADRs continue at **002**. **Start gate: a hisab release with L2, checked by §5 step 0.** | No gate, with a stand-in. |
+| D20 | Pin, ADRs, start | cyrius **6.7.24**, following its releases through the port. ADR 001 (the σ(R) quadrature) stays and is superseded; new ADRs continue at **002**. **Start gate: a hisab release with L2, checked by §5 step 0. Met by 3.6.0 on 2026-12-21.** | No gate, with a stand-in. |
 
 ---
 
 ## 1. Porting models
 
-- **falak 2.0.1** is the template: the newest port, on the same pin, with the two-gate oracle. Its `scripts/oracle/`, `gates.sh`,
+- **falak** is the template: the newest port, on the same pin, with the two-gate oracle. Its `scripts/oracle/`, `gates.sh`,
   ledgers, `mathx.cyr`, `owned.cyr`, `error.cyr`, `json.cyr`, `numtext.cyr` and `logging.cyr` are copied and re-pointed.
+  **Copy from the tag `2.0.1`**: 2.1.0 (2026-12-20) removed `rust-old/`, and with it the reader of the Rust text in `rustsrc.py` and
+  `spec_facts.py`, which brahmanda needs until its own facts are frozen (D15). What 2.1.0 adds is two bridges, with the same core.
 - **tara** for `powi` in integers and for fits ported as fits; **pramana** for special functions; **vidya**'s
   `field_notes/language/*.cyml`, read before each milestone's first module.
 
@@ -101,7 +103,7 @@
 |---|---|---|---|
 | 1 | f64 parameters and operators | the **left** operand types the operator | `2.0 * x`, never `2 * x`; every float warning fails the gate |
 | 2 | 55 exponent literals | no exponent form | positional, held to the spec's bits by `literals.py`; tables generated |
-| 3 | `Fn(f64) -> Result<f64, _>` integrands | a held callee returns one word; a capturing closure allocates | D10; a failure is kept in the context |
+| 3 | `Fn(f64) -> Result<f64, _>` integrands | a held callee returns one word; a capturing closure allocates | `f(ctx, x)` (D10). A failure is kept in the context, and the integrand returns a NaN, which hisab's rule carries to the result |
 | 4 | `OnceLock<f64>` | `atomic_load_acquire`, `atomic_store_release` | D11 |
 | 5 | `(f64, f64, f64, f64)` from `minkowski_functionals` | at most 3 return values | a `BrahmandaMinkowski` record |
 | 6 | `&[f64; 3]`, `&[f64]` | no array parameter | a pointer to three f64s; a pointer and a count |
@@ -133,7 +135,8 @@ cannot be had at a sane cost, the function's documentation states the range, and
 
 Measured 2026-12-20 with C probes: 1.0.1's formulas as read from its text, in `double` on glibc at `-ffp-contract=off`, against the
 same mathematics in `__float128`, on up to 100,000 random rows each. They ran no Rust and were scratch programs; **P4 repeats this
-over every function**, so the list will grow. Errors are relative unless they say otherwise.
+over every function**, so the list will grow. Errors are relative unless they say otherwise. The 16-point column was repeated
+on 2026-12-21 with hisab's own rule for R5, R6 and R8 to R10 (§5, step 0); R11 and R12 were not.
 
 **Formulas**
 
@@ -218,13 +221,36 @@ truth rows and range-edge rows land in that module's part.
 
 ## 5. M0: prep
 
-0. **The gate: hisab first.** M0 begins only when a hisab release has L2 and passes these checks, which need no port code:
-   - its nodes and weights are the correctly rounded ones, against MPFR;
-   - with it, σ(R), a distance and an age reach §3.3's figures against the `__float128` values;
-   - the same bits on x86_64 ELF, aarch64 and PE, and no heap growth over 100,000 integrals;
-   - a consumer builds on cyrius 6.7.24 with no warning. 3.5.0 gives 32; 3.6.0's changelog, in work, reports none.
+0. **The gate: hisab first. Open since 2026-12-21.** M0 waited for a hisab release with L2 that passes the checks below, which need no
+   port code. They ran on the published **3.6.0** (its `dist/hisab.cyr`, sha256 `70ebf3fd…`), resolved by tag into a scratch consumer
+   on cyrius 6.7.24. The consumer has the spec's own integrands, on ganita's correctly rounded functions.
 
-   A check that fails goes back to hisab as an issue, and the gate stays shut.
+   | Check | Result |
+   |---|---|
+   | The nodes and weights are the correctly rounded ones | all 25 constants of the 5- and 16-point tables are the double nearest MPFR's 400-bit value |
+   | σ(R), its slope, distances and ages reach §3.3's figures | they do, two of them to within 10 %: the table below |
+   | The same bits on three targets | byte-identical output on x86_64 ELF, aarch64 (qemu) and PE (wine): 154 integrals, a nested one and the edges L2 asked for |
+   | No heap growth | 0 bytes over 100,000 integrals, and 0 over everything before them |
+   | A consumer builds without a warning | none, on all three. 3.5.0 gave 32 |
+   | The documented order of operations can be modelled (asked in L2; the bits gate needs it) | a Python model written from hisab's comment, with MPFR's functions, gives all 154 integrals at 0 ulp |
+
+   | Integral, against `__float128` | §3.3, in C | hisab 3.6.0 |
+   |---|---|---|
+   | σ²(R), R = 0.01 to 300 Mpc/h | 3.4e-12 | 3.4e-12 |
+   | d ln σ/d ln R's integral, the same radii | 2.2e-12 | 2.2e-12 |
+   | distance and lookback time to z = 1100, 5 cosmologies | 1.0e-15 | 1.8e-16 |
+   | the same at z = 1e5 | 4.9e-15 | 5.1e-15 |
+   | age, z = 0.001 to 1e5 | 7.2e-16 | 3.9e-16 |
+   | stellar mass density's integral | 5.4e-15 | 5.8e-15 |
+
+   The rows that did not improve are the rule's own error with these panels, not rounding: with panels half as wide they fall (in C).
+   For σ(R) only the range above kR = 1 matters. Its 50 panels made 100, at 800 more evaluations, take the two worst radii from 3.4e-12
+   to at most 4.6e-15 for σ², and from 2.2e-12 to 3.0e-15 for the slope. That is P4's first candidate.
+
+   **Not covered:** the rule's second branch. Where a panel's half-width is below DBL_MIN (z under 3.6e-307 with 8 panels) hisab
+   scales the interval by 2^600. The distance and lookback integrals came out exact at seven widths, on both sides of that switch and
+   down to 2^-1074, but the Python model does not have the branch yet. The golden model needs it for the range-edge rows. The programs
+   were scratch and are not in the repository; P1 writes them again as scripts.
 1. **Scaffold.** `cargo clean` first: `target/` is 2.0 GB and `cyrius port` would move it. Then `cyrius port .`, whose dry run on
    2026-12-20 keeps `CLAUDE.md`, `VERSION` and the roadmap, and moves the Rust tree and both workflows to `rust-old/`. It does not
    list `BENCHMARKS.md` or the two scripts, so those move by hand.
@@ -236,10 +262,10 @@ truth rows and range-edge rows land in that module's part.
 
    | # | Question |
    |---|---|
-   | P1 | Language forms on three targets. A first run on 2026-12-20 gave the same bits for an integrand through `callptr`, the filled cache and a four-field record, and a consumer of hisab 3.5.0 ran on all three. **Still to do:** threads racing for the cache |
+   | P1 | Language forms on three targets. A first run on 2026-12-20 gave the same bits for the filled cache and a four-field record, and step 0's consumer of hisab 3.6.0 for integrands with a context, one of them nested. **Still to do:** threads racing for the cache |
    | P2 | The math functions over brahmanda's arguments, against MPFR: ganita's, `erfc`, the incomplete gamma |
    | P3 | Every constant, preset and fit coefficient against its published source, ending in a list for the maintainer |
-   | P4 | **The conflict sweep** over every function and its edges. Fixes K, settles R1–R16 and chooses each integral's rule |
+   | P4 | **The conflict sweep** over every function and its edges. Fixes K, settles R1–R16 and chooses each integral's panels and splits for hisab's 16-point rule |
    | P5 | Do 1.x JSON documents read back and write the same bytes? |
    | P6 | What will it cost? Primitive calls per function, timed alone on the host |
    | P7 | Is the text of an f64 in a message Rust's? |
@@ -261,7 +287,7 @@ truth rows and range-edge rows land in that module's part.
 - **Never widen a class, and never raise K, to make a row pass.**
 - **Branch points to draw on both sides:** x = 0.1 and the new switch-overs of the window; Ω_b = 0; w₀ = −1 with w_a = 0; z = 0 and
   z → −1; |1 − Ω_m(z)| = 0.01 in Halofit; σ_G < 1 at R = 0.01; n = 1 in Sersic; x = 0.276 in the void barrier; eigenvalue ties;
-  log M = 16 and the search limits in SHAM.
+  log M = 16 and the search limits in SHAM; a panel half-width of DBL_MIN, where hisab's rule changes branch.
 - **Functional parity, without running Rust:** surface parity (every public item has a counterpart or a register row) and the test
   ledger (343 of 343 at M7). A test whose expected value came from something §3.3 repairs keeps its scenario and takes the oracle's
   value.
@@ -308,7 +334,7 @@ code, took 22.
 | # | Upstream | Request | Stand-in | Status |
 |---|---|---|---|---|
 | L1 | ganita | `erfc` and the incomplete gamma. Its roadmap takes them from pramana "when a second consumer needs them" | pramana's files, copied | to file at M0; it does not gate the start |
-| L2 | hisab | a composite Gauss-Legendre rule of 16 points, with a context word, no allocation and a documented order of operations | none: the port waits (D20) | **filed 2026-12-20** as `hisab/docs/development/issues/2026-12-20-no-composite-gauss-legendre-with-a-context.md`. Uncommitted in that repository |
+| L2 | hisab | a composite Gauss-Legendre rule of 16 points, with a context word, no allocation and a documented order of operations | none: the port waited (D20) | **closed in hisab 3.6.0** (2026-12-20) as `calc_integral_gauss_legendre`, and checked here on 2026-12-21 (§5, step 0). The filing is `hisab/docs/development/issues/archived/2026-12-20-no-composite-gauss-legendre-with-a-context.md` |
 
 ---
 
@@ -320,8 +346,7 @@ code, took 22.
 | The truth and the model share a misreading | the truth is written from the papers; the `__float128` integrals and 1.0.1's ported tests are independent |
 | No K bound can be met for some integral at extreme arguments | §3.1: the documented range, and the rest measured |
 | A fit is evaluated far outside its calibration | ported as it is; the documentation keeps its stated domain |
-| hisab's update takes longer, or its rule differs from what §3.3 measured | the gate stays shut; the issue says what brahmanda needs. §3.3's figures come from C, so step 0 repeats them on hisab's own code |
-| A later hisab release changes the rule's last bits | the dependency is pinned by tag and lock, and the bits gate shows any change. A new tag is taken on purpose, with the golden corpus |
+| A later hisab release changes the rule's last bits | the dependency is pinned to 3.6.0 by tag and lock, hisab documents the order of operations as part of its contract, and the bits gate shows any change. A new tag is taken on purpose, with step 0's checks and the golden corpus |
 | SHAM becomes slow | measured in P6; a better outer rule needs fewer mass functions |
 
 ---
@@ -329,7 +354,8 @@ code, took 22.
 ## 11. After 2.0.0
 
 1. **2.0.x**: the post-release audit and its repairs. `rust-old/` goes when the maintainer says.
-2. **Bridges**, each with its own ADR and bundle: hisab-mimamsa's scale 5, once it is ported (it is Rust 1.0.1 today).
+2. **Bridges**, each with its own ADR and bundle, as falak 2.1.0's (its ADR 012): hisab-mimamsa's scale 5, once it is ported (it is
+   Rust 1.0.1 today).
 3. **Consumers**: kiran, joshua and agnosai, when they have a Cyrius repository that needs it.
 4. **Today's roadmap**, starting with what the 1.0.1 audit left: exact linear growth, a σ(R) table per cosmology, Takahashi's Halofit.
 
@@ -344,3 +370,5 @@ code, took 22.
 - **2026-12-20**: hisab comes first: "hisab will be updated before any porting, if there are issues that need to be filed and repair
   make sure they are done". L2 was filed the same day. The repair is for the agent already working on hisab: "have an agent already working on
   hisab, so just file the issue for now".
+- **2026-12-21**: hisab 3.6.0 is released with L2 closed, and the maintainer asked for this plan to be updated to it. Step 0's checks
+  all passed the same day, so the gate is open. M0 has not begun: it waits for the maintainer's word.
