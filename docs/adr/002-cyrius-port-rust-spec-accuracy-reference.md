@@ -40,7 +40,7 @@ The decisions, in short. The full text, and what was not chosen, are in plan §0
 | D7 | Hand-written JSON codecs, byte-compatible with 1.x ([ADR 006](006-json-byte-compatible-with-1x.md)) |
 | D8 | `BRAHMANDA_ERR_*` codes with a `BrahmandaError` record; Display text byte for byte |
 | D9 | hisab is kept, as the one source of quadrature: 3.6.0's 16-point rule ([ADR 007](007-quadrature-by-hisabs-rule.md)) |
-| D10 | Integrands are plain functions `f(ctx, x)`, internal only |
+| D10 | Integrands are plain functions `f(ctx, x: f64): f64`, internal only |
 | D11 | A_s is cached lazily in the record, with a flag stored last in release order; `_clone` starts empty |
 | D12 | ganita's correctly rounded tier; `erfc` and the incomplete gamma from pramana ([ADR 005](005-correct-rounding-and-rust-float-semantics.md)) |
 | D13 | Constants and presets each come from one cited source, shown to the maintainer before M1 |

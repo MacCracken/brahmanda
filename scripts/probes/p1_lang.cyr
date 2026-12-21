@@ -1,0 +1,307 @@
+# P1, the language half (port plan §5 step 4, §2): the forms brahmanda needs, on every target. Each check compares raw
+# bits, so the output is the same text everywhere; scripts/probes/run.sh runs it on x86_64 ELF, aarch64 (qemu) and PE
+# (wine). A line that starts with "# " is for the reader and is not compared: how often threads met is not the same
+# twice. The quadrature half is p1_quad.cyr.
+include "lib/thread.cyr"
+
+var checks = 0;
+var failed = 0;
+
+# Counts one check; names it when it fails.
+fn eq(got, want, what: cstring): i64 {
+    checks = checks + 1;
+    if (got == want) { return 0; }
+    failed = failed + 1;
+    print("FAIL ", 5);
+    print(what, strlen(what));
+    print(": got ", 6);
+    fmt_hex(got);
+    print(", want ", 7);
+    fmt_hex(want);
+    println("");
+    return 0;
+}
+
+# eq on an f64's bits.
+fn bits(x: f64, want: f64, what: cstring): i64 { return eq(load64(&x), load64(&want), what); }
+
+# D11's record: some of the parameters, and the cache, a value and a flag. The flag is stored last, in release order.
+struct P1Cosmology { h: f64; omega_m: f64; sigma_8: f64; a_s: f64; a_s_ready: i64; }
+# §2 row 5: four values, more than a call returns.
+struct P1Minkowski { v0: f64; v1: f64; v2: f64; v3: f64; }
+# §2 row 8: Rust's enum with data, as a flag and its fields.
+struct P1Scale { found: i64; r_nl: f64; n_eff: f64; curvature: f64; }
+# D8: the error record.
+struct P1Error { code: i64; iterations: i64; value: f64; context: cstring; }
+
+enum P1Filter { P1_TOP_HAT = 0; P1_GAUSSIAN = 1; P1_SHARP_K = 2; }
+enum P1Code { P1_ERR_NONE = 0; P1_ERR_NON_FINITE = 5; }
+
+# An address as a record: assigning one to a *T directly warns.
+fn at(p): *P1Cosmology { return p; }
+
+# An expensive pure function of a cosmology, standing for the σ₈ integral.
+fn amplitude(c: *P1Cosmology): f64 {
+    var x: f64 = c.omega_m * c.h;
+    for (var i = 0; i < 12; i = i + 1) { x = ganita_f64_exp_cr(ganita_f64_ln_cr(x + 1.0) * 0.75) - 0.5; }
+    return c.sigma_8 * c.sigma_8 / x;
+}
+
+var filled = 0;
+
+# The address of the cache's flag. From an untyped copy: on a `*T`, `c + n` steps n records, not n bytes.
+fn flag(c: *P1Cosmology): i64 {
+    var a = c;
+    return a + offsetof(P1Cosmology, a_s_ready);
+}
+
+# The cached amplitude: whoever finds the flag down works it out and stores it. Two threads that race store the same
+# bits.
+fn cached(c: *P1Cosmology): f64 {
+    if (atomic_load_acquire(flag(c)) == 1) { return c.a_s; }
+    var a: f64 = amplitude(c);
+    atomic_fetch_add(&filled, 1);
+    c.a_s = a;
+    atomic_store_release(flag(c), 1);
+    return a;
+}
+
+# D16: a copy starts with an empty cache, and == leaves the cache out.
+fn clone(out: *P1Cosmology, c: *P1Cosmology): i64 {
+    *out = *c;
+    out.a_s = 0.0;
+    out.a_s_ready = 0;
+    return 0;
+}
+
+# ==, on the parameters alone.
+#must_use
+fn equal(a: *P1Cosmology, b: *P1Cosmology): i64 {
+    return a.h == b.h && a.omega_m == b.omega_m && a.sigma_8 == b.sigma_8;
+}
+
+# The i-th cosmology, its cache empty.
+fn cosmology(c: *P1Cosmology, i): i64 {
+    c.h = 0.5 + 0.0009765625 * f64_from(i);
+    c.omega_m = 0.25 + 0.00048828125 * f64_from(i);
+    c.sigma_8 = 0.8125;
+    c.a_s = 0.0;
+    c.a_s_ready = 0;
+    return 0;
+}
+
+const RACERS = 8;
+const RECORDS = 500;
+var records = 0;               # RECORDS cosmologies, shared
+var wanted = 0;                # their amplitudes, worked out alone first
+var here = 0;                  # how many racers stand at the line
+var wrong = 0;
+
+# One racer: every record's amplitude, all racers starting together on each.
+fn racer(arg): i64 {
+    for (var i = 0; i < RECORDS; i = i + 1) {
+        atomic_fetch_add(&here, 1);
+        while (atomic_load_acquire(&here) < RACERS * (i + 1)) { }
+        var a: f64 = cached(at(records + i * sizeof(P1Cosmology)));
+        if (load64(&a) != load64(wanted + i * 8)) { atomic_fetch_add(&wrong, 1); }
+    }
+    return 0;
+}
+
+# The race: every amplitude worked out alone, then all racers over the same records, then what each cache holds.
+fn race(): i64 {
+    records = alloc(RECORDS * sizeof(P1Cosmology));
+    wanted = alloc(RECORDS * 8);
+    for (var i = 0; i < RECORDS; i = i + 1) {
+        var c: *P1Cosmology = at(records + i * sizeof(P1Cosmology));
+        cosmology(c, i);
+        var a: f64 = amplitude(c);
+        store64(wanted + i * 8, load64(&a));
+    }
+    var handles: i64[8];
+    for (var k = 0; k < RACERS; k = k + 1) { handles[k] = thread_create(&racer, k); }
+    var started = 0;
+    for (var j = 0; j < RACERS; j = j + 1) {
+        if (handles[j] != 0) { started = started + 1; }
+        thread_join(handles[j]);
+    }
+    eq(started, RACERS, "every racer started");
+    eq(wrong, 0, "a racer reads the amplitude, or works out the same bits");
+    var kept = 0;
+    for (var m = 0; m < RECORDS; m = m + 1) {
+        var d: *P1Cosmology = at(records + m * sizeof(P1Cosmology));
+        var a_s: f64 = d.a_s;
+        kept = kept + (d.a_s_ready == 1 && load64(&a_s) == load64(wanted + m * 8));
+    }
+    eq(kept, RECORDS, "every cache holds the amplitude");
+    print("# ", 2);
+    print_num(filled);
+    print(" fills of ", 10);
+    print_num(RECORDS);
+    println(" caches by 8 threads; more than the caches means that threads raced");
+    return 0;
+}
+
+# Four results through an out-record.
+fn four_values(nu: f64, out: *P1Minkowski): i64 {
+    var a: f64 = nu * 2.0;
+    out.v0 = a;
+    out.v1 = a + 1.0;
+    out.v2 = -a;
+    out.v3 = a * a;
+    return 0;
+}
+
+# &[f64; 3]: a pointer to three f64s, sorted by size with total_cmp, as classify_hessian_morphology does.
+fn largest(ev): f64 {
+    var a: f64[3];
+    for (var i = 0; i < 3; i = i + 1) { a[i] = load64(ev + i * 8); }
+    for (var j = 1; j < 3; j = j + 1) {
+        for (var k = j; k > 0; k = k - 1) {
+            var x: f64 = a[k - 1];
+            var y: f64 = a[k];
+            if (f64_total_cmp(f64_abs(y), f64_abs(x)) == 1) {
+                a[k - 1] = y;
+                a[k] = x;
+            }
+        }
+    }
+    var top: f64 = a[0];
+    return top;
+}
+
+# &[f64]: a pointer and a count. The index of the first that is not finite, or -1.
+fn first_bad(p, n): i64 {
+    for (var i = 0; i < n; i = i + 1) {
+        if (f64_is_finite(load64(p + i * 8)) == 0) { return i; }
+    }
+    return 0 - 1;
+}
+
+# A fallible function: the code, the result through a pointer, and an error record that may be 0.
+fn checked(x: f64, out, err: *P1Error): i64 {
+    if (f64_is_finite(x) == 0) {
+        if (err != 0) {
+            err.code = P1_ERR_NON_FINITE;
+            err.value = x;
+            err.context = "checked";
+            err.iterations = 0;
+        }
+        return P1_ERR_NON_FINITE;
+    }
+    var r: f64 = x * 2.0;
+    store64(out, load64(&r));
+    return P1_ERR_NONE;
+}
+
+# A filter's letter, or '?' for a number that is no filter.
+fn filter_name(f): i64 {
+    match f {
+        P1_TOP_HAT => { return 84; }
+        P1_GAUSSIAN => { return 71; }
+        P1_SHARP_K => { return 75; }
+        _ => { return 63; }
+    }
+    return 63;
+}
+
+# §2 row 7: u32's range, held in an i64.
+fn in_u32(l): i64 { return l >= 0 && l <= 0xFFFFFFFF; }
+
+# Records, pointers, errors and enums.
+fn records_and_pointers(): i64 {
+    var c: P1Cosmology;
+    cosmology(&c, 3);
+    var a: f64 = cached(&c);
+    bits(a, amplitude(&c), "the first call fills the cache");
+    eq(c.a_s_ready, 1, "and raises the flag");
+    c.a_s = 7.5;
+    bits(cached(&c), 7.5, "the second reads it");
+    var d: P1Cosmology;
+    clone(&d, &c);
+    eq(d.a_s_ready, 0, "a clone starts empty");
+    eq(equal(&c, &d), 1, "and equals its original");
+    bits(cached(&d), a, "and fills its own");
+    d.omega_m = 0.5;
+    eq(equal(&c, &d), 0, "a different parameter is a different cosmology");
+    eq(sizeof(P1Cosmology), 40, "five words");
+    var typed: *P1Cosmology = &c;
+    var untyped = typed;
+    var next = typed + 1;
+    eq(next - untyped, 40, "a typed pointer steps by records");
+    eq(flag(typed) - untyped, 32, "a field's address, from an untyped copy");
+    var m: P1Minkowski;
+    four_values(1.5, &m);
+    bits(m.v3, 9.0, "a fourth value");
+    bits(m.v2, -3.0, "a third value");
+    var s: P1Scale;
+    s.found = 0; s.r_nl = 0.0; s.n_eff = 0.0; s.curvature = 0.0;
+    var t: P1Scale = s;
+    t.found = 1;
+    eq(s.found, 0, "a record is copied, not shared");
+    var ev: f64[3];
+    ev[0] = -0.5; ev[1] = 2.0; ev[2] = -3.0;
+    bits(largest(&ev), -3.0, "three f64s through a pointer, by size");
+    var nan: f64 = 0x7FF8000000000000;
+    ev[1] = nan;
+    eq(first_bad(&ev, 3), 1, "a pointer and a count");
+    eq(first_bad(&ev, 1), 0 - 1, "and a shorter count");
+    var out: f64 = 1.0;
+    var err: P1Error;
+    err.code = 0;
+    eq(checked(nan, &out, &err), P1_ERR_NON_FINITE, "a refusal's code");
+    bits(out, 1.0, "leaves the result");
+    eq(err.code, P1_ERR_NON_FINITE, "fills the error");
+    eq(load8(err.context), 99, "with its context");
+    eq(checked(nan, &out, 0), P1_ERR_NON_FINITE, "an error record may be 0");
+    eq(checked(out, &out, &err), P1_ERR_NONE, "the result may lie over the argument");
+    bits(out, 2.0, "and is right");
+    eq(filter_name(P1_SHARP_K), 75, "an enum member");
+    eq(filter_name(9), 63, "a number that is no member");
+    eq(in_u32(0) + in_u32(4294967295), 2, "u32's ends");
+    eq(in_u32(0 - 1) + in_u32(4294967296), 0, "and past them");
+    return 0;
+}
+
+# §2 rows 1, 2 and 9: Rust's float rules, and literals without an exponent.
+fn floats(): i64 {
+    var nan: f64 = 0x7FF8000000000000;
+    var inf: f64 = 0x7FF0000000000000;
+    bits(f64_max(nan, 16.0), 16.0, "max ignores a NaN on the left");
+    bits(f64_max(16.0, nan), 16.0, "and on the right");
+    eq(f64_total_cmp(-0.0, 0.0), 0 - 1, "total_cmp puts -0 first");
+    eq(f64_total_cmp(nan, inf), 1, "and a NaN last");
+    eq(f64_is_finite(inf) + f64_is_finite(nan) + f64_is_finite(-1.5), 1, "is_finite");
+    var g: f64 = 0.0000000000667430;
+    eq(load64(&g), 0x3DD2589EFFED8ACC, "6.67430e-11");
+    var hbar: f64 = 0.0000000000000000000000000000000001054571817;
+    eq(load64(&hbar), 0x38E185A7054E4C91, "1.054571817e-34");
+    var sun: f64 = 1989000000000000000000000000000.0;
+    eq(load64(&sun), 0x46391ACE3D05AEF4, "1.989e30");
+    var mpc: f64 = 30856775810000000000000.0;
+    eq(load64(&mpc), 0x449A22FF2603F5D1, "3.085677581e22");
+    var x: f64 = 0.0;
+    var minus: f64 = -x;
+    eq(load64(&minus), 0x8000000000000000, "unary minus of 0");
+    var product: f64 = 2.0 * g;
+    bits(product, g + g, "the left operand types the product");
+    eq(f64_to(f64_ceil(12.25)), 13, "ceil, then a count");
+    return 0;
+}
+
+# Runs the groups and prints the verdict.
+fn main(): i64 {
+    alloc_init();
+    records_and_pointers();
+    floats();
+    race();
+    print("p1_lang: ", 9);
+    print_num(checks);
+    print(" checks, ", 9);
+    print_num(failed);
+    println(" failed");
+    return failed > 0;
+}
+
+var p1_status = main();
+sys_exit_group(p1_status);

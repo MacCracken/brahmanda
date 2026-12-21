@@ -1,6 +1,6 @@
 # 005 — Correct rounding, and Rust's float semantics
 
-**Status**: Accepted (D12). P2 verifies the functions over brahmanda's arguments before M1; its result is appended here.
+**Status**: Accepted (D12). P2 verified the functions on 2026-12-21; its result is at the end.
 **Date**: 2026-12-21
 
 ## Context
@@ -33,6 +33,12 @@ x86_64 and aarch64. The bits gate needs one answer for every function and argume
 - **Negative** — brahmanda holds copies of two functions until ganita has them. `pow`, `exp` and `ln` cost several times glibc's; P6
   measures it.
 - **Neutral** — values differ from 1.0.1's in the last place on some rows. Class F lists them (ADR 003 row 10).
+
+## P2's result (2026-12-21)
+
+On 3,035,108 arguments on each of x86_64 ELF, aarch64 and PE, ganita's nine functions and `erfc` gave MPFR's value every time. The incomplete
+gamma is within 0.67 ulp, and its bits are the same on the three targets. The [record](../development/port-parity.md) has the table. The two
+functions are copied by `scripts/vendor_pramana.py`, and stand on ganita's kernels, which are pramana's word for word.
 
 ## Alternatives considered
 

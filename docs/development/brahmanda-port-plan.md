@@ -64,7 +64,7 @@
 | D7 | JSON | Hand-written codecs on bayan, byte-compatible with 1.x both ways for all 7 types. `Cosmology` writes 13 fields, reads the ten primary ones, validates them and recomputes the rest, as 1.0.1 does. | `#derive` JSON. |
 | D8 | Errors | `BRAHMANDA_ERR_*`, append-only: 1.0.1's five variants in order, then the port's own (`OUT_OF_MEMORY`, `DESERIALIZE`, `BUFFER_TOO_SMALL`). A `BrahmandaError` record holds the message, iteration count and value. Display text matches 1.0.1 byte for byte, except where a repaired value is printed. | Codes with no text. |
 | D9 | **The hisab dependency** | **Kept, as the one source of quadrature.** brahmanda writes no rule of its own, and the design decision in `CLAUDE.md` stands. The rule is hisab 3.6.0's `calc_integral_gauss_legendre(f, ctx, a, b, points, panels, out)`: 5 or 16 points a panel, a context word, nothing on the heap, and an order of operations that its comment fixes as part of the contract. The port uses 16 points. `[deps.hisab]` names the tag **3.6.0**. (3.5.0 had only the 5-point rule on one interval, with a callback that takes `x` alone; L2 asked for this one.) | brahmanda's own `src/quad.cyr`, which this plan first proposed. A stand-in until hisab had the rule: the port waited instead (D20). |
-| D10 | Integrands | Internal only: a plain function `f(ctx, x)`, hisab's order, returning an f64's word, with a record for the context. No public function takes a callback. The form gave the same bits on three targets (§5, step 0). | Capturing closures: they allocate and are never freed. |
+| D10 | Integrands | Internal only: a plain function `f(ctx, x: f64): f64`, hisab's order, with a record for the context. No public function takes a callback. The form gives the same bits on three targets (P1). | Capturing closures: they allocate and are never freed. |
 | D11 | The A_s cache | Lazy, as in Rust: a value and a flag in `BrahmandaCosmology`, the flag stored last with release order. Two threads that race work out the same bits, so no lock is needed. A copy made by `_clone` starts empty; JSON and `_eq` leave it out. | Compute it in `_new`: every background-only caller would pay for a σ integral. |
 | D12 | Math functions | ganita's correctly rounded tier has everything 1.0.1 calls. **`erfc` is pramana's port of CORE-MATH** (correctly rounded, MIT notice kept). Sersic's b_n uses pramana's incomplete gamma (≤ 4 ulp). Both are copied and marked `UPSTREAM(L1)`: ganita has agreed to take them when a second consumer asks, and brahmanda is that consumer. | 1.0.1's Chebyshev `erfc`: 1.6e-13 off in the far tail. |
 | D13 | **Constants and presets** | Each comes from one cited source, checked in P3 and shown to the maintainer before M1 (R15, R16). It changes published values, so each gets a register row. | Keep 1.0.1's values. |
@@ -105,13 +105,14 @@
 |---|---|---|---|
 | 1 | f64 parameters and operators | the **left** operand types the operator | `2.0 * x`, never `2 * x`; every float warning fails the gate |
 | 2 | 55 exponent literals | no exponent form | positional, held to the spec's bits by `literals.py`; tables generated |
-| 3 | `Fn(f64) -> Result<f64, _>` integrands | a held callee returns one word; a capturing closure allocates | `f(ctx, x)` (D10). A failure is kept in the context, and the integrand returns a NaN, which hisab's rule carries to the result |
+| 3 | `Fn(f64) -> Result<f64, _>` integrands | a held callee returns one word; a capturing closure allocates | `f(ctx, x: f64): f64` (D10). A failure is kept in the context, and the integrand returns a NaN, which hisab's rule carries to the result |
 | 4 | `OnceLock<f64>` | `atomic_load_acquire`, `atomic_store_release` | D11 |
 | 5 | `(f64, f64, f64, f64)` from `minkowski_functionals` | at most 3 return values | a `BrahmandaMinkowski` record |
 | 6 | `&[f64; 3]`, `&[f64]` | no array parameter | a pointer to three f64s; a pointer and a count |
 | 7 | `l: u32` | i64 | a negative value, or one past `u32`, is refused |
 | 8 | `enum NonlinearScale` with data | sum types exist | a flag and fields in the caller's record |
 | 9 | `total_cmp`, `is_finite`, `max` | in `math.cyr` with Rust's rules | typed wrappers, as falak's |
+| 10 | a field's address, for the cache's flag | on a `*T`, `p + n` steps n **records**, silently (P1) | `var a = c; a + offsetof(T, field)` |
 
 ---
 
@@ -252,28 +253,29 @@ M0 is done in four parts, each ending with a request to commit: **1**, the scaff
    For σ(R) only the range above kR = 1 matters. Its 50 panels made 100, at 800 more evaluations, take the two worst radii from 3.4e-12
    to at most 4.6e-15 for σ², and from 2.2e-12 to 3.0e-15 for the slope. That is P4's first candidate.
 
-   **Not covered:** the rule's second branch. Where a panel's half-width is below DBL_MIN (z under 3.6e-307 with 8 panels) hisab
-   scales the interval by 2^600. The distance and lookback integrals came out exact at seven widths, on both sides of that switch and
-   down to 2^-1074, but the Python model does not have the branch yet. The golden model needs it for the range-edge rows. The programs
-   were scratch and are not in the repository; P1 writes them again as scripts.
+   **The rule's second branch**, which these checks left open, is covered since part 2. Where a panel's half-width is below DBL_MIN (z under
+   3.6e-307 with 8 panels) hisab scales the interval by 2^600. The golden model (`scripts/oracle/model/quad.py`) has that branch and the one
+   for intervals wider than DBL_MAX, and `scripts/probes/p1_quad.py` holds it to hisab's rule at 0 ulp on 263 results a target. Run that
+   probe again before taking a new hisab tag.
 1. **Scaffold. Done 2026-12-21.** `cargo clean` first: `target/` was 2.0 GB and `cyrius port` would have moved it. Then `cyrius port .`, whose dry
    run on 2026-12-20 keeps `CLAUDE.md`, `VERSION` and the roadmap, and moves the Rust tree and both workflows to `rust-old/`. It does not
    list `BENCHMARKS.md` or the two scripts, so those move by hand.
 2. **Documents. Done 2026-12-21.** `CLAUDE.md` and `CONTRIBUTING.md` get Cyrius rules. New ADRs: **002** the port and D1–D20; **003** the divergence
    register; **004** the two gates and K; **005** correct rounding; **006** JSON; **007** quadrature by hisab's rule, which supersedes 001.
    `VERSION` stays 1.0.1 until M7.
-3. **The oracle**: falak's core re-pointed, `spec_facts.txt`, `truth/`, `model/`, the published sources at pinned hashes, `gates.sh`.
+3. **The oracle**: falak's core re-pointed, `spec_facts.txt`, `truth/`, `model/`, the published sources at pinned hashes, `gates.sh`. The core
+   and the facts are **done 2026-12-21**; the sources come with P3, and `truth/`, the rest of `model/` and `gates.sh` with P4.
 4. **Probes**, each a script with its result in `docs/development/port-parity.md`:
 
    | # | Question |
    |---|---|
-   | P1 | Language forms on three targets. A first run on 2026-12-20 gave the same bits for the filled cache and a four-field record, and step 0's consumer of hisab 3.6.0 for integrands with a context, one of them nested. **Still to do:** threads racing for the cache |
-   | P2 | The math functions over brahmanda's arguments, against MPFR: ganita's, `erfc`, the incomplete gamma |
+   | P1 | Language forms on three targets, integrands over hisab's rule, and threads racing for the cache. **Done 2026-12-21**: 42 forms and 263 integrals, 0 differ; no lock is needed |
+   | P2 | The math functions over brahmanda's arguments, against MPFR: ganita's, `erfc`, the incomplete gamma. **Done 2026-12-21**: 3.0 million arguments a target; all correctly rounded, the gamma within 0.67 ulp |
    | P3 | Every constant, preset and fit coefficient against its published source, ending in a list for the maintainer |
    | P4 | **The conflict sweep** over every function and its edges. Fixes K, settles R1–R16 and chooses each integral's panels and splits for hisab's 16-point rule |
    | P5 | Do 1.x JSON documents read back and write the same bytes? |
    | P6 | What will it cost? Primitive calls per function, timed alone on the host |
-   | P7 | Is the text of an f64 in a message Rust's? |
+   | P7 | Is the text of an f64 in a message Rust's? **Done 2026-12-21**: yes, on 23,773 values in 8 forms. 1.0.1 only ever prints a NaN or an infinity in one |
 
 **P3 and P4 report before any module is written.**
 
@@ -338,7 +340,7 @@ code, took 22.
 
 | # | Upstream | Request | Stand-in | Status |
 |---|---|---|---|---|
-| L1 | ganita | `erfc` and the incomplete gamma. Its roadmap takes them from pramana "when a second consumer needs them" | pramana's files, copied | to file in M0 part 2, with P2's results |
+| L1 | ganita | `erfc` and the incomplete gamma. Its roadmap takes them from pramana "when a second consumer needs them" | pramana's functions, copied by `scripts/vendor_pramana.py` | **filed 2026-12-21**: `ganita/docs/development/issues/2026-12-21-erfc-and-incomplete-gamma-second-consumer.md`. The copies are `src/special.cyr` and `src/special_data.cyr` |
 | L2 | hisab | a composite Gauss-Legendre rule of 16 points, with a context word, no allocation and a documented order of operations | none: the port waited (D20) | **closed in hisab 3.6.0** (2026-12-20) as `calc_integral_gauss_legendre`, and checked here on 2026-12-21 (§5, step 0). The filing is `hisab/docs/development/issues/archived/2026-12-20-no-composite-gauss-legendre-with-a-context.md` |
 
 ---
@@ -378,3 +380,4 @@ code, took 22.
 - **2026-12-21**: hisab 3.6.0 is released with L2 closed, and the maintainer asked for this plan to be updated to it. Step 0's checks
   all passed the same day, so the gate is open.
 - **2026-12-21**: M0 began, on the maintainer's word: "continue with M0 work". Part 1 is done: the scaffold, the documents and ADRs 002–007.
+- **2026-12-21**: M0 part 2 is done: the oracle's core, the spec's facts, P1, P2 and P7, and L1 filed with ganita.

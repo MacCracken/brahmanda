@@ -1,0 +1,158 @@
+# erfc and the regularized incomplete gamma (src/special.cyr, from pramana), on fixed bits.
+#
+# The wide check is scripts/oracle/cr_verify.py: a million arguments of erfc and 60,000 of the gamma on each target.
+# These rows keep the special values, the ends of the branches, and arguments where erfc's fast path declines, in the
+# suite every target runs. erfc's bits are MPFR 4.2.2's. The gamma is not correctly rounded: its bits are its own,
+# each within 1 ulp of MPFR's value, and they must not change when ganita's takes its place (UPSTREAM(L1)).
+
+include "src/special_data.cyr"
+include "src/special.cyr"
+
+# erfc at the f64 of bits xw gives the bits `want`; so does its accurate path alone, where the function has one
+# (`path`). A NaN is any.
+fn row(xw, want, path): i64 {
+    var x: f64 = xw;
+    var r: f64 = _brahmanda_cm_erfc(x);
+    if (r != r) {
+        assert_eq((want & 0x7FFFFFFFFFFFFFFF) > 0x7FF0000000000000, 1, "a NaN");
+        return 0;
+    }
+    assert_eq(load64(&r), want, "erfc");
+    if (path == 1) {
+        var a: f64 = _brahmanda_cm_erfc_acc(x);
+        assert_eq(load64(&a), want, "erfc by the accurate path");
+    }
+    return 0;
+}
+
+# P and Q at the f64s of bits aw and xw.
+fn gamma(aw, xw, p_want, q_want): i64 {
+    var a: f64 = aw;
+    var x: f64 = xw;
+    var p, q = _brahmanda_gi_gamma_inc(a, x);
+    assert_eq(load64(&p), p_want, "P(a, x)");
+    assert_eq(load64(&q), q_want, "Q(a, x)");
+    return 0;
+}
+
+# erfc: the special values, each branch's ends, and arguments the fast path declines.
+fn erfc_rows(): i64 {
+    row(0x0000000000000000, 0x3FF0000000000000, 0);   # 0.0
+    row(0x8000000000000000, 0x3FF0000000000000, 0);   # -0.0
+    row(0x7FF0000000000000, 0x0000000000000000, 0);   # inf
+    row(0xFFF0000000000000, 0x4000000000000000, 0);   # -inf
+    row(0x7FF8000000000AAA, 0xFFF8000000000000, 0);   # nan
+    row(0x0000000000000001, 0x3FF0000000000000, 0);   # 5e-324
+    row(0xFFEFFFFFFFFFFFFF, 0x4000000000000000, 0);   # -1.7976931348623157e+308
+    row(0x7FEFFFFFFFFFFFFF, 0x0000000000000000, 0);   # 1.7976931348623157e+308
+    row(0x3FF0000000000000, 0x3FC4226162FBDDD5, 1);   # 1.0
+    row(0xBFF0000000000000, 0x3FFD7BB3D3A08445, 1);   # -1.0
+    row(0x3FE0000000000000, 0x3FDEB02147CE245C, 1);   # 0.5
+    row(0xBFE0000000000000, 0x3FF853F7AE0C76E9, 1);   # -0.5
+    row(0x4000000000000000, 0x3F7328F5EC350E67, 1);   # 2.0
+    row(0x3C90000000000000, 0x3FEFFFFFFFFFFFFF, 0);   # 5.551115123125783e-17
+    row(0xBC90000000000000, 0x3FF0000000000000, 0);   # -5.551115123125783e-17
+    row(0x3FAFFFFFFFFFFFFF, 0x3FEDBF056FE2DF35, 1);   # 0.06249999999999999
+    row(0x3FB0000000000000, 0x3FEDBF056FE2DF35, 1);   # 0.0625
+    row(0x4017744F8F74E94B, 0x3C9FFFFFFFFFFFC9, 1);   # 5.863584748755168
+    row(0xC017744F8F74E94B, 0x4000000000000000, 0);   # -5.863584748755168
+    row(0xC01799999999999A, 0x4000000000000000, 0);   # -5.9
+    row(0x403A8B12FC6E4891, 0x0010000000000332, 1);   # 26.543258454250978
+    row(0x403B39DC41E48BFC, 0x0000000000000001, 0);   # 27.226017111108362
+    row(0x403B39DC41E48BFD, 0x0000000000000000, 0);   # 27.226017111108366
+    row(0x403B4CCCCCCCCCCD, 0x0000000000000000, 0);   # 27.3
+    row(0x4003E9B8156D0A86, 0x3F3C441C37E89275, 1);   # 2.489120643034144, the fast path declines
+    row(0x4005EA1ED70A6F6A, 0x3F1C1187FDF5C891, 1);   # 2.7393166351375173, the fast path declines
+    row(0x40221F43F1187108, 0x384734E4AB093775, 1);   # 9.061065229638658, the fast path declines
+    row(0x403A6344A39C7F3D, 0x00CD7E9C67B1CDF5, 1);   # 26.38776609965065, the fast path declines
+    row(0x4039EADA0B67C0E8, 0x03052843BB3B7C63, 1);   # 25.91738959582372, the fast path declines
+    row(0x403A72F7BC056B61, 0x00826F0161DE84FE, 1);   # 26.44909262783347, the fast path declines
+    return 0;
+}
+
+# The gamma: b_n's half-light points, the ends of its branches, and the far tails.
+fn gamma_rows(): i64 {
+    # P, Q(1.0, 0.6931471805599453)
+    gamma(0x3FF0000000000000, 0x3FE62E42FEFA39EF, 0x3FE0000000000000, 0x3FE0000000000000);
+    # P, Q(8.0, 7.669249442500804)
+    gamma(0x4020000000000000, 0x401EAD4FB9D1A0F5, 0x3FE0000000000000, 0x3FE0000000000000);
+    # P, Q(2.0, 1.6783469900166605)
+    gamma(0x4000000000000000, 0x3FFADA825F9762B2, 0x3FDFFFFFFFFFFFFF, 0x3FE0000000000000);
+    # P, Q(0.5, 0.22746821155978633)
+    gamma(0x3FE0000000000000, 0x3FCD1DADA8C3B2B7, 0x3FDFFFFFFFFFFFFF, 0x3FE0000000000000);
+    # P, Q(20.0, 19.668)
+    gamma(0x4034000000000000, 0x4033AB020C49BA5E, 0x3FE0003DE2C02B8A, 0x3FDFFF843A7FA8EC);
+    # P, Q(0.1, 0.0005933911044602199)
+    gamma(0x3FB999999999999A, 0x3F4371B9B196201B, 0x3FDFFFFFFFFFFFF6, 0x3FE0000000000005);
+    # P, Q(0.02, 5.068667656480116e-16)
+    gamma(0x3F947AE147AE147B, 0x3CC24305500C581A, 0x3FDFFFFFFFFFFFFE, 0x3FE0000000000001);
+    # P, Q(0.002, 1.7180439936474915e-151)
+    gamma(0x3F60624DD2F1A9FC, 0x20A1FF0A70528720, 0x3FE0000000000000, 0x3FE0000000000000);
+    # P, Q(0.3, 1e-09)
+    gamma(0x3FD3333333333333, 0x3E112E0BE826D695, 0x3F623666ADE28C9B, 0x3FEFEDC999521D73);
+    # P, Q(0.3, 1.0999999999999999)
+    gamma(0x3FD3333333333333, 0x3FF1999999999999, 0x3FEDA9F152F509A1, 0x3FB2B0756857B2F7);
+    # P, Q(0.3, 1.1)
+    gamma(0x3FD3333333333333, 0x3FF199999999999A, 0x3FEDA9F152F509A1, 0x3FB2B0756857B2F5);
+    # P, Q(9.999999999999998, 10.0)
+    gamma(0x4023FFFFFFFFFFFF, 0x4024000000000000, 0x3FE158A3C88F41C4, 0x3FDD4EB86EE17C79);
+    # P, Q(10.0, 10.0)
+    gamma(0x4024000000000000, 0x4024000000000000, 0x3FE158A3C88F41C2, 0x3FDD4EB86EE17C7D);
+    # P, Q(10.0, 9.0)
+    gamma(0x4024000000000000, 0x4022000000000000, 0x3FDA67E7404C62DD, 0x3FE2CC0C5FD9CE91);
+    # P, Q(10.0, 13.0)
+    gamma(0x4024000000000000, 0x402A000000000000, 0x3FEAB1AB4A947DB1, 0x3FC53952D5AE093B);
+    # P, Q(100.0, 100.0)
+    gamma(0x4059000000000000, 0x4059000000000000, 0x3FE06CF199F5EBE3, 0x3FDF261CCC14283B);
+    # P, Q(100.0, 60.0)
+    gamma(0x4059000000000000, 0x404E000000000000, 0x3EB8DB1CDBE52E68, 0x3FEFFFFCE49C6483);
+    # P, Q(100.0, 160.0)
+    gamma(0x4059000000000000, 0x4064000000000000, 0x3FEFFFFFB294FE8E, 0x3E835AC05C8B6626);
+    # P, Q(100000.0, 99900.0)
+    gamma(0x40F86A0000000000, 0x40F863C000000000, 0x3FD814E349ABE458, 0x3FE3F58E5B2A0DD4);
+    # P, Q(2.5, 700.0)
+    gamma(0x4004000000000000, 0x4085E00000000000, 0x3FF0000000000000, 0x01AD802140D53195);
+    # P, Q(3.0, 800.0)
+    gamma(0x4008000000000000, 0x4089000000000000, 0x3FF0000000000000, 0x0000000000000000);
+    # P, Q(5.0, 5e-324)
+    gamma(0x4014000000000000, 0x0000000000000001, 0x0000000000000000, 0x3FF0000000000000);
+    # P, Q(1e-300, 1.0)
+    gamma(0x01A56E1FC2F8F359, 0x3FF0000000000000, 0x3FF0000000000000, 0x0182CE451A35A3B5);
+    # P, Q(1000000000.0, 1000000000.0)
+    gamma(0x41CDCD6500000000, 0x41CDCD6500000000, 0x3FE00008D1A927CF, 0x3FDFFFEE5CADB062);
+    return 0;
+}
+
+# What the gamma says outside its domain: (NaN, NaN) for a NaN or a ≤ 0, and the limits at 0 and ∞.
+fn gamma_edges(): i64 {
+    var nan: f64 = 0x7FF8000000000000;
+    var inf: f64 = 0x7FF0000000000000;
+    var p, q = _brahmanda_gi_gamma_inc(nan, 1.0);
+    assert_eq(p != p && q != q, 1, "a is a NaN");
+    var p1, q1 = _brahmanda_gi_gamma_inc(1.0, nan);
+    assert_eq(p1 != p1 && q1 != q1, 1, "x is a NaN");
+    var p2, q2 = _brahmanda_gi_gamma_inc(0.0, 1.0);
+    assert_eq(p2 != p2 && q2 != q2, 1, "a is 0");
+    var p3, q3 = _brahmanda_gi_gamma_inc(2.0, 0.0);
+    assert_eq(p3 == 0.0 && q3 == 1.0, 1, "x is 0");
+    var p4, q4 = _brahmanda_gi_gamma_inc(2.0, inf);
+    assert_eq(p4 == 1.0 && q4 == 0.0, 1, "x is infinite");
+    var p5, q5 = _brahmanda_gi_gamma_inc(inf, 2.0);
+    assert_eq(p5 == 0.0 && q5 == 1.0, 1, "a is infinite");
+    return 0;
+}
+
+# Runs both groups; a failure count is clamped, because an exit status has 8 bits.
+fn main(): i64 {
+    alloc_init();
+    test_group("erfc");
+    erfc_rows();
+    test_group("the incomplete gamma");
+    gamma_rows();
+    gamma_edges();
+    var bad = assert_summary();
+    return bad > 0;
+}
+
+var special_status = main();
+sys_exit_group(special_status);

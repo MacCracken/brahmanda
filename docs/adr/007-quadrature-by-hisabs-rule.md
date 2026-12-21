@@ -17,15 +17,16 @@ Under ADR 004 an integral's value is the integral's, so these rules have to conv
 - **hisab is the one source of quadrature** (the maintainer: "Accept, but keep hisab"). brahmanda writes no rule of its own, and the
   Simpson helper is not ported.
 - The rule is hisab 3.6.0's `calc_integral_gauss_legendre(f, ctx, a, b, points, panels, out)`, always with **16 points**.
-- **An integrand is a plain function `f(ctx, x)`**, internal to brahmanda, with a record for its context. A failure inside one is kept in
+- **An integrand is a plain function `f(ctx, x: f64): f64`**, internal to brahmanda, with a record for its context. A failure inside one is kept in
   the context and the integrand returns a NaN, which the rule carries to the result. No public function takes a callback.
 - **Each integral has a fixed number of panels and fixed splits**, chosen in P4 so that the rule's own error is far below the truth gate's
   bound over the accepted range. σ(R) is split at kR = 1, and its two tails have closed leading terms.
 - **The dependency is pinned by tag and lock.** hisab documents its order of operations as part of its contract, and the bits gate shows
   any change. A new tag is taken on purpose, with the checks of the plan's §5 step 0.
 
-3.6.0 passed those checks on 2026-12-21: correctly rounded nodes and weights, the same bits on three targets, no allocation, no warning
-in a consumer, and a Python model at 0 ulp on 154 integrals.
+3.6.0 passed those checks on 2026-12-21: correctly rounded nodes and weights, the same bits on three targets, no allocation, and no warning
+in a consumer. The golden model (`scripts/oracle/model/quad.py`) covers every branch of the rule, and probe P1 holds it to hisab's bundle at 0
+ulp on 263 results a target.
 
 ## Consequences
 

@@ -13,26 +13,30 @@ output = "build/brahmanda"
 dce = true
 
 # stdlib leaves, vendored into lib/ by `cyrius deps` and prepended to every compile. A leaf joins with its first caller,
-# so the list never names a module nothing uses. Today's set is what the scaffold (src/main.cyr and the test, bench and
-# fuzz stubs) needs. Planned (port plan §0.2, §2):
-#   math        src/mathx.cyr: Rust's f64 max / total_cmp / is_finite (D12; M1)
-#   ganita      src/mathx.cyr: the correctly rounded functions, and cbrt (D12; probe P2, then M1)
-#   bayan       src/json.cyr and src/numtext.cyr: the JSON tree, serde_json's and Rust `{}`'s float text (D7, D8; M1)
-#   float_text  src/owned.cyr: Rust's `{:.N}` and `{:.Ne}` of an f64, if a message needs one (D8; probe P7, then M1)
+# so the list never names a module nothing uses. Beyond the scaffold's set:
+#   math        ganita, and Rust's f64 max / total_cmp / is_finite (D12)
+#   ganita      src/special.cyr: the kernels under erfc and the incomplete gamma (D12, ADR 005)
+#   fnptr, result, atomic    hisab's bundle; and atomic is the A_s cache's flag (D11; src/cosmology.cyr, M2)
+# Planned (port plan §0.2, §2):
+#   bayan       src/json.cyr: the JSON tree (D7; M1)
+#   float_text  src/numtext.cyr: Rust `{}`'s, `{:.N}`'s and serde_json's text of an f64 (D7, D8; probe P7, then M1)
 #   freelist    src/owned.cyr: the owner of a buffer that is freed (M1)
-#   atomic      src/cosmology.cyr: the A_s cache's flag (D11; probe P1, then M2)
 #   sakshi      src/logging.cyr, under -D BRAHMANDA_LOGGING (D14; M1)
 [deps]
-stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "io"]
+stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "io", "math", "ganita", "fnptr", "result", "atomic"]
 
-# [deps.hisab] is the one git dependency (D9, ADR 007): tag 3.6.0, modules ["dist/hisab.cyr"], for
-# calc_integral_gauss_legendre. It joins with its first caller too, which is probe P1.
-#
+# The one git dependency (D9, ADR 007), for calc_integral_gauss_legendre. A new tag is taken on purpose: with the checks of the port
+# plan's §5 step 0, which scripts/probes/p1_quad.py repeats, and the golden corpus.
+[deps.hisab]
+git = "https://github.com/MacCracken/hisab.git"
+tag = "3.6.0"
+modules = ["dist/hisab.cyr"]
+
 # [lib] (dist/brahmanda.cyr) is added when the first module lands (M1): one bundle, its modules in dependency order, and no
 # src/ file includes another (D6).
 #
 # [features]: none. The Rust crate's `std` and `full` have no meaning here, and `logging` is -D BRAHMANDA_LOGGING (D6).
 
-# Test, bench and fuzz compiles only.
+# Test, bench and fuzz compiles only. thread is for the A_s cache's race (probe P1, then the cosmology suite); it is included by name.
 [test]
-stdlib = ["assert", "bench"]
+stdlib = ["assert", "bench", "thread"]

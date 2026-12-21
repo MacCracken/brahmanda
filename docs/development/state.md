@@ -16,13 +16,30 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | Part | Status |
 |---|---|
 | M0 step 0: the start gate, hisab 3.6.0 | passed 2026-12-21 (plan §5) |
-| M0 part 1: the scaffold, the documents, ADRs 002–007 | done 2026-12-21, awaiting the maintainer's commit |
-| M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`); P1, P2, P7 | next |
-| M0 part 3: P3, every constant, preset and fit coefficient against its published source | — |
+| M0 part 1: the scaffold, the documents, ADRs 002–007 | done 2026-12-21 (b39ed14) |
+| M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`, `targets`); P1, P2, P7 | done 2026-12-21, awaiting the maintainer's commit |
+| M0 part 3: P3, every constant, preset and fit coefficient against its published source | next |
 | M0 part 4: the truth and the model, and the conflict sweep P4, which fixes K; P5, P6; `gates.sh` and the ledgers | — |
 | M1–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M0 part 2, 2026-12-21
+
+The probes' records are in [`port-parity.md`](port-parity.md).
+
+- **The spec's facts are frozen** (D15): 132 of them in `scripts/oracle/spec_facts.txt`, read from the text of `rust-old/`. They agree with
+  counts made another way: 69 public functions and methods, 14 public constants, 343 tests, 25 benches (the names of the recorded run), 7
+  serde types, 12 spans and 8 events.
+- **P1**: 42 language checks and 263 integrals over hisab's rule, 0 differ, on three targets. Eight threads racing for the A_s cache always get
+  the same bits.
+- **P2**: 3,035,108 arguments on each target. ganita's nine functions and `erfc` are correctly rounded on all; the incomplete gamma is within
+  0.67 ulp.
+- **P7**: 23,773 values in 8 forms, 0 differ. `lib/float_text.cyr` has every form brahmanda prints.
+- **The first library files**: `src/special.cyr` and `src/special_data.cyr`, copied from pramana 2.0.2 by script. `[lib]` still waits for M1.
+- **Checks**, at 6.7.24: `deps --locked`, `build` with no warning, and `test` on x86_64 ELF (`--bounds` too), aarch64 (qemu) and PE (wine);
+  `bench`, `fuzz --poison`, `vet`, `audit`, and `fmt --check`, `lint` and `doc --check` on every Cyrius file. The corpus, its digests, the
+  facts, the literals and the copies are current.
 
 ### M0 part 1, 2026-12-21
 
@@ -52,26 +69,27 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 ## Filed upstream
 
 - **hisab**: L2, closed in 3.6.0.
-- **ganita**: L1 (`erfc` and the incomplete gamma) goes in with P2's results, in part 2.
+- **ganita**: L1, `2026-12-21-erfc-and-incomplete-gamma-second-consumer`. Uncommitted in that repo, beside falak's request of 2026-12-18.
 
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`)
-- **Reference tooling** (from M0 part 2): Python 3, MPFR through ctypes, and gcc 16.2.1. No Rust.
+- **Reference tooling**: Python 3.14, MPFR 4.2.2 through ctypes, and gcc 16.2.1 (from part 4). No Rust.
 
 ## Source
 
 - **Rust spec**: 5,602 lines in `src/`, of which 1,987 are library code (plan, facts table), and 1,230 in `tests/`, `examples/` and
   `benches/`. Frozen at `rust-old/`.
-- **Cyrius port**: the scaffold only (`src/main.cyr` and the test, bench and fuzz stubs).
+- **Cyrius port**: `special` and its tables; and the scaffold (`src/main.cyr` and the test, bench and fuzz stubs).
 
 ## Tests
 
-The smoke suite has 2 assertions. The Rust test ledger stands at 0 of 343 (198 unit, 74 integration, 71 doc).
+101 assertions in 2 suites: 99 on `special`, 2 in the smoke suite. The Rust test ledger stands at 0 of 343 (198 unit, 74 integration, 71 doc).
 
 ## Dependencies
 
-stdlib only: string, fmt, alloc, vec, str, syscalls, io; for tests, assert and bench. hisab 3.6.0 joins in part 2.
+hisab 3.6.0, by tag and lock. stdlib: string, fmt, alloc, vec, str, syscalls, io, math, ganita, fnptr, result, atomic; for tests, assert,
+bench and thread.
 
 ## Consumers
 
@@ -80,5 +98,7 @@ done (plan §11).
 
 ## Next
 
-M0 part 2: the oracle core, then P1 (language forms, records, integrands over hisab's rule, and threads racing for the A_s cache), P2 (the
-math functions over brahmanda's arguments) and P7 (Rust's number text).
+M0 part 3, probe P3: every constant, preset and fit coefficient of 1.0.1 against its published source, ending in a list for the maintainer
+to decide on (R15, R16 and the plan's §3.3 "to check").
+
+`rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

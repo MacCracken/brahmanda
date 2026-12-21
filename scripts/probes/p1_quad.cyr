@@ -1,0 +1,303 @@
+# P1, the quadrature half (port plan §5 step 4; D9, D10, ADR 007): brahmanda's kinds of integrand through hisab's rule.
+#
+# Each line of the output is a name, two indices and a result's bits. scripts/probes/p1_quad.py runs this on x86_64
+# ELF, aarch64 (qemu) and PE (wine), and compares every line with the golden model (scripts/oracle/model/quad.py). The
+# integrands are 1.0.1's; their final form comes with their modules.
+
+struct P1Cosmo { om: f64; ob: f64; h: f64; ok: f64; or_: f64; w0: f64; wa: f64; ol: f64; }
+struct P1Eh { h: f64; theta2: f64; omh: f64; ag: f64; s: f64; }
+struct P1Sigma { eh: *P1Eh; ns: f64; r: f64; slope: i64; }
+# A context that keeps a failure: the code, and where it happened.
+struct P1Fail { code: i64; at: f64; calls: i64; }
+
+const PI = 3.141592653589793;
+
+# z = 0.001, 0.1, 1, 3, 10, 100, 1100 and 1e5; 2^-1015, 2^-1019 and 2^-1022; and two subnormals, the last the least
+# there is.
+var REDSHIFTS: i64[13] = {
+    0x3F50624DD2F1A9FC, 0x3FB999999999999A, 0x3FF0000000000000, 0x4008000000000000,
+    0x4024000000000000, 0x4059000000000000, 0x4091300000000000, 0x40F86A0000000000,
+    0x0080000000000000, 0x0040000000000000, 0x0010000000000000, 0x0000000000001234,
+    0x0000000000000001
+};
+# R = 0.01, 0.1, 1, 8, 30, 100 and 300 Mpc/h.
+var RADII: i64[7] = {
+    0x3F847AE147AE147B, 0x3FB999999999999A, 0x3FF0000000000000, 0x4020000000000000,
+    0x403E000000000000, 0x4059000000000000, 0x4072C00000000000
+};
+
+# Prints one line: the name, the indices, and x's bits.
+fn row(name: cstring, i, j, x: f64): i64 {
+    print(name, strlen(name));
+    print(" ", 1);
+    print_num(i);
+    print(" ", 1);
+    print_num(j);
+    print(" ", 1);
+    fmt_hex(load64(&x));
+    println("");
+    return 0;
+}
+
+# Prints one count.
+fn count(name: cstring, n): i64 {
+    print(name, strlen(name));
+    print(" 0 0 ", 5);
+    fmt_hex(n);
+    println("");
+    return 0;
+}
+
+# E²(z) (1.0.1's e2_of_z, with its dark energy term).
+fn e2(z: f64, c: *P1Cosmo): f64 {
+    var o: f64 = 1.0 + z;
+    var o2: f64 = o * o;
+    var de: f64 = 1.0;
+    if (c.w0 != -1.0 || c.wa != 0.0) {
+        var a: f64 = 1.0 / o;
+        var p: f64 = ganita_f64_pow_cr(o, 3.0 * (1.0 + c.w0 + c.wa));
+        var e: f64 = ganita_f64_exp_cr(-3.0 * c.wa * (1.0 - a));
+        de = p * e;
+    }
+    return c.or_ * o2 * o2 + c.om * o2 * o + c.ok * o2 + c.ol * de;
+}
+
+# The comoving distance's integrand in u = ln(1 + z).
+fn distance(c: *P1Cosmo, u: f64): f64 {
+    var z: f64 = ganita_f64_expm1_cr(u);
+    return (1.0 + z) / f64_sqrt(e2(z, c));
+}
+
+# The lookback time's integrand in the same variable.
+fn lookback(c: *P1Cosmo, u: f64): f64 {
+    var z: f64 = ganita_f64_expm1_cr(u);
+    return 1.0 / f64_sqrt(e2(z, c));
+}
+
+# The age's integrand in s = √a.
+fn age(c: *P1Cosmo, s: f64): f64 {
+    if (s == 0.0) { return 0.0; }
+    var a: f64 = s * s;
+    var a2: f64 = a * a;
+    var de: f64 = a2 * a2;
+    if (c.w0 != -1.0 || c.wa != 0.0) {
+        var p: f64 = ganita_f64_pow_cr(a, 1.0 - 3.0 * (c.w0 + c.wa));
+        var e: f64 = ganita_f64_exp_cr(-3.0 * c.wa * (1.0 - a));
+        de = p * e;
+    }
+    var q: f64 = c.or_ + c.om * a + c.ok * a2 + c.ol * de;
+    return 2.0 * s * s * s / f64_sqrt(q);
+}
+
+# The stellar mass density's integrand in z.
+fn stars(c: *P1Cosmo, z: f64): f64 {
+    var o: f64 = 1.0 + z;
+    var p: f64 = ganita_f64_pow_cr(o, 2.7);
+    var q: f64 = ganita_f64_pow_cr(o / 2.9, 5.6);
+    var sfr: f64 = 0.015 * p / (1.0 + q);
+    return sfr / (o * f64_sqrt(e2(z, c)));
+}
+
+# Eisenstein and Hu's no-wiggle fit: its parameters, then T(k).
+fn eh_set(w: *P1Eh, om: f64, ob: f64, h: f64, t: f64): i64 {
+    var theta: f64 = t / 2.7;
+    var wm: f64 = om * h * h;
+    var wb: f64 = ob * h * h;
+    var fb: f64 = ob / om;
+    var l1: f64 = ganita_f64_ln_cr(9.83 / wm);
+    var p1: f64 = ganita_f64_pow_cr(wb, 0.75);
+    var l2: f64 = ganita_f64_ln_cr(431.0 * wm);
+    var l3: f64 = ganita_f64_ln_cr(22.3 * wm);
+    w.s = 44.5 * l1 / f64_sqrt(1.0 + 10.0 * p1);
+    w.ag = 1.0 - 0.328 * l2 * fb + 0.38 * l3 * fb * fb;
+    w.h = h;
+    w.theta2 = theta * theta;
+    w.omh = om * h;
+    return 0;
+}
+
+# T(k) of the fit.
+fn eh(w: *P1Eh, k: f64): f64 {
+    var ks: f64 = 0.43 * k * w.h * w.s;
+    var ks2: f64 = ks * ks;
+    var g: f64 = w.omh * (w.ag + (1.0 - w.ag) / (1.0 + ks2 * ks2));
+    var q: f64 = k * w.theta2 / g;
+    var l0: f64 = ganita_f64_ln_cr(2.0 * 2.718281828459045 + 1.8 * q);
+    var c0: f64 = 14.2 + 731.0 / (1.0 + 62.5 * q);
+    return l0 / (l0 + c0 * q * q);
+}
+
+# The top-hat window and its derivative.
+fn window(x: f64): (f64, f64) {
+    var x2: f64 = x * x;
+    if (x < 0.1) {
+        var w: f64 = 1.0 + x2 * (-1.0 / 10.0 + x2 * (1.0 / 280.0 + x2 * (-1.0 / 15120.0 + x2 / 1330560.0)));
+        var d: f64 = x * (-1.0 / 5.0 + x2 * (1.0 / 70.0 + x2 * (-1.0 / 2520.0 + x2 / 166320.0)));
+        return (w, d);
+    }
+    var s, c = ganita_f64_sincos_cr(x);
+    var wc: f64 = 3.0 * (s - x * c) / (x * x * x);
+    var dc: f64 = 3.0 * ((x * x - 3.0) * s + 3.0 * x * c) / (x * x * x * x);
+    return (wc, dc);
+}
+
+# σ²'s integrand in u = ln k, or its slope's.
+fn sigma_lnk(g: *P1Sigma, u: f64): f64 {
+    var k: f64 = ganita_f64_exp_cr(u);
+    var x: f64 = k * g.r;
+    var t: f64 = eh(g.eh, k);
+    var p: f64 = ganita_f64_exp_cr((3.0 + g.ns) * u);
+    var d: f64 = p * t * t / (2.0 * PI * PI);
+    var w, dw = window(x);
+    if (g.slope == 0) { return d * w * w; }
+    return 2.0 * d * w * dw * x;
+}
+
+# The same in x = kR, for the range above kR = 1.
+fn sigma_x(g: *P1Sigma, x: f64): f64 {
+    var u: f64 = ganita_f64_ln_cr(x / g.r);
+    var v: f64 = sigma_lnk(g, u);
+    return v / x;
+}
+
+# x³: exact for the rule, and odd.
+fn cube(ctx, x: f64): f64 { return x * x * x; }
+# e^x.
+fn exponential(ctx, x: f64): f64 { return ganita_f64_exp_cr(x); }
+# 9e37·x, whose weighted sum passes DBL_MAX while every sample is finite.
+fn large(ctx, x: f64): f64 { return 90000000000000000000000000000000000000.0 * x; }
+# A constant.
+fn flat(ctx, x: f64): f64 { return 1.5; }
+
+# ∫ exp over [0, x], so its own integral over [0, 1] is e − 2: a rule inside a rule.
+fn nested(ctx, x: f64): f64 { return gl(&exponential, 0, 0.0, x, 16, 2); }
+
+# An integrand that fails past x = ½: the context keeps the first failure, and the result is a NaN.
+fn failing(f: *P1Fail, x: f64): f64 {
+    f.calls = f.calls + 1;
+    if (x > 0.5) {
+        if (f.code == 0) {
+            f.code = 7;
+            f.at = x;
+        }
+        var nan: f64 = 0x7FF8000000000000;
+        return nan;
+    }
+    return x;
+}
+
+var refused = 0;
+
+# The rule, as brahmanda's modules will call it: the value, with a refusal counted.
+fn gl(f, ctx, a: f64, b: f64, points, panels): f64 {
+    var out: f64 = 0.0;
+    var tag, value = calc_integral_gauss_legendre(f, ctx, a, b, points, panels, &out);
+    if (tag != 0) { refused = refused + 1; }
+    return out;
+}
+
+# The j-th of five cosmologies: Planck's, two with curvature and evolving dark energy, no dark energy, little matter.
+fn cosmo(c: *P1Cosmo, j): i64 {
+    c.h = 0.7; c.om = 0.3; c.ob = 0.045; c.ok = 0.0; c.or_ = 0.00008; c.w0 = -1.0; c.wa = 0.0;
+    if (j == 0) { c.h = 0.674; c.om = 0.315; c.ob = 0.049; c.or_ = 0.0000914; }
+    if (j == 1) { c.ok = 0.02; c.w0 = -0.9; c.wa = 0.1; }
+    if (j == 2) { c.ok = -0.1; c.w0 = -0.6; c.wa = -1.2; }
+    if (j == 3) { c.om = 1.0; c.ob = 0.05; c.or_ = 0.0; }
+    if (j == 4) { c.om = 0.05; c.ob = 0.01; c.or_ = 0.00009; }
+    c.ol = 1.0 - c.om - c.ok - c.or_;
+    return 0;
+}
+
+# Distances, times and ages at 13 redshifts for five cosmologies. The smallest have panels narrower than DBL_MIN,
+# where the rule changes its frame, down to one subnormal step.
+fn background_rows(): i64 {
+    var c: P1Cosmo;
+    for (var j = 0; j < 5; j = j + 1) {
+        cosmo(&c, j);
+        for (var i = 0; i < 13; i = i + 1) {
+            var zz: f64 = REDSHIFTS[i];
+            var u: f64 = ganita_f64_log1p_cr(zz);
+            row("distance", i, j, gl(&distance, &c, 0.0, u, 16, 8));
+            row("lookback", i, j, gl(&lookback, &c, 0.0, u, 16, 8));
+            var s: f64 = f64_sqrt(1.0 / (1.0 + zz));
+            row("age", i, j, gl(&age, &c, 0.0, s, 16, 16));
+        }
+        for (var k = 0; k < 4; k = k + 1) {
+            var z0: f64 = 3.0 * f64_from(k);
+            row("stars", k, j, gl(&stars, &c, z0, 10.0, 16, 4));
+        }
+    }
+    return 0;
+}
+
+# σ² and its slope at seven radii, split at kR = 1.
+fn sigma_rows(): i64 {
+    var w: P1Eh;
+    eh_set(&w, 0.315, 0.049, 0.674, 2.725);
+    var g: P1Sigma;
+    g.eh = &w;
+    g.ns = 0.965;
+    for (var j = 0; j < 7; j = j + 1) {
+        g.r = RADII[j];
+        var lo: f64 = -4.0 * 2.302585092994046 - 9.0;
+        var mid: f64 = ganita_f64_ln_cr(1.0 / g.r);
+        var panels = f64_to(f64_ceil((mid - lo) / 1.5));
+        for (var k = 0; k < 2; k = k + 1) {
+            g.slope = k;
+            row("sigma-low", j, k, gl(&sigma_lnk, &g, lo, mid, 16, panels));
+            row("sigma-high", j, k, gl(&sigma_x, &g, 1.0, 200.0, 16, 50));
+        }
+    }
+    return 0;
+}
+
+# What the rule promises at its edges.
+fn edge_rows(): i64 {
+    var max: f64 = 0x7FEFFFFFFFFFFFFF;
+    row("nested", 0, 0, gl(&nested, 0, 0.0, 1.0, 16, 2));
+    row("five", 0, 0, gl(&exponential, 0, 0.0, 1.0, 5, 8));
+    row("reversed", 0, 0, gl(&exponential, 0, 1.0, 0.0, 5, 8));
+    row("symmetric", 0, 0, gl(&cube, 0, -2.0, 2.0, 16, 3));
+    row("wide", 0, 0, gl(&flat, 0, -max, max, 16, 2));            # b − a passes DBL_MAX, and so does the value
+    row("wide", 1, 0, gl(&exponential, 0, -max, 1.0, 16, 2));
+    row("quarter", 0, 0, gl(&large, 0, 0.0, max / 1000000000000000000000000000000000000000.0, 16, 2));
+    row("infinite", 0, 0, gl(&exponential, 0, 0.0, 1000.0, 16, 2));
+    var f: P1Fail;
+    f.code = 0; f.at = 0.0; f.calls = 0;
+    row("failed", 0, 0, gl(&failing, &f, 0.0, 1.0, 16, 4));
+    count("failed-code", f.code);
+    row("failed-at", 0, 0, f.at);
+    count("failed-calls", f.calls);
+    f.code = 0; f.calls = 0;
+    row("zero", 0, 0, gl(&failing, &f, 1.0, 1.0, 16, 4));
+    count("zero-calls", f.calls);
+    count("refused-so-far", refused);
+    var out: i64[1];
+    out[0] = 77;
+    var t0, v0 = calc_integral_gauss_legendre(&cube, 0, 0.0, 1.0, 16, 0, &out);
+    var t1, v1 = calc_integral_gauss_legendre(&cube, 0, 0.0, 1.0, 7, 1, &out);
+    count("panels-0", (t0 != 0) * (v0 == HSB_ERR_INVALID_INPUT));
+    count("points-7", (t1 != 0) * (v1 == HSB_ERR_INVALID_INPUT));
+    count("untouched", out[0]);
+    return 0;
+}
+
+# Every row, then 20,000 integrals more, and how far the heap grew over all of it.
+fn main(): i64 {
+    alloc_init();
+    var before = alloc_used();
+    background_rows();
+    sigma_rows();
+    edge_rows();
+    var c: P1Cosmo;
+    cosmo(&c, 0);
+    var u: f64 = ganita_f64_log1p_cr(1.0);
+    var last: f64 = 0.0;
+    for (var i = 0; i < 20000; i = i + 1) { last = gl(&distance, &c, 0.0, u, 16, 1); }
+    row("repeated", 0, 0, last);
+    count("heap-growth", alloc_used() - before);
+    return 0;
+}
+
+var p1_quad_status = main();
+sys_exit_group(p1_quad_status);

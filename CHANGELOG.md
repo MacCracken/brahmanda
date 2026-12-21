@@ -12,6 +12,10 @@ The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/brahmanda
 - **M0 part 1, the scaffold** (`cyrius port`, toolchain 6.7.24): `cyrius.cyml` and its lock, the vendored stdlib leaves in `lib/`, the scaffold binary and its test, bench and fuzz stubs, and Cyrius CI and release workflows.
 - ADRs 002–007: the port and its decisions, the divergence register, the two accuracy gates, correct rounding, JSON compatibility, and quadrature by hisab's 16-point rule, which supersedes ADR 001 for 2.0.0.
 - `docs/benchmarks-rust-v-cyrius.md`, holding 1.0.1's recorded 25 benchmarks as the Rust column.
+- **M0 part 2, the oracle's core** (`scripts/oracle/`): MPFR's correctly rounded functions, the golden row format, 1.0.1's facts frozen from its text, the corpus generator, a bit-exact model of hisab's quadrature rule, and the verifier of the math functions.
+- **special** — `erfc`, correctly rounded, and the regularized incomplete gamma, within 0.67 ulp, copied from pramana 2.0.2 by script ([ADR 005](docs/adr/005-correct-rounding-and-rust-float-semantics.md)).
+- hisab 3.6.0, the one git dependency ([ADR 007](docs/adr/007-quadrature-by-hisabs-rule.md)).
+- Probes P1, P2 and P7, with their records in `docs/development/port-parity.md`.
 
 ### Changed
 
