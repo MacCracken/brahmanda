@@ -1,29 +1,69 @@
-# Architecture
+# Architecture Overview
 
-## Module Map
+> Brahmanda — large-scale structure physics for AGNOS
 
-- `src/cosmology.rs` — `Cosmology` struct (Planck 2018, WMAP9 presets), `FilterFunction` enum, A_s normalization cache via `OnceLock`
-- `src/error.rs` — `BrahmandaError` enum with `thiserror`, input/output validation helpers (`require_finite`, `ensure_finite`) and the crate-internal `#[cold]` error constructors that emit `tracing` events
-- `src/constants.rs` — Physical constants only (C, G, hbar, k_B, M_sun, Mpc, kpc) — cosmological parameters live in `Cosmology`
-- `src/morphology.rs` — Galaxy classification (Hubble types), Sersic profile, Faber-Jackson, Tully-Fisher, mass-metallicity (Tremonti + z evolution), Madau-Dickinson SFR density, cumulative stellar mass density
-- `src/halo.rs` — NFW dark matter halos (density, enclosed mass, circular velocity), virial radius, concentration (Dutton-Maccio 2014), Press-Schechter / Sheth-Tormen / Tinker08 mass functions, Mo-White / ST / Tinker10 halo bias, mass accretion history (Wechsler 2002, McBride 2009), subhalo abundance matching (SHAM)
-- `src/cosmic_web.rs` — Tidal tensor eigenvalue classification, density contrast, power-law correlation function, HSW void density profile, two-barrier void size function (Sheth & van de Weygaert 2004, Jennings+ 2013 form), Hessian morphology classification, filamentarity, Gaussian-field Minkowski functionals (Matsubara 2003)
-- `src/power_spectrum.rs` — Eisenstein-Hu (1998) transfer function (no-wiggle + BAO), linear P(k) normalized to sigma_8, sigma(R) and d ln sigma/d ln R via composite Gauss-Legendre quadrature in ln k (ADR 001) with filter functions (top-hat, Gaussian, sharp-k), CPT92 growth factor & rate, dark energy EoS (CPL), distances (comoving, luminosity, angular diameter), comoving volume element, lookback time, age of universe, angular C_l (Limber), Smith et al. (2003) Halofit nonlinear P(k), distance modulus, Sachs-Wolfe (ordinary + closed-form linear ISW). Hosts the crate-internal composite Simpson helper used by every fixed-grid integral.
-- `src/logging.rs` — tracing-subscriber init (feature-gated behind `logging` feature)
+Brahmanda is mid-port from Rust to Cyrius. This page gives the Cyrius library's planned modules, then the map of the Rust 1.0.1 crate they
+are ported from. What has landed is in [`state.md`](../development/state.md).
 
-## Central Design
+## Module map: Cyrius 2.0.0 (planned)
 
-All cosmological computations take `&Cosmology` as context. The `Cosmology` struct holds primary parameters (h, Omega_m, Omega_b, Omega_k, Omega_r, n_s, sigma_8, w0, wa, T_CMB), derived quantities (H0_SI, rho_crit, Omega_Lambda), and a lazily-cached power spectrum normalization amplitude A_s. Deserialization goes through `Cosmology::new`, so a deserialized value is always validated and its derived quantities recomputed.
+One bundle, `dist/brahmanda.cyr`. The order is the dependency order in `cyrius.cyml` `[lib]`, and no `src/` file includes another.
 
-Pure mathematical functions (NFW profile, Sersic profile, Faber-Jackson, classification functions) take only their physics inputs — no cosmology context needed.
+| Module | Milestone | Content |
+|---|---|---|
+| `constants` | M1 | generated from the spec record, each value from its cited source |
+| `mathx`, `special` | M1 | correctly rounded transcendentals and Rust's float rules; `erfc` and the incomplete gamma ([ADR 005](../adr/005-correct-rounding-and-rust-float-semantics.md)) |
+| `numtext`, `owned` | M1 | Rust's text of an f64; owned byte strings |
+| `error`, `json`, `logging` | M1 | `BRAHMANDA_ERR_*` and `BrahmandaError`; the JSON parts ([ADR 006](../adr/006-json-byte-compatible-with-1x.md)); spans and events under `-D BRAHMANDA_LOGGING` |
+| `cosmology` | M2 | the parameter record, its presets and the filter functions |
+| `background` | M2 | E(z), dark energy, growth, distances, volumes and times |
+| `transfer`, `power` | M3 | Eisenstein-Hu; P(k), σ(R), its slope, and A_s with its cache |
+| `halo`, `mass_function`, `sham` | M4 | NFW, virial relations and accretion; mass functions and biases; abundance matching |
+| `cosmic_web`, `morphology` | M5 | one per Rust module |
+| `halofit`, `angular` | M6 | the nonlinear P(k); Limber's C_l and Sachs-Wolfe |
 
-## Dependencies
+**Every integral is hisab's** composite 16-point Gauss-Legendre rule, over a plain `f(ctx, x)` ([ADR 007](../adr/007-quadrature-by-hisabs-rule.md)).
 
-- **hisab** — numerical integration (`integral_adaptive_simpson`, `integral_gauss_legendre`); only its `calc` feature is enabled
-- **serde** — serialization (all public types derive Serialize/Deserialize)
-- **thiserror** — error enum derivation
-- **tracing** — structured logging: `warn!`/`error!` from the error constructors, `trace`-level spans on the expensive entry points
+## Central design
 
-## Integration: hisab-mimamsa Scale 5
+These hold in both languages.
 
-brahmanda provides galactic density fields, cosmic web classification, and structure formation data for hisab-mimamsa's `unified::scale_bridge::bridge_scale_5()` (galactic structure to civilizational personality fields via bhava).
+- **Every cosmological function takes a cosmology.** `Cosmology` holds ten primary parameters (h, Ω_m, Ω_b, Ω_k, Ω_r, n_s, σ₈, w₀, w_a,
+  T_CMB), three derived ones (H₀ in s⁻¹, ρ_crit, Ω_Λ) and the lazily cached amplitude A_s. Reading one from JSON goes through `new`, so it is
+  always validated and its derived values recomputed.
+- **Pure functions take only their physics inputs**: the NFW and Sersic profiles, the scaling relations, the classifications.
+- **Constants are physical, never cosmological.** c, G, ħ, k_B, M☉ and the parsec live in `constants`; Ω_m and its kind live in `Cosmology`.
+
+## The functional spec: Rust 1.0.1 (`rust-old/src/`)
+
+| File | Content |
+|---|---|
+| `cosmology.rs` | `Cosmology` (Planck 2018 and WMAP9 presets), `FilterFunction`, the A_s cache in a `OnceLock` |
+| `error.rs` | `BrahmandaError` (5 variants); `require_finite`, `require_all_finite`, `ensure_finite`; the `#[cold]` constructors that emit `tracing` events |
+| `constants.rs` | c, G, ħ, k_B, M☉, Mpc, kpc |
+| `morphology.rs` | Hubble types, Sersic profile, Faber-Jackson, Tully-Fisher, mass-metallicity (Tremonti, with z evolution), Madau-Dickinson star formation density, stellar mass density |
+| `halo.rs` | NFW density, mass and circular velocity; virial radius; Dutton-Macciò concentration; Press-Schechter, Sheth-Tormen and Tinker (2008) mass functions; Mo-White, Sheth-Tormen and Tinker (2010) biases; Wechsler and McBride accretion histories; the Schechter function; subhalo abundance matching |
+| `cosmic_web.rs` | tidal-tensor and Hessian classification, density contrast, power-law correlation function, HSW void profile, two-barrier void size function, filamentarity, Gaussian-field Minkowski functionals |
+| `power_spectrum.rs` | Eisenstein-Hu transfer functions, linear P(k), σ(R) and its slope, CPT92 growth, CPL dark energy, distances, volume element, times, Limber C_l, Smith et al. (2003) Halofit, Sachs-Wolfe |
+| `logging.rs` | a tracing subscriber with the `BRAHMANDA_LOG` filter (feature `logging`) |
+
+```
+constants ──► cosmology ──► power_spectrum ──┬──► halo
+                  │         (growth, P(k),   ├──► cosmic_web (void_abundance_svdw)
+                  │          σ(R), distances) └──► morphology (stellar_mass_density)
+                  └── A_s, cached: the σ₈ integral, from power_spectrum
+```
+
+`cosmology` and `power_spectrum` need each other in Rust, for A_s. In Cyrius `power` fills the cache, so the order stays one-way.
+
+### Observability
+
+1.0.1 has 12 `#[instrument]` spans, 11 at `trace` and `sham_stellar_mass`'s at `debug`. It has 8 events: 3 `warn!` for rejected inputs, and
+5 `error!` for failed computations, two of them for the σ₈ normalization. The port keeps each one's level and text (D14).
+
+## Consumers
+
+- **hisab-mimamsa**: its scale 5 bridge (`unified::scale_bridge`) takes brahmanda's outputs as plain f64 values and does not depend on the
+  crate
+- **kiran** and **joshua**: galaxy simulation
+- **agnosai**: cosmological reasoning

@@ -1,47 +1,134 @@
-# Contributing to brahmanda
+# Contributing to Brahmanda
+
+Brahmanda is being ported from Rust to Cyrius ([port plan](docs/development/brahmanda-port-plan.md)). The Rust crate 1.0.1 is frozen in
+`rust-old/` as the functional spec: it is read as text, never edited, compiled or run.
 
 ## Getting Started
 
 ```bash
 git clone https://github.com/MacCracken/brahmanda.git
 cd brahmanda
-cargo test --all-features
+cyrius deps                             # vendors the pinned stdlib into lib/
+cyrius build src/main.cyr build/brahmanda
+cyrius test
 ```
 
-## Guidelines
+You need the Cyrius toolchain at the version pinned in `cyrius.cyml`. The reference tooling also needs Python 3 (standard
+library only), MPFR (`libmpfr.so.6`) and gcc; the three-target runs need `qemu-aarch64` and `wine`. No Rust.
 
-- All physics functions must validate inputs and return `Result` for fallible operations.
-- Use `crate::constants` for physical constants — never define them locally.
-- Use `&Cosmology` for all cosmological parameters — never hardcode Omega_m, sigma_8, etc.
-- Tracing:
-  - `error!` for computational failures (integration divergence, bisection failure)
-  - `warn!` for domain boundary violations (unphysical redshift, NaN input)
-  - `#[instrument]` on significant public functions (`level = "trace"` for computations, `level = "debug"` for aggregators)
-  - Skip `#[instrument]` on trivial one-liners, tight-loop helpers, and hot constructors
-- Every public function needs a doc comment with the formula it implements.
-- Tests must validate against known physical values, not arbitrary numbers.
-- Zero `unsafe`. Zero `println!`. Zero clippy warnings.
-- `#[non_exhaustive]` on all public enums.
-- `#[must_use]` on all pure functions returning computed results.
-- `#[inline]` on hot-path functions.
-- Serde derives on all public types.
+## Development Process
+
+### P(-1): Scaffold Hardening
+
+Run before any new features to establish a solid baseline.
+
+0. Read the roadmap, the port plan, CHANGELOG, and open issues — know what was intended before auditing what was built
+1. Test + benchmark sweep of existing code
+2. Cleanliness check (see below)
+3. Get baseline benchmarks
+4. Internal deep review — gaps, optimizations, security, logging/errors, docs
+5. External research — domain completeness, missing capabilities, best practices, world-class accuracy
+6. Cleanliness check — must be clean after review
+7. Additional tests/benchmarks from findings
+8. Post-review benchmarks — prove the wins
+9. Repeat if heavy
+
+### Work Loop
+
+1. Work phase — during the port, one part at a time in the plan's milestone order (§7)
+2. Cleanliness check
+3. Test + benchmark additions: truth rows, golden rows, range edges, invariants, JSON round trips, the Rust tests ported,
+   bench twins
+4. Run benchmarks, recorded against the Rust record (`docs/benchmarks-rust-v-cyrius.md`)
+5. Internal review — performance, memory, security, throughput, correctness, and the surface against 1.0.1's
+6. Cleanliness check — must be clean after review
+7. Deeper tests/benchmarks from review observations
+8. Run benchmarks again — prove the wins
+9. If the review was heavy, return to step 5
+10. Documentation — update CHANGELOG, `state.md`, roadmap, docs
+11. Version check — `VERSION`, `cyrius.cyml` (`${file:VERSION}`) and the zugot recipe all in sync
+12. Return to step 1
+
+### Cleanliness Check
+
+Every cycle requires a clean pass through all of these:
+
+```bash
+cyrius fmt --check <files>
+cyrius lint <files>                     # exits 0 with warnings: read its output
+cyrius vet src/main.cyr
+cyrius doc --check <files>              # every public fn documented
+cyrius build src/main.cyr build/brahmanda
+cyrius test                             # must be warning-free, not just passing
+cyrius test --bounds
+cyrius bench
+cyrius deps --locked
+cyrius audit                            # never pipe it: you would read the last command's exit status
+```
+
+The suites run on three targets, one at a time: x86_64 ELF, x86_64 PE (`cyrius test --win`, under wine) and aarch64
+(`cyrius test --aarch64`, under qemu). Wine can lose output and still exit 0, so read the summary lines.
+
+### Task Sizing
+
+- **Low/Medium effort** — batch freely, multiple items per work loop cycle.
+- **Large effort** — small bites only. Break into sub-tasks, verify each before moving on. Never batch large items together.
+- **If unsure** — treat it as large. Smaller bites are always safer than overcommitting.
+
+### Refactoring
+
+- Refactor when the code tells you to — duplication, unclear boundaries, performance bottlenecks.
+- Never refactor speculatively. Wait for the third instance before extracting an abstraction.
+- Refactoring is part of the work loop, not a separate phase.
+- Every refactor must pass the same cleanliness + benchmark gates as new code.
+
+## Key Principles
+
+- **Accuracy is the reference** (ADRs 002 and 004). Rust says what to port; the truth decides the value.
+- **Never skip benchmarks.** Numbers don't lie. A claim of a speedup carries its numbers.
+- **Tests + benchmarks are the way.** Minimum 80%+ coverage target.
+- **Own the stack.** Quadrature is hisab's (ADR 007): what it lacks is filed there, not written here.
+- **No magic.** Every operation is measurable, auditable, traceable.
+- **No abort path in library code.** Every fallible operation returns a code.
+- **Enums are append-only**, and pure functions are `#must_use`.
+- **Keep the dependency list lean.** A stdlib leaf, or hisab, joins with its first caller.
+
+## DO NOTs
+
+- Do not add unnecessary dependencies.
+- Do not edit `rust-old/` or `lib/`.
+- Do not add Rust to the tooling.
+- Do not skip benchmarks before claiming performance improvements.
+- Do not define a physical constant outside `src/constants.cyr`, or hardcode a cosmological parameter.
+- Physics functions must document their formula, its source and their units in their doc comments.
+
+## Code Style
+
+- `cyrius fmt` decides the format.
+- Every public function has a doc comment, with units.
+- Every rejected input logs at `warn` and every failed computation at `error`, once, where the error is made. Spans go on the
+  expensive entry points, never on one-liners or inside loops.
+- Use clear, imperative-mood commit messages:
+  ```
+  add the Einasto halo profile
+  fix the NFW enclosed mass at small radii
+  ```
 
 ## Testing
 
-```bash
-cargo test --all-features       # all tests
-cargo test --no-default-features # no_std check
-cargo clippy --all-features     # lint
-cargo bench                     # benchmarks
-make check                      # full quality gate
-```
+- All public API changes must include tests, in `.tcyr` suites named by topic, never by sequence.
+- A test that ports Rust tests names them in its comment: `# rust src/halo.rs: test_nfw_density_decreases, …`.
+- Bug fixes require a regression test.
+- Tests must validate against known physical values or the reference, not arbitrary numbers.
 
-## Test Organization
+## Pull Request Process
 
-- `tests/adversarial.rs` — NaN, Inf, edge case rejection
-- `tests/invariants.rs` — physical invariants (monotonicity, bounds, scaling)
-- `tests/serde_roundtrip.rs` — serialization roundtrip for all public types
-- `tests/integration.rs` — cross-module integration and Display tests
+1. **Fork and branch** — create a feature branch from `main`.
+2. **Keep commits focused** — one logical change per commit.
+3. **Write tests** — new features require tests; bug fixes require a regression test.
+4. **Run the cleanliness check locally** before pushing.
+5. **Open a PR** against `main` with a clear description of the change.
+6. **Address review feedback** — maintainers may request changes before merging.
 
 ## License
 

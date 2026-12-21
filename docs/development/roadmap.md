@@ -1,6 +1,32 @@
 # Brahmanda Roadmap
 
-Future development priorities for brahmanda. See CHANGELOG.md for what shipped.
+> **The port to Cyrius is under way** (M0 began 2026-12-21). 1.0.1 is the final Rust release; it stays on crates.io and receives no new
+> features. The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md), and progress is in [`state.md`](state.md). Nothing from
+> P7 on folds into the port (D17): each item lands afterwards with its own ADR, golden rows and benchmark numbers.
+
+## 2.0.0 — the Cyrius port
+
+Everything 1.0.1 does, accurate by two gates ([ADR 004](../adr/004-two-gates-truth-and-bits.md)), f64 only.
+
+| Milestone | Content |
+|---|---|
+| M0 | Scaffold, the oracle (truth, model, `__float128` integrations), probes P1–P7 |
+| M1 | Foundation: math, special functions, constants, errors, logging, JSON |
+| M2 | Cosmology and background: expansion, growth, distances, times |
+| M3 | Linear power: transfer functions, P(k), σ(R), A_s |
+| M4 | Halos: NFW, mass functions, biases, accretion, abundance matching |
+| M5 | The cosmic web and galaxies |
+| M6 | Nonlinear and angular: Halofit, Limber C_l, Sachs-Wolfe |
+| M7 | Release |
+
+Three items of the old lists are part of the port itself: adversarial inputs (every milestone's range-edge rows and fuzzers, in place of
+`proptest`), an independent reference for every function (the truth gate), and σ(R)'s accuracy at large radii.
+
+## After the port
+
+- **2.0.x** — the post-release audit and the repairs it calls for; then the maintainer deletes `rust-old/`
+- **Bridges**, each with its own ADR and bundle: hisab-mimamsa's scale 5, once it is ported
+- **Consumers**: kiran, joshua and agnosai, when they have a Cyrius repository that needs it
 
 ## P7 — Halo Infrastructure
 
@@ -24,7 +50,6 @@ Future development priorities for brahmanda. See CHANGELOG.md for what shipped.
 - [ ] Takahashi et al. (2012) revised Halofit alongside Smith et al. (2003): same structure, recalibrated for modern cosmologies
 - [ ] Volume-conserving void size function (Jennings, Li & Hu 2013 "Vdn"). SvdW conserves void number, so its Eulerian volume fraction can exceed 1.
 - [ ] Cache the Halofit nonlinear scale (R_nl, n_eff, C) per (Cosmology, z): every `halofit_nl` call re-solves it
-- [ ] 2.0: `#[non_exhaustive]` on `FilterFunction` (breaking for exhaustive matches, so not in a patch release)
 
 ## P9 — Observables & Survey Science
 
@@ -49,5 +74,3 @@ Future development priorities for brahmanda. See CHANGELOG.md for what shipped.
 - [ ] Interpolation tables / caching for expensive integrals (growth factor, distance, sigma(R))
 - [ ] Vectorized / batch interfaces for key functions (accept &[f64] -> Vec<f64>)
 - [ ] Cross-validation tests against CCL/Colossus reference values at fixed tolerance (1.0.1 pins the EH98, σ(R), Halofit, distance/age, Tinker and SvdW reference values from an independent stdlib-Python transcription of the papers; CCL/Colossus comparisons are still to do)
-- [ ] Property-based testing with proptest (physical invariants across random inputs)
-- [ ] no_std audit — verify no accidental std dependencies

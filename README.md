@@ -2,15 +2,31 @@
 
 > **Brahmanda** (Sanskrit: ब्रह्माण्ड — the cosmic egg, the universe)
 
-**Large-scale structure physics** — galaxy morphology, dark matter halos, cosmic web topology, and structure formation. Part of the [AGNOS](https://github.com/MacCracken) science stack, built on [hisab](https://crates.io/crates/hisab).
+**Large-scale structure physics** — galaxy morphology, dark matter halos, cosmic web topology, and structure formation. Part of the [AGNOS](https://github.com/MacCracken) science stack, with quadrature from [hisab](https://github.com/MacCracken/hisab).
 
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
 
-## Features
+## Status
+
+**Brahmanda is being ported from Rust to Cyrius, and the port has no library modules yet.** It ships as 2.0.0. Progress is in
+[`state.md`](docs/development/state.md), and the [port plan](docs/development/brahmanda-port-plan.md) says what comes when.
+
+Until then, use the Rust crate. 1.0.1 is the final Rust release; it stays on crates.io and receives no new features. Its documentation and
+examples are on [docs.rs](https://docs.rs/brahmanda/1.0.1).
+
+```toml
+[dependencies]
+brahmanda = { version = "1", features = ["logging"] }
+```
+
+The modules below are 1.0.1's, which is the port's functional spec. Where 1.0.1 is not accurate, 2.0.0 is:
+[ADR 003](docs/adr/003-port-divergences.md) will list every difference.
+
+## Modules
 
 ### Cosmology (`cosmology`)
 
-Parameterized cosmology with presets (Planck 2018, WMAP9). All computations take `&Cosmology` for full flexibility.
+Parameterized cosmology with presets (Planck 2018, WMAP9). Every cosmological function takes a cosmology.
 
 ### Galaxy Morphology (`morphology`)
 
@@ -28,36 +44,17 @@ Tidal tensor eigenvalue classification (node/filament/sheet/void), density contr
 
 Eisenstein-Hu transfer function (with BAO), exact sigma(R) integration, linear P(k) normalized to sigma_8, Halofit nonlinear P(k), growth factor & rate, dark energy EoS, distances (comoving, luminosity, angular diameter), lookback time, age of universe, angular C_l, Sachs-Wolfe.
 
-## Quick Start
+### Errors and logging (`error`, `logging`)
 
-```rust
-use brahmanda::{Cosmology, halo::HaloProperties};
+One error type with five kinds. Rejected inputs log at `warn` and failed computations at `error`, filtered by `BRAHMANDA_LOG`. In 1.0.1 the
+`logging` feature turns the subscriber on; in 2.0.0 it is the build flag `-D BRAHMANDA_LOGGING`.
 
-let cosmo = Cosmology::planck2018();
+## Building the port
 
-// Milky Way-mass dark matter halo
-let halo = HaloProperties::from_mass(1e12, &cosmo).unwrap();
-println!("Virial radius: {:.0} kpc", halo.r_vir_kpc);       // ~250 kpc
-println!("Concentration: {:.1}", halo.concentration);         // ~8
-```
-
-```rust
-use brahmanda::{Cosmology, power_spectrum};
-
-let cosmo = Cosmology::planck2018();
-
-// Growth factor and age of the universe
-let d = power_spectrum::growth_factor(1.0, &cosmo).unwrap();
-let age = power_spectrum::age_of_universe(0.0, &cosmo).unwrap();
-println!("D(z=1) = {d:.4}, age = {age:.1} Gyr");
-```
-
-```rust
-use brahmanda::cosmic_web;
-
-// Classify a cosmic web environment from tidal tensor eigenvalues
-let env = cosmic_web::classify_web_environment(&[2.0, 1.0, 0.5], 0.0).unwrap();
-assert_eq!(env, cosmic_web::WebEnvironment::Node);
+```sh
+cyrius deps                                  # vendors the pinned stdlib into lib/
+cyrius build src/main.cyr build/brahmanda    # compile
+cyrius test                                  # run the suites
 ```
 
 ## Relationship to AGNOS Science Stack
@@ -71,6 +68,17 @@ hisab (math foundation)
   ├── jyotish — astronomical computation
   └── falak — orbital mechanics
 ```
+
+## Dependencies
+
+2.0.0 depends on the Cyrius stdlib and on hisab 3.6.0, for its Gauss-Legendre rule ([ADR 007](docs/adr/007-quadrature-by-hisabs-rule.md)).
+
+## Documentation
+
+- [Architecture overview](docs/architecture/overview.md): module map, data flow
+- [Roadmap](docs/development/roadmap.md)
+- [Port plan](docs/development/brahmanda-port-plan.md) and [state](docs/development/state.md): the move to Cyrius
+- [Decision records](docs/adr/README.md)
 
 ## License
 

@@ -1,6 +1,6 @@
 # ADR 001 — Gauss-Legendre quadrature for σ(R)
 
-- **Status:** accepted (1.0.1)
+- **Status:** accepted for the Rust crate (1.0.1); superseded for 2.0.0 by [007](007-quadrature-by-hisabs-rule.md)
 - **Supersedes:** the 1.0.0 design note "exact numerical integration via `hisab::calc::integral_adaptive_simpson` for sigma(R) and normalization"
 
 ## Context

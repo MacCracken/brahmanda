@@ -2,8 +2,8 @@
 
 > **Plan of record.** The maintainer accepted D1–D20 (§0.2) on 2026-12-20, with D9 changed ("Accept, but keep hisab").
 >
-> **The gate is open; the port has not started.** hisab **3.6.0** has the rule this port asked for, and it passed every check of §5,
-> step 0, on 2026-12-21. Nothing is ported or moved. M0 begins on the maintainer's word.
+> **M0 is under way**, since 2026-12-21. hisab **3.6.0** has the rule this port asked for and passed every check of §5, step 0. The Rust
+> tree is in `rust-old/`, and no module is written yet. Progress is in [`state.md`](state.md).
 >
 > **The goal**, in the maintainer's words (2026-12-20): "Rust is taken as functionality and features - accuracy is the oracle.
 > Moving away from Rust do not make oracles in that language. Bridges can be held until after primary port process."
@@ -84,6 +84,8 @@
   ledgers, `mathx.cyr`, `owned.cyr`, `error.cyr`, `json.cyr`, `numtext.cyr` and `logging.cyr` are copied and re-pointed.
   **Copy from the tag `2.0.1`**: 2.1.0 (2026-12-20) removed `rust-old/`, and with it the reader of the Rust text in `rustsrc.py` and
   `spec_facts.py`, which brahmanda needs until its own facts are frozen (D15). What 2.1.0 adds is two bridges, with the same core.
+  **`owned.cyr` is the exception: copy it from 2.1.1** (2026-12-21), with `tests/buffers.tcyr`. Up to 2.1.0 a buffer's capacity counted
+  elements and not bytes, so one that had held text and was then filled with longer elements was written past its end.
 - **tara** for `powi` in integers and for fits ported as fits; **pramana** for special functions; **vidya**'s
   `field_notes/language/*.cyml`, read before each milestone's first module.
 
@@ -221,6 +223,9 @@ truth rows and range-edge rows land in that module's part.
 
 ## 5. M0: prep
 
+M0 is done in four parts, each ending with a request to commit: **1**, the scaffold and the documents (steps 1 and 2); **2**, the oracle core
+(step 3) with P1, P2 and P7; **3**, P3; **4**, the truth and the model with P4, P5 and P6, `gates.sh` and the ledgers.
+
 0. **The gate: hisab first. Open since 2026-12-21.** M0 waited for a hisab release with L2 that passes the checks below, which need no
    port code. They ran on the published **3.6.0** (its `dist/hisab.cyr`, sha256 `70ebf3fd…`), resolved by tag into a scratch consumer
    on cyrius 6.7.24. The consumer has the spec's own integrands, on ganita's correctly rounded functions.
@@ -251,10 +256,10 @@ truth rows and range-edge rows land in that module's part.
    scales the interval by 2^600. The distance and lookback integrals came out exact at seven widths, on both sides of that switch and
    down to 2^-1074, but the Python model does not have the branch yet. The golden model needs it for the range-edge rows. The programs
    were scratch and are not in the repository; P1 writes them again as scripts.
-1. **Scaffold.** `cargo clean` first: `target/` is 2.0 GB and `cyrius port` would move it. Then `cyrius port .`, whose dry run on
-   2026-12-20 keeps `CLAUDE.md`, `VERSION` and the roadmap, and moves the Rust tree and both workflows to `rust-old/`. It does not
+1. **Scaffold. Done 2026-12-21.** `cargo clean` first: `target/` was 2.0 GB and `cyrius port` would have moved it. Then `cyrius port .`, whose dry
+   run on 2026-12-20 keeps `CLAUDE.md`, `VERSION` and the roadmap, and moves the Rust tree and both workflows to `rust-old/`. It does not
    list `BENCHMARKS.md` or the two scripts, so those move by hand.
-2. **Documents.** `CLAUDE.md` and `CONTRIBUTING.md` get Cyrius rules. New ADRs: **002** the port and D1–D20; **003** the divergence
+2. **Documents. Done 2026-12-21.** `CLAUDE.md` and `CONTRIBUTING.md` get Cyrius rules. New ADRs: **002** the port and D1–D20; **003** the divergence
    register; **004** the two gates and K; **005** correct rounding; **006** JSON; **007** quadrature by hisab's rule, which supersedes 001.
    `VERSION` stays 1.0.1 until M7.
 3. **The oracle**: falak's core re-pointed, `spec_facts.txt`, `truth/`, `model/`, the published sources at pinned hashes, `gates.sh`.
@@ -333,7 +338,7 @@ code, took 22.
 
 | # | Upstream | Request | Stand-in | Status |
 |---|---|---|---|---|
-| L1 | ganita | `erfc` and the incomplete gamma. Its roadmap takes them from pramana "when a second consumer needs them" | pramana's files, copied | to file at M0; it does not gate the start |
+| L1 | ganita | `erfc` and the incomplete gamma. Its roadmap takes them from pramana "when a second consumer needs them" | pramana's files, copied | to file in M0 part 2, with P2's results |
 | L2 | hisab | a composite Gauss-Legendre rule of 16 points, with a context word, no allocation and a documented order of operations | none: the port waited (D20) | **closed in hisab 3.6.0** (2026-12-20) as `calc_integral_gauss_legendre`, and checked here on 2026-12-21 (§5, step 0). The filing is `hisab/docs/development/issues/archived/2026-12-20-no-composite-gauss-legendre-with-a-context.md` |
 
 ---
@@ -371,4 +376,5 @@ code, took 22.
   make sure they are done". L2 was filed the same day. The repair is for the agent already working on hisab: "have an agent already working on
   hisab, so just file the issue for now".
 - **2026-12-21**: hisab 3.6.0 is released with L2 closed, and the maintainer asked for this plan to be updated to it. Step 0's checks
-  all passed the same day, so the gate is open. M0 has not begun: it waits for the maintainer's word.
+  all passed the same day, so the gate is open.
+- **2026-12-21**: M0 began, on the maintainer's word: "continue with M0 work". Part 1 is done: the scaffold, the documents and ADRs 002–007.

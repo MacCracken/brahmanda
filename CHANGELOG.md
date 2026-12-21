@@ -3,6 +3,21 @@
 All notable changes to this project are documented in this file. The format
 is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/brahmanda-port-plan.md)). `VERSION` stays at 1.0.1 until the release milestone.
+
+### Added
+
+- **M0 part 1, the scaffold** (`cyrius port`, toolchain 6.7.24): `cyrius.cyml` and its lock, the vendored stdlib leaves in `lib/`, the scaffold binary and its test, bench and fuzz stubs, and Cyrius CI and release workflows.
+- ADRs 002–007: the port and its decisions, the divergence register, the two accuracy gates, correct rounding, JSON compatibility, and quadrature by hisab's 16-point rule, which supersedes ADR 001 for 2.0.0.
+- `docs/benchmarks-rust-v-cyrius.md`, holding 1.0.1's recorded 25 benchmarks as the Rust column.
+
+### Changed
+
+- The Rust 1.0.1 crate moved to `rust-old/`, unchanged. It is the port's functional spec, read as text and never built.
+- `CLAUDE.md`, `CONTRIBUTING.md`, the README, the roadmap and the architecture overview describe the port.
+
 ## [1.0.1] — 2026-12-13
 
 P(-1) audit release: toolchain and dependency refresh, and a physics bug sweep. Every public signature is unchanged. Many numerical results change, because the fixed functions were wrong; see **Fixed**.
