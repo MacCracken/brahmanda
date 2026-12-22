@@ -14,17 +14,17 @@ Figures are ns per call. "—" is a twin not yet landed. `slow/` is the name of 
 |---|---:|---:|
 | `nfw_density` | 2.3 | — |
 | `sersic_profile` | 22.0 | — |
-| `growth_factor` | 32.7 | — |
-| `growth_factor_w` | 35.0 | — |
-| `growth_rate` | 56.0 | — |
+| `growth_factor` | 32.7 | 261 |
+| `growth_factor_w` | 35.0 | 295 |
+| `growth_rate` | 56.0 | 250 |
 | `transfer_function_eh` | 59.3 | — |
 | `transfer_function_eh_wiggle` | 348 | — |
 | `HaloProperties::from_mass` | 40.8 | — |
 | `classify_hessian_morphology` | 6.1 | — |
 | `minkowski_functionals` | 71.4 | — |
-| `comoving_distance` | 3,262 | — |
-| `lookback_time` | 3,286 | — |
-| `age_of_universe` | 2,835 | — |
+| `comoving_distance` | 3,262 | 9,938 |
+| `lookback_time` | 3,286 | 9,649 |
+| `age_of_universe` | 2,835 | 24,178 |
 | `stellar_mass_density` | 12,998 | — |
 | `Cosmology::power_spectrum_amplitude (cold)` | 36,461 | — |
 | `linear_power_spectrum` | 106 | — |
@@ -37,3 +37,15 @@ Figures are ns per call. "—" is a twin not yet landed. `slow/` is the name of 
 | `slow/bias_tinker10` | 38,983 | — |
 | `slow/void_abundance_svdw` | 76,662 | — |
 | `slow/sham_stellar_mass` | 16,538,000 | — |
+
+## The twins, by milestone
+
+**M2, the background** (`tests/background.bcyr`, 2026-12-21, cyrius 6.7.24, hisab 3.6.0): on core 2 with the load average at 0.12;
+the floor is 1 ns. Against P6's floors ([port-parity.md](development/port-parity.md#p6--what-it-will-cost-2026-12-21-cyrius-6724-ganita-151-pramana-202)):
+
+- `growth_factor`, `growth_factor_w` and `growth_rate`, 8.0, 8.4 and 4.5 times Rust's time, are their two `powf` calls (189 to 211 ns)
+  and about 60 ns more.
+- `comoving_distance` and `lookback_time`, 3.0 and 2.9 times, call `exp_m1` 128 times (3,650 ns), and spend about 49 ns more an
+  evaluation: the call of the integrand through hisab, E²'s own calls and the compensated sums.
+- `age_of_universe`, 8.5 times, calls no transcendental: its 912 evaluations (1.0.1: 801) cost 26.5 ns each in calls and sums. This
+  overhead, not the mathematics, is what a hardening pass could take on.

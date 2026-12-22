@@ -1,0 +1,449 @@
+# background.tcyr — power_spectrum.rs's tests of the expansion, growth, distances and times, ported (port plan §6). Each
+# keeps its scenario. The three of reference values take the truth gate's (MPFR) at the port's Planck 2018: 1.0.1's came
+# from its own preset and its Simpson rules (ADR 003 rows 17 to 21, 26, 27). The golden rows of `background` hold every
+# function to the model bit for bit; these hold the port to 1.0.1's claims.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+
+# The value that the background function `f` gives at z, or a NaN where it refuses, so that a check on it fails.
+#must_use
+fn at(f, z: f64, c: *BrahmandaCosmology): f64 {
+    var x: f64 = 0.0;
+    var e = fncall4(f, &x, z, c, 0);
+    if (e != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# The code that `f` gives at z.
+#must_use
+fn code_at(f, z: f64, c: *BrahmandaCosmology): i64 {
+    var x: f64 = 0.0;
+    return fncall4(f, &x, z, c, 0);
+}
+
+# |got/want − 1| < tol: the spec's assert_rel.
+#must_use
+fn near(got: f64, want: f64, tol: f64): i64 {
+    var rel: f64 = f64_abs(got / want - 1.0);
+    return rel < tol;
+}
+
+# A cosmology from its ten primary parameters, which the tests give valid.
+#must_use
+fn made(c: *BrahmandaCosmology, h: f64, om: f64, ob: f64, ok: f64, orad: f64, ns: f64, s8: f64, w0: f64, wa: f64,
+  t: f64): i64 {
+    return brahmanda_cosmology_new(c, h, om, ob, ok, orad, ns, s8, w0, wa, t, 0);
+}
+
+# rust src/power_spectrum.rs: test_growth_factor_z0, test_growth_factor_decreases_with_z
+fn test_growth_factor() {
+    test_group("CPT92's growth factor");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var d0: f64 = at(&brahmanda_growth_factor, 0.0, &c);
+    var d1: f64 = at(&brahmanda_growth_factor, 1.0, &c);
+    var d5: f64 = at(&brahmanda_growth_factor, 5.0, &c);
+    assert(f64_abs(d0 - 1.0) < 0.0000000001, "D(0) = 1");
+    assert(d0 > d1 && d1 > d5, "D falls with z");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_eos_lcdm, test_eos_cpl_variation, test_de_density_lcdm_constant
+fn test_dark_energy() {
+    test_group("CPL dark energy");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var zs: f64[4];
+    zs[0] = 0.0;
+    zs[1] = 0.5;
+    zs[2] = 1.0;
+    zs[3] = 5.0;
+    var k = 0;
+    while (k < 4) {
+        var w: f64 = at(&brahmanda_dark_energy_eos, zs[k], &c);
+        assert(f64_abs(w + 1.0) < 0.0000000001, "ΛCDM's w is −1");
+        k = k + 1;
+    }
+    zs[3] = 3.0;
+    k = 1;
+    while (k < 4) {
+        var r: f64 = at(&brahmanda_dark_energy_density_ratio, zs[k], &c);
+        assert(f64_abs(r - 1.0) < 0.0000000001, "ΛCDM's density ratio is 1");
+        k = k + 1;
+    }
+    var cpl: BrahmandaCosmology;
+    e = made(&cpl, 0.674, 0.315, 0.049, 0.0, 0.0000914, 0.965, 0.811, -0.9, 0.1, 2.725);
+    var w0: f64 = at(&brahmanda_dark_energy_eos, 0.0, &cpl);
+    var w1: f64 = at(&brahmanda_dark_energy_eos, 1.0, &cpl);
+    assert(f64_abs(w0 + 0.9) < 0.0000000001, "w(0) = w0");
+    assert(w1 > -0.9, "w rises with z for a positive wa");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_hubble_ratio_z0, test_hubble_ratio_increases_with_z
+fn test_hubble_ratio() {
+    test_group("E(z)");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var e0: f64 = at(&brahmanda_hubble_parameter_ratio, 0.0, &c);
+    var e1: f64 = at(&brahmanda_hubble_parameter_ratio, 1.0, &c);
+    var e3: f64 = at(&brahmanda_hubble_parameter_ratio, 3.0, &c);
+    assert(f64_abs(e0 - 1.0) < 0.001, "E(0) = 1");
+    assert(e3 > e1 && e1 > e0, "E rises with z");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_growth_w_lcdm_matches_standard, test_growth_w_phantom_faster
+fn test_growth_factor_w() {
+    test_group("CPT92's growth factor for CPL dark energy");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var zs: f64[4];
+    zs[0] = 0.0;
+    zs[1] = 0.5;
+    zs[2] = 1.0;
+    zs[3] = 2.0;
+    var k = 0;
+    while (k < 4) {
+        var d_std: f64 = at(&brahmanda_growth_factor, zs[k], &c);
+        var d_w: f64 = at(&brahmanda_growth_factor_w, zs[k], &c);
+        assert(f64_abs(d_std - d_w) < 0.02, "for ΛCDM it is the flat one");
+        k = k + 1;
+    }
+    var phantom: BrahmandaCosmology;
+    e = made(&phantom, 0.674, 0.315, 0.049, 0.0, 0.0000914, 0.965, 0.811, -1.2, 0.0, 2.725);
+    var d_lcdm: f64 = at(&brahmanda_growth_factor_w, 1.0, &c);
+    var d_phantom: f64 = at(&brahmanda_growth_factor_w, 1.0, &phantom);
+    assert(d_phantom > d_lcdm, "phantom dark energy slows growth less");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_comoving_distance_z0, test_comoving_distance_z1, test_comoving_distance_monotonic
+fn test_comoving_distance() {
+    test_group("χ(z)");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var chi0: f64 = at(&brahmanda_comoving_distance, 0.0, &c);
+    var c1: f64 = at(&brahmanda_comoving_distance, 0.5, &c);
+    var c2: f64 = at(&brahmanda_comoving_distance, 1.0, &c);
+    var c3: f64 = at(&brahmanda_comoving_distance, 2.0, &c);
+    assert(f64_abs(chi0) < 0.0000000001, "χ(0) = 0");
+    assert(c2 > 2500.0 && c2 < 4000.0, "χ(1) is 2500 to 4000 Mpc");
+    assert(c3 > c2 && c2 > c1, "χ rises with z");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_luminosity_distance_z0, test_luminosity_distance_increases
+fn test_luminosity_distance() {
+    test_group("d_L(z)");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var dl0: f64 = at(&brahmanda_luminosity_distance, 0.0, &c);
+    var d1: f64 = at(&brahmanda_luminosity_distance, 0.5, &c);
+    var d2: f64 = at(&brahmanda_luminosity_distance, 1.0, &c);
+    var d3: f64 = at(&brahmanda_luminosity_distance, 2.0, &c);
+    assert(f64_abs(dl0) < 0.0000000001, "d_L(0) = 0");
+    assert(d3 > d2 && d2 > d1, "d_L rises with z");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_distance_modulus_monotonic, test_distance_modulus_z0_invalid
+fn test_distance_modulus() {
+    test_group("μ(z)");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var m1: f64 = at(&brahmanda_distance_modulus, 0.01, &c);
+    var m2: f64 = at(&brahmanda_distance_modulus, 0.1, &c);
+    var m3: f64 = at(&brahmanda_distance_modulus, 1.0, &c);
+    assert(m3 > m2 && m2 > m1, "μ rises with z");
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(code_at(&brahmanda_distance_modulus, 0.0, &c), bad, "z = 0 is refused");
+    assert_eq(code_at(&brahmanda_distance_modulus, -1.0, &c), bad, "z = −1 is refused");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_angular_diameter_distance_z0, test_angular_diameter_distance_relation
+fn test_angular_diameter_distance() {
+    test_group("d_A(z)");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var da0: f64 = at(&brahmanda_angular_diameter_distance, 0.0, &c);
+    assert(f64_abs(da0) < 0.0000000001, "d_A(0) = 0");
+    var da: f64 = at(&brahmanda_angular_diameter_distance, 1.0, &c);
+    var dl: f64 = at(&brahmanda_luminosity_distance, 1.0, &c);
+    var ratio: f64 = dl / da;
+    assert(f64_abs(ratio - 4.0) < 0.000001, "d_L/d_A = (1 + z)²");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_comoving_volume_element_z0, test_comoving_volume_element_positive
+# rust src/power_spectrum.rs: test_comoving_volume_element_invalid
+fn test_comoving_volume_element() {
+    test_group("dV/dz");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var dv0: f64 = at(&brahmanda_comoving_volume_element, 0.0, &c);
+    assert(f64_abs(dv0) < 0.000001, "dV/dz(0) = 0");
+    var zs: f64[4];
+    zs[0] = 0.5;
+    zs[1] = 1.0;
+    zs[2] = 2.0;
+    zs[3] = 5.0;
+    var k = 0;
+    while (k < 4) {
+        var dv: f64 = at(&brahmanda_comoving_volume_element, zs[k], &c);
+        assert(dv > 0.0, "dV/dz is positive");
+        k = k + 1;
+    }
+    var nan: f64 = 0.0 / 0.0;
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(code_at(&brahmanda_comoving_volume_element, -1.0, &c), bad, "z = −1 is refused");
+    assert_eq(code_at(&brahmanda_comoving_volume_element, nan, &c), BRAHMANDA_ERR_NON_FINITE, "a NaN z is refused");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_lookback_time_z0, test_lookback_time_monotonic, test_lookback_time_z1_value
+# rust src/power_spectrum.rs: test_lookback_time_high_z, test_lookback_time_invalid
+fn test_lookback_time() {
+    test_group("t_lb(z)");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var t0: f64 = at(&brahmanda_lookback_time, 0.0, &c);
+    var t1: f64 = at(&brahmanda_lookback_time, 0.5, &c);
+    var t2: f64 = at(&brahmanda_lookback_time, 1.0, &c);
+    var t3: f64 = at(&brahmanda_lookback_time, 2.0, &c);
+    assert(f64_abs(t0) < 0.0000000001, "t_lb(0) = 0");
+    assert(t3 > t2 && t2 > t1, "t_lb rises with z");
+    assert(t2 > 6.0 && t2 < 10.0, "t_lb(1) is 6 to 10 Gyr");
+    var t100: f64 = at(&brahmanda_lookback_time, 100.0, &c);
+    var age: f64 = at(&brahmanda_age_of_universe, 0.0, &c);
+    assert(t100 > 0.9 * age, "t_lb(100) is most of the age");
+    assert_eq(code_at(&brahmanda_lookback_time, -1.0, &c), BRAHMANDA_ERR_INVALID_STRUCTURE, "z = −1 is refused");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_age_of_universe_planck, test_age_decreases_with_z, test_age_of_universe_invalid
+fn test_age() {
+    test_group("the age");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var a0: f64 = at(&brahmanda_age_of_universe, 0.0, &c);
+    var a1: f64 = at(&brahmanda_age_of_universe, 1.0, &c);
+    var a5: f64 = at(&brahmanda_age_of_universe, 5.0, &c);
+    assert(a0 > 12.0 && a0 < 15.0, "about 13.8 Gyr today");
+    assert(a0 > a1 && a1 > a5, "it falls with z");
+    assert_eq(code_at(&brahmanda_age_of_universe, -1.0, &c), BRAHMANDA_ERR_INVALID_STRUCTURE, "z = −1 is refused");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_age_plus_lookback_equals_total
+fn test_age_plus_lookback() {
+    test_group("age(z) + t_lb(z) = age(0)");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var total: f64 = at(&brahmanda_age_of_universe, 0.0, &c);
+    var zs: f64[3];
+    zs[0] = 0.5;
+    zs[1] = 1.0;
+    zs[2] = 2.0;
+    var k = 0;
+    while (k < 3) {
+        var age_z: f64 = at(&brahmanda_age_of_universe, zs[k], &c);
+        var tlb: f64 = at(&brahmanda_lookback_time, zs[k], &c);
+        var off: f64 = f64_abs(age_z + tlb - total);
+        assert(off / total < 0.00000001, "within 1e-8");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_growth_rate_z0, test_growth_rate_high_z, test_growth_rate_increases_with_z
+fn test_growth_rate() {
+    test_group("f(z)");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var f0: f64 = at(&brahmanda_growth_rate, 0.0, &c);
+    var f1: f64 = at(&brahmanda_growth_rate, 1.0, &c);
+    var f5: f64 = at(&brahmanda_growth_rate, 5.0, &c);
+    var f10: f64 = at(&brahmanda_growth_rate, 10.0, &c);
+    var linder: f64 = _brahmanda_powf(c.omega_m, 0.55);
+    assert(f64_abs(f0 - linder) / linder < 0.1, "f(0) is near Linder's Ω_m^0.55");
+    assert(f10 > 0.95, "f(10) is near 1");
+    assert(f5 > f1 && f1 > f0, "f rises toward 1 with z");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_growth_rate_invalid, test_growth_rate_nan_rejected
+fn test_growth_rate_refusals() {
+    test_group("what growth_rate refuses");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var nan: f64 = 0.0 / 0.0;
+    assert_eq(code_at(&brahmanda_growth_rate, -2.0, &c), BRAHMANDA_ERR_INVALID_STRUCTURE, "z = −2");
+    assert_eq(code_at(&brahmanda_growth_rate, nan, &c), BRAHMANDA_ERR_NON_FINITE, "a NaN z");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_growth_rate_negative_z
+fn test_growth_rate_future() {
+    test_group("f(z) in the future");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var f: f64 = at(&brahmanda_growth_rate, -0.5, &c);
+    var f0: f64 = at(&brahmanda_growth_rate, 0.0, &c);
+    assert(f > 0.0 && f < f0, "0 < f(−0.5) < f(0)");
+    # A secant of ln D in ln a about z = −0.5.
+    var z1: f64 = -0.5005;
+    var z2: f64 = -0.4995;
+    var g1: f64 = at(&brahmanda_growth_factor_w, z1, &c);
+    var g2: f64 = at(&brahmanda_growth_factor_w, z2, &c);
+    var d1: f64 = _brahmanda_ln(g1);
+    var d2: f64 = _brahmanda_ln(g2);
+    var l1: f64 = _brahmanda_ln(1.0 + z1);
+    var l2: f64 = _brahmanda_ln(1.0 + z2);
+    var rise: f64 = d2 - d1;
+    var secant: f64 = -rise / (l2 - l1);
+    assert(f64_abs(f - secant) < 0.00001, "it is the slope of ln D");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_distances_reference
+fn test_distances_reference() {
+    test_group("χ(z) against the truth");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var zs: f64[4];
+    var want: f64[4];
+    zs[0] = 0.5;
+    want[0] = 1951.290732;
+    zs[1] = 1.0;
+    want[1] = 3400.935638;
+    zs[2] = 3.0;
+    want[2] = 6504.586369;
+    zs[3] = 1100.0;
+    want[3] = 13866.19369;
+    var k = 0;
+    while (k < 4) {
+        var chi: f64 = at(&brahmanda_comoving_distance, zs[k], &c);
+        # 1.0.1: 1951.291460, 3400.938111, 6504.597517, 13866.675102.
+        assert(near(chi, want[k], 0.00000001), "within 1e-8");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_times_reference
+fn test_times_reference() {
+    test_group("the age and t_lb against the truth");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var a0: f64 = at(&brahmanda_age_of_universe, 0.0, &c);
+    var a1: f64 = at(&brahmanda_age_of_universe, 1.0, &c);
+    var t1: f64 = at(&brahmanda_lookback_time, 1.0, &c);
+    assert(near(a0, 13.79068683, 0.00000001), "age(0) (1.0.1: 13.79072812)");
+    assert(near(a1, 5.840741997, 0.00000001), "age(1) (1.0.1: 5.84077825)");
+    assert(near(t1, 7.949944828, 0.00000001), "t_lb(1) (1.0.1: 7.949949874)");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_age_beyond_z2000
+fn test_age_early() {
+    test_group("the age past z = 2000");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var t: f64 = at(&brahmanda_age_of_universe, 3000.0, &c);
+    assert(near(t, 0.00006388750147, 0.001), "age(3000), within 1e-3 (1.0.1: 6.403e-5)");
+    var t5: f64 = at(&brahmanda_age_of_universe, 100000.0, &c);
+    var t25: f64 = at(&brahmanda_age_of_universe, 2500.0, &c);
+    assert(t5 > 0.0, "age(1e5) > 0");
+    assert(t25 > t, "age(2500) > age(3000)");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_redshift_minus_one_rejected
+fn test_redshift_minus_one() {
+    test_group("z = −1 is refused");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(code_at(&brahmanda_growth_factor, -1.0, &c), bad, "growth_factor");
+    assert_eq(code_at(&brahmanda_growth_factor_w, -1.0, &c), bad, "growth_factor_w");
+    assert_eq(code_at(&brahmanda_hubble_parameter_ratio, -1.0, &c), bad, "hubble_parameter_ratio");
+    assert_eq(code_at(&brahmanda_dark_energy_eos, -1.0, &c), bad, "dark_energy_eos");
+    assert_eq(code_at(&brahmanda_dark_energy_density_ratio, -1.0, &c), bad, "dark_energy_density_ratio");
+    assert_eq(code_at(&brahmanda_growth_rate, -1.0, &c), bad, "growth_rate");
+    return 0;
+}
+
+# x³ − 2x + 1.
+#must_use
+fn cubic(ctx, x: f64): f64 {
+    return x * x * x - 2.0 * x + 1.0;
+}
+
+# rust src/power_spectrum.rs: test_simpson_helper_exact_for_cubics
+# 1.0.1's helper is Simpson's rule; the port's is hisab's 16-point rule (R8, R9), which is exact for cubics too.
+fn test_quadrature_cubic() {
+    test_group("the quadrature is exact for a cubic");
+    var v: f64 = _brahmanda_gl(&cubic, 0, 0.0, 2.0, 3);
+    assert(f64_abs(v - 2.0) < 0.00000000000001, "∫₀² x³ − 2x + 1 dx = 2");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_age_infinite_for_pure_lambda
+fn test_age_without_matter() {
+    test_group("the age without matter");
+    var ds: BrahmandaCosmology;
+    var e = made(&ds, 0.7, 0.0, 0.0, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7);
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(code_at(&brahmanda_age_of_universe, 0.0, &ds), bad, "de Sitter is infinitely old");
+    var milne: BrahmandaCosmology;
+    e = made(&milne, 0.7, 0.0, 0.0, 1.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7);
+    var t: f64 = at(&brahmanda_age_of_universe, 0.0, &milne);
+    var hubble_time: f64 = 1.0 / (milne.h0_si * _BRAHMANDA_GYR_S);
+    assert(near(t, hubble_time, 0.0000000001), "Milne's is 1/H₀");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    test_growth_factor();
+    test_dark_energy();
+    test_hubble_ratio();
+    test_growth_factor_w();
+    test_comoving_distance();
+    test_luminosity_distance();
+    test_distance_modulus();
+    test_angular_diameter_distance();
+    test_comoving_volume_element();
+    test_lookback_time();
+    test_age();
+    test_age_plus_lookback();
+    test_growth_rate();
+    test_growth_rate_refusals();
+    test_growth_rate_future();
+    test_distances_reference();
+    test_times_reference();
+    test_age_early();
+    test_redshift_minus_one();
+    test_quadrature_cubic();
+    test_age_without_matter();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

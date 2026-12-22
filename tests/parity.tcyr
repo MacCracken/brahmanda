@@ -16,6 +16,8 @@ include "src/logging.cyr"
 include "src/json.cyr"
 include "src/cosmology_data.cyr"
 include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_core.cyr"
 include "tests/parity_fns.cyr"
@@ -244,7 +246,7 @@ fn main(): i64 {
         modules = modules + 1;
         at = end + 1;
     }
-    assert(modules >= 7, "modules.txt lists the golden modules");
+    assert(modules >= 8, "modules.txt lists the golden modules");
     assert_eq(fl_poison_violations(), 0, "no write outside a block or after its free");
     _par_summary();
     assert_eq(_par_failed, 0, "every golden row is bit-identical");

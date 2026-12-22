@@ -1,6 +1,7 @@
 """power_spectrum.rs's expansion, growth, distances and times in binary64 (ADR 004): 1.0.1's formulas in its operation order,
 but for the repairs P4 settled: the integrals use hisab's 16-point rule with the panels below (R8, R9), and growth_rate is the
-CPT92 fit differentiated (R3). The `_101` functions keep 1.0.1's own forms, to measure what the repairs change (class F).
+CPT92 fit differentiated (R3). The `_101` functions keep 1.0.1's own forms, to measure what the repairs change (class F). A
+division that can meet a zero is N.div: the infinity or NaN of binary64, where Python's `/` raises.
 """
 import constants as P3
 
@@ -162,7 +163,7 @@ def graded_age(f, s_max):
 def _chi_integral(z, c, old):
     def f(u):
         zz = N.exp_m1(u)
-        return (1.0 + zz) / N.sqrt(e2_of_z(zz, c))
+        return N.div(1.0 + zz, N.sqrt(e2_of_z(zz, c)))
     if old:
         return simpson(f, 0.0, N.ln_1p(z), 200)
     return gauss_legendre(f, 0.0, N.ln_1p(z), distance_panels(z))
@@ -203,7 +204,7 @@ def comoving_volume_element(z, c, old=False):
     chi = comoving_distance(z, c, old)
     e = hubble_parameter_ratio(z, c)
     c_over_h0 = C_KM_S / (100.0 * c.h)
-    return N.ensure_finite(c_over_h0 * chi * chi / e, "comoving_volume_element")
+    return N.ensure_finite(N.div(c_over_h0 * chi * chi, e), "comoving_volume_element")
 
 
 def lookback_time(z, c, old=False):
@@ -212,12 +213,12 @@ def lookback_time(z, c, old=False):
         raise N.invalid_structure("lookback_time: z must be non-negative")
     if z == 0.0:
         return 0.0
-    f = lambda u: 1.0 / N.sqrt(e2_of_z(N.exp_m1(u), c))  # noqa: E731
+    f = lambda u: N.div(1.0, N.sqrt(e2_of_z(N.exp_m1(u), c)))  # noqa: E731
     if old:
         integral = simpson(f, 0.0, N.ln_1p(z), 200)
     else:
         integral = gauss_legendre(f, 0.0, N.ln_1p(z), distance_panels(z))
-    return N.ensure_finite(integral / (c.h0_si * GYR_S), "lookback_time")
+    return N.ensure_finite(N.div(integral, c.h0_si * GYR_S), "lookback_time")
 
 
 def a4_e2(a, c):
@@ -240,12 +241,12 @@ def age_of_universe(z, c, old=False):
     def f(s):
         if s == 0.0:
             return 0.0
-        return 2.0 * s * s * s / N.sqrt(a4_e2(s * s, c))
+        return N.div(2.0 * s * s * s, N.sqrt(a4_e2(s * s, c)))
     if old:
         integral = simpson(f, 0.0, s_max, 400)
     else:
         integral = graded_age(f, s_max)
-    return N.ensure_finite(integral / (c.h0_si * GYR_S), "age_of_universe")
+    return N.ensure_finite(N.div(integral, c.h0_si * GYR_S), "age_of_universe")
 
 
 # ── the Sachs-Wolfe effects (R4) ────────────────────────────────────────────────────────────────────────────────────

@@ -25,11 +25,42 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M0 part 4d: P5, P6, the `__float128` reference, `gates.sh` and the ledgers | done 2026-12-21 (b7df262). **M0 is complete** |
 | M1 part 1: the constants, the math primitives, a number's text; the first bundle; the golden replay | done 2026-12-21 (4861884) |
 | M1 part 2: owned buffers, the errors with Rust's text, the JSON parts, logging; M1's close | done 2026-12-21 (`0996f57`). **M1 is complete** |
-| M2 part 1: the cosmology record, its presets, filters and JSON; the function rows' machinery | done 2026-12-21, awaiting the maintainer's commit |
-| M2 part 2: E(z), dark energy, growth, distances and times; M2's close | next |
-| M3–M7 | — |
+| M2 part 1: the cosmology record, its presets, filters and JSON; the function rows' machinery | done 2026-12-21 (`4a9cf70`) |
+| M2 part 2: E(z), dark energy, growth, distances and times; M2's close | done 2026-12-21, awaiting the maintainer's commit. **M2 is complete** |
+| M3 Linear power: the transfer functions, P(k), σ(R) and A_s | next |
+| M4–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M2 part 2, 2026-12-21: M2 is complete
+
+- **`src/background.cyr`**: `brahmanda_dark_energy_eos`, `_dark_energy_density_ratio`, `_hubble_parameter_ratio`, `_growth_factor`,
+  `_growth_factor_w`, `_growth_rate` (R3: the fit differentiated), and the distances and times, `_comoving_distance`,
+  `_luminosity_distance`, `_distance_modulus`, `_angular_diameter_distance`, `_comoving_volume_element`, `_lookback_time` and
+  `_age_of_universe`, with their spans. CPT92's denominator is R20's, and every integral is hisab's 16-point rule (ADR 007): the
+  distances and the lookback time on R8's panels over ln(1 + z), the age on R9's graded mesh over √a.
+- **`src/background_data.cyr`**, generated: R8's and R9's meshes, from the model, so the port cannot drift from them.
+- **The model** (`model/background.py`) divides with `N.div` where a divisor can be 0, in the integrands and the results: binary64's
+  infinity or NaN where Python's `/` raised. No value it gave changes. The golden rows met it at E² = 0.
+- **The golden replay** is at 18,272 rows on the three targets, with `background`'s 3,175: the truth gate's samplers, drawn once for each
+  of their three kinds (that saves 45 s of `gen`), its edges, and the branch points: z on both sides of −1 and 0 and at the extremes, R8's
+  panel steps, ΛCDM's shortcut on both sides, the age's refusal on both sides, a cosmology without matter and one closed hard.
+- **power_spectrum.rs's 42 tests of the background** are ported (`tests/background.tcyr`, 72 assertions). Three take the truth's values
+  at the port's Planck: `test_distances_reference`, `test_times_reference` and `test_age_beyond_z2000`. 1.0.1's were made at its own
+  preset and with its Simpson rules, and miss the truth by up to 3.5e-5 at χ(1100) and 2.2e-3 at age(3000), past the tests' bounds.
+  `test_simpson_helper_exact_for_cubics` keeps its scenario on the port's quadrature helper, hisab's rule, since the port has no Simpson.
+- **The six bench twins** (`tests/background.bcyr`): 250 to 295 ns for growth, 9.6 to 9.9 µs for the distances, 24.2 µs for the age,
+  3 to 8.5 times 1.0.1's. P6 expected 3.4 to 6 times for growth and 1.1 for the distances; the rest is the cost of a call and of the
+  compensated sums, about 26 to 49 ns an evaluation, which a hardening pass could take on (`docs/benchmarks-rust-v-cyrius.md`).
+- **`tests/background.fcyr`**: every function on random cosmologies and redshifts under the poisoned allocator: a success is finite and a
+  distance or time is not negative, and a refusal gives a code the function can give and leaves `out` as it was.
+- **Surface parity**: M2 33 of 33. The test ledger: 62 of 62 due.
+- **Planted faults**: 43 in `src/background.cyr`, all caught: each check, each order of operations, R8's and R9's meshes, the rule's
+  points, the messages and the spans. The span's level was caught only after a test was added: tests/logging.tcyr now follows the
+  three spans of the background at trace, nested and around a refusal, and finds none at debug.
+- **The gate**: every gate passed, 52 steps in 213 s: the eight suites on ELF, with bounds, on aarch64 under qemu and as PE under wine,
+  and with logging; the truth gate's 7,623 rows within K = 16; and coverage 35 of 35. The examples and the guides' code wait for M7.
+  The repaired formulas' numbers that 1.0.1 never spells (R20's 1.5 and 140, R3's 4/7 and 3/7) carry `# lit:` reasons.
 
 ### M2 part 1, 2026-12-21
 

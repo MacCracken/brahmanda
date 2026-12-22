@@ -16,6 +16,11 @@ include "src/numtext.cyr"
 include "src/owned.cyr"
 include "src/error.cyr"
 include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
@@ -167,6 +172,45 @@ fn spans() {
     return 0;
 }
 
+# 1.0.1's spans of the background, at trace: each opens and closes once, inside a function that calls it and around a
+# refusal too, which writes its event between them; at debug none of the three opens, and the values are the same.
+fn background_spans() {
+    test_group("the background's spans");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var x: f64 = 0.0;
+    var y: f64 = 0.0;
+    var chi = "10:brahmanda::power_spectrum::comoving_distance 11:brahmanda::power_spectrum::comoving_distance ";
+    forget(SK_TRACE);
+    e = brahmanda_comoving_distance(&x, 1.0, &c, 0);
+    assert_streq(&trail, chi, "comoving_distance");
+    forget(SK_TRACE);
+    e = brahmanda_luminosity_distance(&y, 1.0, &c, 0);
+    assert_streq(&trail, chi, "... inside luminosity_distance, which has none");
+    forget(SK_TRACE);
+    e = brahmanda_lookback_time(&x, 1.0, &c, 0);
+    var lb = "10:brahmanda::power_spectrum::lookback_time 11:brahmanda::power_spectrum::lookback_time ";
+    assert_streq(&trail, lb, "lookback_time");
+    forget(SK_TRACE);
+    e = brahmanda_age_of_universe(&x, 0.0, &c, 0);
+    var age = "10:brahmanda::power_spectrum::age_of_universe 11:brahmanda::power_spectrum::age_of_universe ";
+    assert_streq(&trail, age, "age_of_universe");
+    forget(SK_TRACE);
+    e = brahmanda_age_of_universe(&x, -1.0, &c, 0);
+    var refused = "10:brahmanda::power_spectrum::age_of_universe "
+        + "2:brahmanda::error: invalid structure parameter reason=\"age_of_universe: z must be non-negative\" "
+        + "11:brahmanda::power_spectrum::age_of_universe ";
+    assert_streq(&trail, refused, "... and around its refusal");
+    forget(SK_DEBUG);
+    e = brahmanda_comoving_distance(&y, 1.0, &c, 0);
+    e = brahmanda_lookback_time(&y, 1.0, &c, 0);
+    e = brahmanda_age_of_universe(&y, 0.0, &c, 0);
+    assert_eq(seen, 0, "at debug there are none");
+    assert(x == y, "... and the age is the same");
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    return 0;
+}
+
 # Many more calls than sakshi's stack has places leave it empty, whatever the level.
 fn spans_balance() {
     test_group("spans over many calls");
@@ -296,6 +340,7 @@ fn main(): i64 {
     first_call_decides();
     spans();
     spans_balance();
+    background_spans();
     events();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");

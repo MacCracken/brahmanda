@@ -5,11 +5,11 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**15 of 343 tests, 0 of 25 benches, 0 of 1 examples accounted for**, 1 of them as not carried, by an ADR row.
+**56 of 343 tests, 6 of 25 benches, 0 of 1 examples accounted for**.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
-| M2 | 15 of 56 | 0 of 6 |  |
+| M2 | 56 of 56 | 6 of 6 |  |
 | M3 | 0 of 32 | 0 of 5 |  |
 | M4 | 0 of 37 | 0 of 6 |  |
 | M5 | 0 of 57 | 0 of 5 |  |
@@ -131,8 +131,8 @@
 | `src/morphology.rs` | `test_sersic_negative_radius_rejected` | M5 | — |
 | `src/power_spectrum.rs` | `test_transfer_function_small_k` | M3 | — |
 | `src/power_spectrum.rs` | `test_transfer_function_large_k` | M3 | — |
-| `src/power_spectrum.rs` | `test_growth_factor_z0` | M2 | — |
-| `src/power_spectrum.rs` | `test_growth_factor_decreases_with_z` | M2 | — |
+| `src/power_spectrum.rs` | `test_growth_factor_z0` | M2 | `tests/background.tcyr:50` |
+| `src/power_spectrum.rs` | `test_growth_factor_decreases_with_z` | M2 | `tests/background.tcyr:50` |
 | `src/power_spectrum.rs` | `test_sigma_8_at_z0` | M3 | — |
 | `src/power_spectrum.rs` | `test_sigma_decreases_with_z` | M3 | — |
 | `src/power_spectrum.rs` | `test_invalid_rejected` | M3 | — |
@@ -140,22 +140,22 @@
 | `src/power_spectrum.rs` | `test_bao_transfer_large_k` | M3 | — |
 | `src/power_spectrum.rs` | `test_bao_wiggle_feature` | M3 | — |
 | `src/power_spectrum.rs` | `test_bao_transfer_bounded` | M3 | — |
-| `src/power_spectrum.rs` | `test_eos_lcdm` | M2 | — |
-| `src/power_spectrum.rs` | `test_eos_cpl_variation` | M2 | — |
-| `src/power_spectrum.rs` | `test_de_density_lcdm_constant` | M2 | — |
-| `src/power_spectrum.rs` | `test_hubble_ratio_z0` | M2 | — |
-| `src/power_spectrum.rs` | `test_hubble_ratio_increases_with_z` | M2 | — |
-| `src/power_spectrum.rs` | `test_growth_w_lcdm_matches_standard` | M2 | — |
-| `src/power_spectrum.rs` | `test_growth_w_phantom_faster` | M2 | — |
-| `src/power_spectrum.rs` | `test_comoving_distance_z0` | M2 | — |
-| `src/power_spectrum.rs` | `test_comoving_distance_z1` | M2 | — |
-| `src/power_spectrum.rs` | `test_comoving_distance_monotonic` | M2 | — |
+| `src/power_spectrum.rs` | `test_eos_lcdm` | M2 | `tests/background.tcyr:63` |
+| `src/power_spectrum.rs` | `test_eos_cpl_variation` | M2 | `tests/background.tcyr:63` |
+| `src/power_spectrum.rs` | `test_de_density_lcdm_constant` | M2 | `tests/background.tcyr:63` |
+| `src/power_spectrum.rs` | `test_hubble_ratio_z0` | M2 | `tests/background.tcyr:95` |
+| `src/power_spectrum.rs` | `test_hubble_ratio_increases_with_z` | M2 | `tests/background.tcyr:95` |
+| `src/power_spectrum.rs` | `test_growth_w_lcdm_matches_standard` | M2 | `tests/background.tcyr:108` |
+| `src/power_spectrum.rs` | `test_growth_w_phantom_faster` | M2 | `tests/background.tcyr:108` |
+| `src/power_spectrum.rs` | `test_comoving_distance_z0` | M2 | `tests/background.tcyr:133` |
+| `src/power_spectrum.rs` | `test_comoving_distance_z1` | M2 | `tests/background.tcyr:133` |
+| `src/power_spectrum.rs` | `test_comoving_distance_monotonic` | M2 | `tests/background.tcyr:133` |
 | `src/power_spectrum.rs` | `test_angular_power_spectrum_positive` | M6 | — |
 | `src/power_spectrum.rs` | `test_angular_power_spectrum_decreases_with_l` | M6 | — |
-| `src/power_spectrum.rs` | `test_luminosity_distance_z0` | M2 | — |
-| `src/power_spectrum.rs` | `test_luminosity_distance_increases` | M2 | — |
-| `src/power_spectrum.rs` | `test_distance_modulus_monotonic` | M2 | — |
-| `src/power_spectrum.rs` | `test_distance_modulus_z0_invalid` | M2 | — |
+| `src/power_spectrum.rs` | `test_luminosity_distance_z0` | M2 | `tests/background.tcyr:148` |
+| `src/power_spectrum.rs` | `test_luminosity_distance_increases` | M2 | `tests/background.tcyr:148` |
+| `src/power_spectrum.rs` | `test_distance_modulus_monotonic` | M2 | `tests/background.tcyr:162` |
+| `src/power_spectrum.rs` | `test_distance_modulus_z0_invalid` | M2 | `tests/background.tcyr:162` |
 | `src/power_spectrum.rs` | `test_halofit_positive` | M6 | — |
 | `src/power_spectrum.rs` | `test_halofit_increases_with_k` | M6 | — |
 | `src/power_spectrum.rs` | `test_halofit_invalid` | M6 | — |
@@ -164,31 +164,31 @@
 | `src/power_spectrum.rs` | `test_isw_eds_negligible` | M6 | — |
 | `src/power_spectrum.rs` | `test_isw_invalid` | M6 | — |
 | `src/power_spectrum.rs` | `test_dark_energy_invalid` | M6 | — |
-| `src/power_spectrum.rs` | `test_angular_diameter_distance_z0` | M2 | — |
-| `src/power_spectrum.rs` | `test_angular_diameter_distance_relation` | M2 | — |
-| `src/power_spectrum.rs` | `test_comoving_volume_element_z0` | M2 | — |
-| `src/power_spectrum.rs` | `test_comoving_volume_element_positive` | M2 | — |
-| `src/power_spectrum.rs` | `test_lookback_time_z0` | M2 | — |
-| `src/power_spectrum.rs` | `test_lookback_time_monotonic` | M2 | — |
-| `src/power_spectrum.rs` | `test_lookback_time_z1_value` | M2 | — |
-| `src/power_spectrum.rs` | `test_age_of_universe_planck` | M2 | — |
-| `src/power_spectrum.rs` | `test_age_decreases_with_z` | M2 | — |
-| `src/power_spectrum.rs` | `test_age_plus_lookback_equals_total` | M2 | — |
-| `src/power_spectrum.rs` | `test_growth_rate_z0` | M2 | — |
-| `src/power_spectrum.rs` | `test_growth_rate_high_z` | M2 | — |
-| `src/power_spectrum.rs` | `test_growth_rate_increases_with_z` | M2 | — |
-| `src/power_spectrum.rs` | `test_growth_rate_invalid` | M2 | — |
+| `src/power_spectrum.rs` | `test_angular_diameter_distance_z0` | M2 | `tests/background.tcyr:177` |
+| `src/power_spectrum.rs` | `test_angular_diameter_distance_relation` | M2 | `tests/background.tcyr:177` |
+| `src/power_spectrum.rs` | `test_comoving_volume_element_z0` | M2 | `tests/background.tcyr:191` |
+| `src/power_spectrum.rs` | `test_comoving_volume_element_positive` | M2 | `tests/background.tcyr:191` |
+| `src/power_spectrum.rs` | `test_lookback_time_z0` | M2 | `tests/background.tcyr:217` |
+| `src/power_spectrum.rs` | `test_lookback_time_monotonic` | M2 | `tests/background.tcyr:217` |
+| `src/power_spectrum.rs` | `test_lookback_time_z1_value` | M2 | `tests/background.tcyr:217` |
+| `src/power_spectrum.rs` | `test_age_of_universe_planck` | M2 | `tests/background.tcyr:237` |
+| `src/power_spectrum.rs` | `test_age_decreases_with_z` | M2 | `tests/background.tcyr:237` |
+| `src/power_spectrum.rs` | `test_age_plus_lookback_equals_total` | M2 | `tests/background.tcyr:251` |
+| `src/power_spectrum.rs` | `test_growth_rate_z0` | M2 | `tests/background.tcyr:272` |
+| `src/power_spectrum.rs` | `test_growth_rate_high_z` | M2 | `tests/background.tcyr:272` |
+| `src/power_spectrum.rs` | `test_growth_rate_increases_with_z` | M2 | `tests/background.tcyr:272` |
+| `src/power_spectrum.rs` | `test_growth_rate_invalid` | M2 | `tests/background.tcyr:288` |
 | `src/power_spectrum.rs` | `test_linear_power_spectrum_positive` | M3 | — |
 | `src/power_spectrum.rs` | `test_linear_power_spectrum_decreases_with_z` | M3 | — |
 | `src/power_spectrum.rs` | `test_linear_power_spectrum_small_k` | M3 | — |
 | `src/power_spectrum.rs` | `test_linear_power_spectrum_invalid` | M3 | — |
 | `src/power_spectrum.rs` | `test_sigma_r_filter_gaussian` | M3 | — |
 | `src/power_spectrum.rs` | `test_sigma_r_filter_sharpk` | M3 | — |
-| `src/power_spectrum.rs` | `test_lookback_time_high_z` | M2 | — |
-| `src/power_spectrum.rs` | `test_growth_rate_nan_rejected` | M2 | — |
-| `src/power_spectrum.rs` | `test_comoving_volume_element_invalid` | M2 | — |
-| `src/power_spectrum.rs` | `test_lookback_time_invalid` | M2 | — |
-| `src/power_spectrum.rs` | `test_age_of_universe_invalid` | M2 | — |
+| `src/power_spectrum.rs` | `test_lookback_time_high_z` | M2 | `tests/background.tcyr:218` |
+| `src/power_spectrum.rs` | `test_growth_rate_nan_rejected` | M2 | `tests/background.tcyr:288` |
+| `src/power_spectrum.rs` | `test_comoving_volume_element_invalid` | M2 | `tests/background.tcyr:192` |
+| `src/power_spectrum.rs` | `test_lookback_time_invalid` | M2 | `tests/background.tcyr:218` |
+| `src/power_spectrum.rs` | `test_age_of_universe_invalid` | M2 | `tests/background.tcyr:237` |
 | `src/power_spectrum.rs` | `test_transfer_function_eh_small_k_guard` | M3 | — |
 | `src/power_spectrum.rs` | `test_eh_no_wiggle_reference` | M3 | — |
 | `src/power_spectrum.rs` | `test_eh_wiggle_reference` | M3 | — |
@@ -199,23 +199,23 @@
 | `src/power_spectrum.rs` | `test_sigma_reference` | M3 | — |
 | `src/power_spectrum.rs` | `test_sigma_small_radius_includes_high_k` | M3 | — |
 | `src/power_spectrum.rs` | `test_linear_power_uses_w_growth` | M3 | — |
-| `src/power_spectrum.rs` | `test_distances_reference` | M2 | — |
-| `src/power_spectrum.rs` | `test_times_reference` | M2 | — |
-| `src/power_spectrum.rs` | `test_age_beyond_z2000` | M2 | — |
-| `src/power_spectrum.rs` | `test_growth_rate_negative_z` | M2 | — |
-| `src/power_spectrum.rs` | `test_redshift_minus_one_rejected` | M2 | — |
+| `src/power_spectrum.rs` | `test_distances_reference` | M2 | `tests/background.tcyr:322` |
+| `src/power_spectrum.rs` | `test_times_reference` | M2 | `tests/background.tcyr:347` |
+| `src/power_spectrum.rs` | `test_age_beyond_z2000` | M2 | `tests/background.tcyr:361` |
+| `src/power_spectrum.rs` | `test_growth_rate_negative_z` | M2 | `tests/background.tcyr:299` |
+| `src/power_spectrum.rs` | `test_redshift_minus_one_rejected` | M2 | `tests/background.tcyr:375` |
 | `src/power_spectrum.rs` | `test_halofit_reference` | M6 | — |
 | `src/power_spectrum.rs` | `test_halofit_nonlinear_scale_reference` | M6 | — |
 | `src/power_spectrum.rs` | `test_halofit_linear_limits` | M6 | — |
 | `src/power_spectrum.rs` | `test_isw_closed_form` | M6 | — |
 | `src/power_spectrum.rs` | `test_limber_normalized` | M6 | — |
 | `src/power_spectrum.rs` | `test_limber_matches_direct_quadrature` | M6 | — |
-| `src/power_spectrum.rs` | `test_simpson_helper_exact_for_cubics` | M2 | not carried: ADR 007: the Simpson helper is not ported |
+| `src/power_spectrum.rs` | `test_simpson_helper_exact_for_cubics` | M2 | `tests/background.tcyr:396` |
 | `src/power_spectrum.rs` | `test_integrate_lnk_rejects_non_finite` | M3 | — |
 | `src/power_spectrum.rs` | `test_sigma_quadrature_converged` | M3 | — |
 | `src/power_spectrum.rs` | `test_tophat_window_deriv` | M3 | — |
 | `src/power_spectrum.rs` | `test_sigma_log_slope` | M3 | — |
-| `src/power_spectrum.rs` | `test_age_infinite_for_pure_lambda` | M2 | — |
+| `src/power_spectrum.rs` | `test_age_infinite_for_pure_lambda` | M2 | `tests/background.tcyr:405` |
 | `tests/adversarial.rs` | `sersic_nan_inf` | M7 | — |
 | `tests/adversarial.rs` | `sersic_zero_and_negative` | M7 | — |
 | `tests/adversarial.rs` | `sersic_r_zero_ok` | M7 | — |
@@ -363,17 +363,17 @@
 | `src/power_spectrum.rs` | `doc 1353` | M7 | — |
 | `benches/benchmarks.rs` | `nfw_density` | M4 | — |
 | `benches/benchmarks.rs` | `sersic_profile` | M5 | — |
-| `benches/benchmarks.rs` | `growth_factor` | M2 | — |
-| `benches/benchmarks.rs` | `growth_factor_w` | M2 | — |
-| `benches/benchmarks.rs` | `growth_rate` | M2 | — |
+| `benches/benchmarks.rs` | `growth_factor` | M2 | `tests/background.bcyr:4` |
+| `benches/benchmarks.rs` | `growth_factor_w` | M2 | `tests/background.bcyr:4` |
+| `benches/benchmarks.rs` | `growth_rate` | M2 | `tests/background.bcyr:4` |
 | `benches/benchmarks.rs` | `transfer_function_eh` | M3 | — |
 | `benches/benchmarks.rs` | `transfer_function_eh_wiggle` | M3 | — |
 | `benches/benchmarks.rs` | `HaloProperties::from_mass` | M4 | — |
 | `benches/benchmarks.rs` | `classify_hessian_morphology` | M5 | — |
 | `benches/benchmarks.rs` | `minkowski_functionals` | M5 | — |
-| `benches/benchmarks.rs` | `comoving_distance` | M2 | — |
-| `benches/benchmarks.rs` | `lookback_time` | M2 | — |
-| `benches/benchmarks.rs` | `age_of_universe` | M2 | — |
+| `benches/benchmarks.rs` | `comoving_distance` | M2 | `tests/background.bcyr:4` |
+| `benches/benchmarks.rs` | `lookback_time` | M2 | `tests/background.bcyr:4` |
+| `benches/benchmarks.rs` | `age_of_universe` | M2 | `tests/background.bcyr:5` |
 | `benches/benchmarks.rs` | `stellar_mass_density` | M5 | — |
 | `benches/benchmarks.rs` | `Cosmology::power_spectrum_amplitude (cold)` | M3 | — |
 | `benches/benchmarks.rs` | `linear_power_spectrum` | M3 | — |

@@ -1,0 +1,63 @@
+# background.bcyr — the twins of 1.0.1's criterion benches of the background (port plan §8), each called as criterion
+# called it: Planck 2018, at the same redshift. docs/benchmarks-rust-v-cyrius.md reads them against a floor, the same
+# loop with no call.
+# rust benches/benchmarks.rs: growth_factor, growth_factor_w, growth_rate, comoving_distance, lookback_time
+# rust benches/benchmarks.rs: age_of_universe
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var sink = 0;
+var zs: f64[1];           # the redshift, read from memory as black_box makes criterion's
+
+# Times WINDOWS windows of `calls` calls of `f` at z, 0 for the floor: the loop alone.
+fn measure(name, f, z: f64, c: *BrahmandaCosmology, calls) {
+    zs[0] = z;
+    var b = bench_new(name);
+    var w = 0;
+    var x: f64 = 0.0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            if (f != 0) { sink = sink ^ fncall4(f, &x, zs[0], c, 0); }
+            sink = sink ^ load64(&x);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls);
+        w = w + 1;
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Times the floor, then each twin at criterion's arguments; more calls for the cheap ones, fewer for the integrals.
+fn main(): i64 {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    measure("background_floor", 0, 1.0, &c, 16384);
+    measure("growth_factor", &brahmanda_growth_factor, 1.0, &c, 16384);
+    measure("growth_factor_w", &brahmanda_growth_factor_w, 1.0, &c, 16384);
+    measure("growth_rate", &brahmanda_growth_rate, 0.5, &c, 16384);
+    measure("comoving_distance", &brahmanda_comoving_distance, 1.0, &c, 1024);
+    measure("lookback_time", &brahmanda_lookback_time, 1.0, &c, 1024);
+    measure("age_of_universe", &brahmanda_age_of_universe, 0.0, &c, 1024);
+    return e;
+}
+
+var r = main();
+sys_exit_group(r);

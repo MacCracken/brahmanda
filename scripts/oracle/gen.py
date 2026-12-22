@@ -44,6 +44,7 @@ import golden as G  # noqa: E402
 import mpfr_ref as M  # noqa: E402
 import rustsrc as R  # noqa: E402
 from emit import error, json, logging, physics  # noqa: E402
+from model import background as MB  # noqa: E402
 from model import cosmology as MC  # noqa: E402
 from model import num as N  # noqa: E402
 
@@ -156,11 +157,27 @@ def cosmology_data():
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def background_data():
+    n = len(MB.AGE_OCTAVE_PANELS)
+    lines = [MARK, "#", "# The background's meshes for hisab's rule, which probe P4 chose (scripts/oracle/model/background.py; R8, R9).", "",
+             "# R8: the distances' and the lookback time's panels over u = ln(1 + z) are no wider than this, and there are at",
+             "# least _BRAHMANDA_DISTANCE_MIN_PANELS of them.",
+             f"const _BRAHMANDA_DISTANCE_WIDTH = {positional(repr(MB.DISTANCE_WIDTH))};",
+             f"const _BRAHMANDA_DISTANCE_MIN_PANELS = {MB.DISTANCE_MIN_PANELS};", "",
+             "# R9: the age's mesh over s = √a is one panel from 0 to s_max 2^-_BRAHMANDA_AGE_OCTAVES, then each octave",
+             "# [s_max 2^-(k+1), s_max 2^-k] upward, in _BRAHMANDA_AGE_PANELS[k] panels, its last entry for every k past it.",
+             f"const _BRAHMANDA_AGE_OCTAVES = {MB.AGE_OCTAVES};",
+             f"const _BRAHMANDA_AGE_PANEL_KINDS = {n};",
+             f"var _BRAHMANDA_AGE_PANELS: i64[{n}] = {{ {', '.join(str(x) for x in MB.AGE_OCTAVE_PANELS)} }};"]
+    return "\n".join(lines) + "\n"
+
+
 def constant_rows():
     m = G.Module("constants")
     for file, name, _, value, _ in scalars():
         m.row(f"{file}::{name}", "A", ["n:"], [G.f(value)])
     m.row("cosmology.rs::TOPHAT_SWITCH", "A", ["n:"], [G.f(MC.TOPHAT_SWITCH)])
+    m.row("power_spectrum.rs::DISTANCE_WIDTH", "A", ["n:"], [G.f(MB.DISTANCE_WIDTH)])
     for file, name, _, _, numbers, _ in tables():
         for k, x in enumerate(numbers):
             m.row(f"{file}::{name}", "A", [G.i(k)], [G.f(x)])
@@ -174,6 +191,8 @@ def parity_const():
     for file, name, cn, _, _ in scalars():
         lines += [f'    if (_par_eq(p, n, "{file}::{name}") == 1) {{', f"        x = {cn};", "        return (1, load64(&x));", "    }"]
     lines += ['    if (_par_eq(p, n, "cosmology.rs::TOPHAT_SWITCH") == 1) {', "        x = _BRAHMANDA_TOPHAT_SWITCH;",
+              "        return (1, load64(&x));", "    }"]
+    lines += ['    if (_par_eq(p, n, "power_spectrum.rs::DISTANCE_WIDTH") == 1) {', "        x = _BRAHMANDA_DISTANCE_WIDTH;",
               "        return (1, load64(&x));", "    }"]
     for file, name, cn, _, numbers, _ in tables():
         lines += [f'    if (_par_eq(p, n, "{file}::{name}") == 1 && k >= 0 && k < {len(numbers)}) {{',
@@ -280,7 +299,8 @@ def text_rows():
 # ── files ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # Every committed generated file: path → its text's maker. literals.py reads this table.
-COMMITTED = {"src/constants.cyr": constants_file, "src/cosmology_data.cyr": cosmology_data, "tests/parity_const.cyr": parity_const,
+COMMITTED = {"src/constants.cyr": constants_file, "src/cosmology_data.cyr": cosmology_data, "src/background_data.cyr": background_data,
+             "tests/parity_const.cyr": parity_const,
              "tests/parity_fns.cyr": lambda: physics.parity_fns(MARK)}
 MODULES = (constant_rows, math_rows, text_rows, error.emit, json.emit, logging.emit, *physics.MODULES)
 

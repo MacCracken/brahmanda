@@ -60,5 +60,83 @@ fn _par_fn(p, n, err: *BrahmandaError, text: *BrahmandaBuf): i64 {
     if (_par_eq(p, n, "power_spectrum::tophat_window_deriv") == 1) {
         return 1 + _par_got_f(_brahmanda_tophat_window_deriv(x0));
     }
+    if (_par_eq(p, n, "power_spectrum::dark_energy_eos") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_dark_energy_eos(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::dark_energy_density_ratio") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_dark_energy_density_ratio(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::hubble_parameter_ratio") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_hubble_parameter_ratio(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::growth_factor") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_growth_factor(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::growth_factor_w") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_growth_factor_w(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::growth_rate") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_growth_rate(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::comoving_distance") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_comoving_distance(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::luminosity_distance") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_luminosity_distance(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::distance_modulus") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_distance_modulus(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::angular_diameter_distance") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_angular_diameter_distance(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::comoving_volume_element") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_comoving_volume_element(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::lookback_time") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_lookback_time(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::age_of_universe") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_age_of_universe(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
     return 0;
 }
