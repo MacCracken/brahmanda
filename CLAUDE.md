@@ -8,7 +8,7 @@
 
 **Brahmanda** (Sanskrit: ब्रह्माण्ड — the cosmic egg, the universe) — Large-scale structure physics for AGNOS
 
-- **Type**: Flat library (Cyrius), being ported from the Rust crate 1.0.1 as 2.0.0
+- **Type**: Flat library (Cyrius), ported from the Rust crate 1.0.1 as 2.0.0
 - **License**: GPL-3.0-only
 - **Language**: Cyrius. The toolchain is pinned in `cyrius.cyml` `[package].cyrius`
 - **Version**: `VERSION` at the project root is the source of truth. Don't inline the number here

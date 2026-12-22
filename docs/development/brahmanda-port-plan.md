@@ -2,7 +2,7 @@
 
 > **Plan of record.** The maintainer accepted D1–D20 (§0.2) on 2026-12-20, with D9 changed ("Accept, but keep hisab").
 >
-> **M0 to M7 are done (2026-12-22), but for `VERSION`**, which the maintainer sets. hisab **3.6.0** has the rule this port asked for and
+> **M0 to M7 are done (2026-12-22), and `VERSION` is 2.0.0.** The tag is the maintainer's. hisab **3.6.0** has the rule this port asked for and
 > passed every check of §5, step 0. The Rust tree is in `rust-old/`. How each part went is in [`state.md`](state.md).
 >
 > **The goal**, in the maintainer's words (2026-12-20): "Rust is taken as functionality and features - accuracy is the oracle.
@@ -285,7 +285,7 @@ ledgers.
    list `BENCHMARKS.md` or the two scripts, so those move by hand.
 2. **Documents. Done 2026-12-21.** `CLAUDE.md` and `CONTRIBUTING.md` get Cyrius rules. New ADRs: **002** the port and D1–D20; **003** the divergence
    register; **004** the two gates and K; **005** correct rounding; **006** JSON; **007** quadrature by hisab's rule, which supersedes 001.
-   `VERSION` stays 1.0.1 until M7.
+   `VERSION` stayed 1.0.1 until M7.
 3. **The oracle**: falak's core re-pointed, `spec_facts.txt`, `truth/`, `model/`, the published sources at pinned hashes, `gates.sh`. The core
    and the facts are **done 2026-12-21**, and the sources with P3 the same day (`published.py`, `published.txt`); `truth/` and the rest
    of `model/` with P4 (4a–4c); `gates.sh`, the ledgers and the `__float128` reference (`ref128.c`) in 4d, the same day.
@@ -454,3 +454,5 @@ code, took 22.
 - **2026-12-22**: the maintainer committed M6 ("Committed, go on"). **M7** is done in one part but for `VERSION`, which waits for the
   maintainer's word: the 145 integration and doc tests, the example, the guides, the migration guide and the release workflow. The test
   ledger, the surface parity and the literals are checked for completeness in every gate run now, and CI runs the whole gate.
+- **2026-12-22**: the maintainer committed M7 (`493998f`) and gave the word for the version ("Committed, set 2.0.0"). `VERSION`, the bundle and the
+  CHANGELOG's section are 2.0.0's. **The port is complete**; what follows is in §11.

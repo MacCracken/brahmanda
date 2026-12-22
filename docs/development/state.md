@@ -5,8 +5,8 @@
 
 ## Version
 
-**1.0.1** in `VERSION`. All else of 2.0.0 is ready: it is set on the maintainer's word, with the CHANGELOG's section named for it. The Rust
-crate 1.0.1 (tag `1.0.1`, commit affa1b5, crates.io 2026-12-14) is the last Rust release and the port's functional spec.
+**2.0.0** in `VERSION`, since 2026-12-22, on the maintainer's word. The tag is the maintainer's too. The Rust crate 1.0.1
+(tag `1.0.1`, commit affa1b5, crates.io 2026-12-14) is the last Rust release and the port's functional spec.
 
 ## Port progress
 
@@ -34,11 +34,11 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M5 Web and galaxies: classification, voids, Minkowski functionals; Sersic, scaling relations, star formation | done 2026-12-21 (`0b2b048`). **M5 is complete** |
 | R25: the distances' and times' panels for loitering cosmologies, found by M5 | done 2026-12-21 (`8b4d472`) |
 | M6 Nonlinear and angular: Halofit, Limber, Sachs-Wolfe; and R26, steep spectra | done 2026-12-22 (`ca51c6b`). **M6 is complete** |
-| M7 Release: the integration and doc tests, the example, the guides, the workflows | done 2026-12-22 but for `VERSION`, awaiting the maintainer's commit |
+| M7 Release: the integration and doc tests, the example, the guides, the workflows | done 2026-12-22 (`493998f`); `VERSION` 2.0.0 the same day. **M7 is complete, and with it the port** |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
 
-### M7, 2026-12-22: the release, but for `VERSION`
+### M7, 2026-12-22: the release
 
 - **The tests**: 1.0.1's 74 integration tests and 71 doc tests, in five suites on the bundle as a consumer takes it: `tests/adversarial.tcyr` (262
   assertions), `integration.tcyr` (20), `invariants.tcyr` (115), `roundtrip.tcyr` (45) and `documentation.tcyr` (89). The ledger is at 369 of 369:
@@ -504,8 +504,8 @@ done (plan §11).
 
 ## Next
 
-`VERSION` and the CHANGELOG's section for 2.0.0, on the maintainer's word; then the tag, which is the maintainer's. After the release: the audit, its
-repairs, and then the bridges and consumers (plan §11).
+The tag 2.0.0, which is the maintainer's, once CI has passed on the commit; then zugot's recipe (`marketplace/brahmanda.cyml`), which needs the
+release's checksum. After that: the audit, its repairs, and then the bridges and consumers (plan §11).
 
 For the maintainer to decide: pramana's incomplete gamma has had no caller since M5. It is kept because D12 was accepted.
 

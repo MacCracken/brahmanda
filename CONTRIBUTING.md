@@ -1,6 +1,6 @@
 # Contributing to Brahmanda
 
-Brahmanda is being ported from Rust to Cyrius ([port plan](docs/development/brahmanda-port-plan.md)). The Rust crate 1.0.1 is frozen in
+Brahmanda was ported from Rust to Cyrius ([port plan](docs/development/brahmanda-port-plan.md)). The Rust crate 1.0.1 is frozen in
 `rust-old/` as the functional spec: it is read as text, never edited, compiled or run.
 
 ## Getting Started
