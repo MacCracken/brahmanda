@@ -1,0 +1,135 @@
+# transfer.fcyr — the transfer functions and the primordial power on random arguments, under `cyrius fuzz --poison=ab
+# --bounds`: k from 1e-8 to 1e8 h/Mpc, Ω_m, Ω_b and h around their usual ranges and at their edges, and random bits in
+# one argument in eight.
+#
+# Whatever the arguments, a function either succeeds with a finite value, which for the primordial power is not
+# negative, or refuses with a code it can give and leaves `out` as it was. Half the calls take an error record, whose
+# message is then made under the poisoned allocator. The fits are not bounded by [0, 1] here: with a baryon fraction
+# near 1 and a small Ω_m h², Γ_eff turns negative at large k, and 1.0.1's formula, which the port keeps, leaves [0, 1]
+# or refuses a NaN.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+
+const ROUNDS = 40000;
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var calls = 0;
+var refused = 0;
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn roll(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# A uniform f64 in [0, 1).
+#must_use
+fn unit(): f64 {
+    var top = roll() >> 11;
+    var u: f64 = f64_from(top) / 9007199254740992.0;
+    return u;
+}
+
+# `x`, or one time in eight an f64 of random bits.
+#must_use
+fn maybe(x: f64): f64 {
+    var bits = roll();
+    if ((bits & 7) != 0) { return x; }
+    bits = roll();
+    return load64(&bits);
+}
+
+# Counts a property that does not hold, and names it and k.
+fn want(ok, what: cstring, k: f64): i64 {
+    if (ok == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 20) {
+        print(what, strlen(what));
+        print(" at k ", 6);
+        fmt_hex(load64(&k));
+        println("");
+    }
+    return 0;
+}
+
+# The properties of one call that gave `e` and wrote `x` where 7.0 was; `which` is 2 for the primordial power.
+fn judge(which, e, x: f64, k: f64, err: *BrahmandaError): i64 {
+    calls = calls + 1;
+    if (e == BRAHMANDA_ERR_NONE) {
+        want(_brahmanda_is_finite(x), "a success is finite", k);
+        if (which == 2) { want(x >= 0.0, "the primordial power is not negative", k); }
+        return 0;
+    }
+    refused = refused + 1;
+    want(load64(&x) == 0x401C000000000000, "a refusal leaves out as it was", k);
+    var known = e == BRAHMANDA_ERR_NON_FINITE || e == BRAHMANDA_ERR_INVALID_STRUCTURE || e == BRAHMANDA_ERR_COMPUTATION;
+    want(known, "a refusal's code is one the function gives", k);
+    if (err != 0) { want(err.code == e, "the error record has the code", k); }
+    return 0;
+}
+
+# Runs the rounds; a property that failed fails the harness.
+fn main(): i64 {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var k = 0;
+    while (k < ROUNDS) {
+        var lk: f64 = 36.8 * unit() - 18.4;
+        var kh: f64 = _brahmanda_exp(lk);
+        kh = maybe(kh);
+        var om: f64 = 2.0 * unit();
+        if ((roll() & 7) == 0) { om = 0.0; }
+        var ob: f64 = om * unit();
+        if ((roll() & 3) == 0) { ob = 0.0; }
+        if ((roll() & 7) == 0) { ob = om; }
+        var h: f64 = 0.2 + 1.5 * unit();
+        om = maybe(om);
+        ob = maybe(ob);
+        h = maybe(h);
+        c.n_s = maybe(4.0 * unit() - 1.0);
+        var err: BrahmandaError;
+        brahmanda_error_init(&err, 0);
+        var at = 0;
+        if ((k & 1) == 1) { at = &err; }
+        var x: f64 = 7.0;
+        e = brahmanda_transfer_function_eh(&x, kh, om, ob, h, at);
+        judge(0, e, x, kh, at);
+        x = 7.0;
+        e = brahmanda_transfer_function_eh_wiggle(&x, kh, om, ob, h, at);
+        judge(1, e, x, kh, at);
+        x = 7.0;
+        e = brahmanda_primordial_power(&x, kh, &c, at);
+        judge(2, e, x, kh, at);
+        brahmanda_error_drop(&err);
+        k = k + 1;
+    }
+    print("fuzz: ", 6);
+    print_num(calls);
+    print(" calls, ", 8);
+    print_num(refused);
+    print(" refused, ", 10);
+    print_num(bad);
+    println(" properties broken");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

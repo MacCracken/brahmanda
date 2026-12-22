@@ -17,8 +17,8 @@ Figures are ns per call. "—" is a twin not yet landed. `slow/` is the name of 
 | `growth_factor` | 32.7 | 261 |
 | `growth_factor_w` | 35.0 | 295 |
 | `growth_rate` | 56.0 | 250 |
-| `transfer_function_eh` | 59.3 | — |
-| `transfer_function_eh_wiggle` | 348 | — |
+| `transfer_function_eh` | 59.3 | 363 |
+| `transfer_function_eh_wiggle` | 348 | 3,465 |
 | `HaloProperties::from_mass` | 40.8 | — |
 | `classify_hessian_morphology` | 6.1 | — |
 | `minkowski_functionals` | 71.4 | — |
@@ -49,3 +49,11 @@ the floor is 1 ns. Against P6's floors ([port-parity.md](development/port-parity
   evaluation: the call of the integrand through hisab, E²'s own calls and the compensated sums.
 - `age_of_universe`, 8.5 times, calls no transcendental: its 912 evaluations (1.0.1: 801) cost 26.5 ns each in calls and sums. This
   overhead, not the mathematics, is what a hardening pass could take on.
+
+**M3 part 1, the transfer functions** (`tests/transfer.bcyr`, 2026-12-21, cyrius 6.7.24): on core 2 with the load average at 0.38;
+the floor is 1 ns.
+
+- `transfer_function_eh`, 6.1 times Rust's time, is its 4 `ln` and 1 `powf` (P6's floor, 252 ns) and about 110 ns more: the fit's
+  k-independent part is worked out again on every call, as in 1.0.1, and the inputs are checked.
+- `transfer_function_eh_wiggle`, 10 times, is P6's 2,919 ns of `powf`, `ln`, `cbrt`, `sin` and `exp` and about 550 ns more, the
+  same way. R22's series of G(y), 90 terms, is part of it.

@@ -8,7 +8,8 @@ for the repairs P4 settled. σ²(R) is the whole integral (R5), and so is its sl
   integrand, which falls as x^(n_s − 5), takes to drop SMOOTH_NATS e-folds;
 - O = (9/2)((x² − 1) cos 2x − 2x sin 2x)/x⁶ by hisab's rule over half periods of length π/2, OSC_HALVES of them, whose partial sums
   are then averaged OSC_AVERAGES times (Euler's transform of an alternating series).
-`_101` keeps 1.0.1's own σ² (5-point Gauss-Legendre over a cut range) for --old.
+`_101` keeps 1.0.1's own σ² (5-point Gauss-Legendre over a cut range) for --old. In the Eisenstein & Hu fits a division by a
+computed value is N.div: binary64's infinity or NaN where Python's `/` raises.
 """
 import math
 
@@ -43,19 +44,19 @@ class EhNoWiggle:
         theta = t_cmb / 2.7
         wm = omega_m * h * h
         wb = omega_b * h * h
-        fb = omega_b / omega_m
-        self.s_mpc = 44.5 * N.ln(9.83 / wm) / N.sqrt(1.0 + 10.0 * N.powf(wb, 0.75))
+        fb = N.div(omega_b, omega_m)
+        self.s_mpc = N.div(44.5 * N.ln(N.div(9.83, wm)), N.sqrt(1.0 + 10.0 * N.powf(wb, 0.75)))
         self.alpha_gamma = 1.0 - 0.328 * N.ln(431.0 * wm) * fb + 0.38 * N.ln(22.3 * wm) * fb * fb
         self.h, self.theta2, self.omega_m_h = h, theta * theta, omega_m * h
 
     def transfer(self, k_h):
         ks = 0.43 * k_h * self.h * self.s_mpc
         ks2 = ks * ks
-        gamma_eff = self.omega_m_h * (self.alpha_gamma + (1.0 - self.alpha_gamma) / (1.0 + ks2 * ks2))
-        q = k_h * self.theta2 / gamma_eff
+        gamma_eff = self.omega_m_h * (self.alpha_gamma + N.div(1.0 - self.alpha_gamma, 1.0 + ks2 * ks2))
+        q = N.div(k_h * self.theta2, gamma_eff)
         l0 = N.ln(2.0 * EULER + 1.8 * q)
-        c0 = 14.2 + 731.0 / (1.0 + 62.5 * q)
-        return l0 / (l0 + c0 * q * q)
+        c0 = 14.2 + N.div(731.0, 1.0 + 62.5 * q)
+        return N.div(l0, l0 + c0 * q * q)
 
 
 class EhWiggle:
@@ -63,16 +64,16 @@ class EhWiggle:
         theta = t_cmb / 2.7
         wm = omega_m * h * h
         wb = omega_b * h * h
-        f_b = omega_b / omega_m
+        f_b = N.div(omega_b, omega_m)
         f_c = 1.0 - f_b
         z_eq = 2.5e4 * wm * N.powi(theta, -4)
         k_eq = 7.46e-2 * wm * N.powi(theta, -2)
         a1 = N.powf(46.9 * wm, 0.670) * (1.0 + N.powf(32.1 * wm, -0.532))
         a2 = N.powf(12.0 * wm, 0.424) * (1.0 + N.powf(45.0 * wm, -0.582))
         alpha_c = N.powf(a1, -f_b) * N.powf(a2, -N.powi(f_b, 3))
-        b1_c = 0.944 / (1.0 + N.powf(458.0 * wm, -0.708))
+        b1_c = N.div(0.944, 1.0 + N.powf(458.0 * wm, -0.708))
         b2_c = N.powf(0.395 * wm, -0.0266)
-        beta_c = 1.0 / (1.0 + b1_c * (N.powf(f_c, b2_c) - 1.0))
+        beta_c = N.div(1.0, 1.0 + b1_c * (N.powf(f_c, b2_c) - 1.0))
         self.h, self.f_b, self.f_c, self.k_eq = h, f_b, f_c, k_eq
         self.s = self.k_silk = self.alpha_b = self.beta_b = self.beta_node = 0.0
         self.alpha_c, self.beta_c = alpha_c, beta_c
@@ -80,36 +81,36 @@ class EhWiggle:
             return
         b1_d = 0.313 * N.powf(wm, -0.419) * (1.0 + 0.607 * N.powf(wm, 0.674))
         b2_d = 0.238 * N.powf(wm, 0.223)
-        z_d = 1291.0 * N.powf(wm, 0.251) / (1.0 + 0.659 * N.powf(wm, 0.828)) * (1.0 + b1_d * N.powf(wb, b2_d))
+        z_d = N.div(1291.0 * N.powf(wm, 0.251), 1.0 + 0.659 * N.powf(wm, 0.828)) * (1.0 + b1_d * N.powf(wb, b2_d))
         r_coeff = 31.5e3 * wb * N.powi(theta, -4)
-        r_eq = r_coeff / z_eq
-        r_d = r_coeff / z_d
-        self.s = (2.0 / (3.0 * k_eq)) * N.sqrt(6.0 / r_eq) * N.ln((N.sqrt(1.0 + r_d) + N.sqrt(r_d + r_eq)) / (1.0 + N.sqrt(r_eq)))
+        r_eq = N.div(r_coeff, z_eq)
+        r_d = N.div(r_coeff, z_d)
+        self.s = N.div(2.0, 3.0 * k_eq) * N.sqrt(N.div(6.0, r_eq)) * N.ln(N.div(N.sqrt(1.0 + r_d) + N.sqrt(r_d + r_eq), 1.0 + N.sqrt(r_eq)))
         self.k_silk = 1.6 * N.powf(wb, 0.52) * N.powf(wm, 0.73) * (1.0 + N.powf(10.4 * wm, -0.95))
-        y = (1.0 + z_eq) / (1.0 + z_d)
+        y = N.div(1.0 + z_eq, 1.0 + z_d)
         g_y = eh_g(y) if not OLD_G else eh_g_101(y)
         self.alpha_b = 2.07 * k_eq * self.s * N.powf(1.0 + r_d, -0.75) * g_y
         self.beta_node = 8.41 * N.powf(wm, 0.435)
         self.beta_b = 0.5 + f_b + (3.0 - 2.0 * f_b) * N.sqrt(N.powi(17.2 * wm, 2) + 1.0)
 
     def t0_tilde(self, k, alpha, beta):
-        q = k / (13.41 * self.k_eq)
-        c = 14.2 / alpha + 386.0 / (1.0 + 69.9 * N.powf(q, 1.08))
+        q = N.div(k, 13.41 * self.k_eq)
+        c = N.div(14.2, alpha) + N.div(386.0, 1.0 + 69.9 * N.powf(q, 1.08))
         l = N.ln(EULER + 1.8 * beta * q)  # noqa: E741
-        return l / (l + c * q * q)
+        return N.div(l, l + c * q * q)
 
     def transfer(self, k_h):
         k = k_h * self.h
         if self.f_b == 0.0:
             return self.t0_tilde(k, 1.0, 1.0)
         ks = k * self.s
-        f = 1.0 / (1.0 + N.powi(ks / 5.4, 4))
+        f = N.div(1.0, 1.0 + N.powi(ks / 5.4, 4))
         t_c = f * self.t0_tilde(k, 1.0, self.beta_c) + (1.0 - f) * self.t0_tilde(k, self.alpha_c, self.beta_c)
-        s_tilde = self.s / N.cbrt(1.0 + N.powi(self.beta_node / ks, 3))
+        s_tilde = N.div(self.s, N.cbrt(1.0 + N.powi(N.div(self.beta_node, ks), 3)))
         x = k * s_tilde
-        j0 = 1.0 if abs(x) < 1e-8 else N.sin(x) / x
-        t_b = (self.t0_tilde(k, 1.0, 1.0) / (1.0 + N.powi(ks / 5.2, 2))
-               + self.alpha_b / (1.0 + N.powi(self.beta_b / ks, 3)) * N.exp(-N.powf(k / self.k_silk, 1.4))) * j0
+        j0 = 1.0 if abs(x) < 1e-8 else N.div(N.sin(x), x)
+        t_b = (N.div(self.t0_tilde(k, 1.0, 1.0), 1.0 + N.powi(ks / 5.2, 2))
+               + N.div(self.alpha_b, 1.0 + N.powi(N.div(self.beta_b, ks), 3)) * N.exp(-N.powf(N.div(k, self.k_silk), 1.4))) * j0
         return self.f_b * t_b + self.f_c * t_c
 
 
@@ -120,7 +121,7 @@ G_TERMS = 90                    # u² ≤ 2/3 there, and term n is under (2/3)^n
 
 def eh_g_101(y):
     sqrt_1py = N.sqrt(1.0 + y)
-    return y * (-6.0 * sqrt_1py + (2.0 + 3.0 * y) * N.ln((sqrt_1py + 1.0) / (sqrt_1py - 1.0)))
+    return y * (-6.0 * sqrt_1py + (2.0 + 3.0 * y) * N.ln(N.div(sqrt_1py + 1.0, sqrt_1py - 1.0)))
 
 
 _G_C = [P3.M.round_exact(P3.Q(4 * n, (2 * n + 1) * (2 * n + 3))) for n in range(1, 1 + G_TERMS)]
@@ -132,7 +133,7 @@ def eh_g(y):
     2 Σ_{n≥1} 4n u^(2n+1)/((2n+1)(2n+3)), every term positive. From G_SERIES_FROM up it is summed by Horner's rule in u²."""
     if y < G_SERIES_FROM:
         return eh_g_101(y)
-    u = 1.0 / N.sqrt(1.0 + y)
+    u = N.div(1.0, N.sqrt(1.0 + y))
     u2 = u * u
     acc = _G_C[-1]
     for coef in reversed(_G_C[:-1]):

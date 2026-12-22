@@ -26,11 +26,38 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M1 part 1: the constants, the math primitives, a number's text; the first bundle; the golden replay | done 2026-12-21 (4861884) |
 | M1 part 2: owned buffers, the errors with Rust's text, the JSON parts, logging; M1's close | done 2026-12-21 (`0996f57`). **M1 is complete** |
 | M2 part 1: the cosmology record, its presets, filters and JSON; the function rows' machinery | done 2026-12-21 (`4a9cf70`) |
-| M2 part 2: E(z), dark energy, growth, distances and times; M2's close | done 2026-12-21, awaiting the maintainer's commit. **M2 is complete** |
-| M3 Linear power: the transfer functions, P(k), σ(R) and A_s | next |
+| M2 part 2: E(z), dark energy, growth, distances and times; M2's close | done 2026-12-21 (`223f559`). **M2 is complete** |
+| M3 part 1: Eisenstein & Hu's transfer functions and the primordial power | done 2026-12-21, awaiting the maintainer's commit |
+| M3 part 2: σ(R) and its slope, A_s and its cache, P(k); M3's close | next |
 | M4–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M3 part 1, 2026-12-21
+
+- **`src/transfer.cyr`**: `brahmanda_transfer_function_eh` and `_eh_wiggle`, Eisenstein & Hu's fits at Fixsen's T_CMB (R17), with
+  `BrahmandaEhNoWiggle` and `BrahmandaEhWiggle`, their k-independent parts, for σ and P(k) to come; Eq. 15's G(y) by R22's series from
+  y = 0.5; and `brahmanda_primordial_power`. `_brahmanda_require_matter` waits for its first caller, in part 2.
+- **`src/transfer_data.cyr`**, generated: R22's 90 coefficients and its switch.
+- **The model** (`model/power.py`) divides with `N.div` wherever the fits divide by a computed value, as the background's does: an
+  Ω_m h² that underflows gave Python's ZeroDivisionError where binary64 gives an infinity. No value it gave changes.
+- **The golden replay** is at 19,156 rows on the three targets, with `transfer`'s 793: the truth gate's samplers and each input on both
+  sides of what validation refuses, Ω_b = 0 and Ω_b = Ω_m, P4's sweep of k, the k where the wiggle fit's j₀ is taken as 1 (found by
+  bisection in the model), and G(y) on both sides of R22's switch.
+- **power_spectrum.rs's 14 tests of the transfer functions** are ported (`tests/transfer.tcyr`, 34 assertions), and
+  `test_tophat_window_deriv`, whose function came in M2. Three take the truth's values at the port's Planck: the two fits' references
+  and the sound horizons. 1.0.1's were made at its own preset and T_CMB of 2.725 K, and with G(y) as written, and miss the truth by up
+  to 3.3e-3, past the tests' 1e-12 and 1e-8.
+- **The two bench twins** (`tests/transfer.bcyr`): 363 ns and 3,465 ns, 6.1 and 10 times 1.0.1's; P6's floors are 252 and 2,919 ns.
+- **`tests/transfer.fcyr`**: the three functions on random arguments under the poisoned allocator, 120,000 calls. A first property, that
+  the no-wiggle T is in [0, 1], was wrong: with a baryon fraction near 1 and a small Ω_m h², 1.0.1's α_Γ turns negative, and so does
+  Γ_eff at large k. The fit is then out of its domain; the port keeps it as 1.0.1 has it.
+- **Planted faults**: 43 in `src/transfer.cyr`, all caught: each coefficient and order of both fits, validation, the CMB temperature,
+  j₀'s shortcut, the primordial power and the messages. Dropping R22's last term was caught only once three arguments just above
+  y = 0.5, where it changes G's bits, joined the edges: found by a search of the model, checked again by the emitter on each run.
+- **The gate**: every gate passed, 52 steps in 234 s: the nine suites on ELF, with bounds, on aarch64 under qemu and as PE under wine,
+  and with logging; the truth gate's 7,623 rows within K = 16, as before the model's `N.div`; and coverage 38 of 38. Surface parity
+  carries M3's 3 of 10 so far; the milestone is required whole at part 2.
 
 ### M2 part 2, 2026-12-21: M2 is complete
 

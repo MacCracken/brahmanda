@@ -18,6 +18,7 @@ import golden as G
 from emit import error
 from model import background as MB
 from model import cosmology as MC
+from model import power as MP
 from model.num import BrahmandaError
 from truth import cases as T
 
@@ -51,6 +52,11 @@ FNS = [
         ("growth_factor_w", "C"), ("growth_rate", "C"), ("comoving_distance", "Q"), ("luminosity_distance", "Q"),
         ("distance_modulus", "Q"), ("angular_diameter_distance", "Q"), ("comoving_volume_element", "Q"), ("lookback_time", "Q"),
         ("age_of_universe", "Q"))),
+    Fn("power_spectrum::transfer_function_eh", "brahmanda_transfer_function_eh", "transfer", "ffff", "!f", "C", MP.transfer_function_eh),
+    Fn("power_spectrum::transfer_function_eh_wiggle", "brahmanda_transfer_function_eh_wiggle", "transfer", "ffff", "!f", "C",
+       MP.transfer_function_eh_wiggle),
+    Fn("power_spectrum::EhWiggle::new::G", "_brahmanda_eh_g", "transfer", "f", "f", "C", MP.eh_g),     # Eq. 15's G(y), R22
+    Fn("power_spectrum::primordial_power", "brahmanda_primordial_power", "transfer", "fC", "!f", "C", MP.primordial_power),
 ]
 RECORDS = {"C": (13, MC.Cosmology)}          # a record argument: its cells, and the model's type
 
@@ -117,10 +123,67 @@ def background_edges():
 
 
 BACKGROUND = {f"power_spectrum::{c.name.removeprefix('background.')}": c for c in T.background_cases()}
+POWER = {f"power_spectrum::{c.name.removeprefix('power.')}": c for c in T.power_cases()
+         if c.name.removeprefix("power.") in ("transfer_function_eh", "transfer_function_eh_wiggle", "primordial_power")}
+
+
+def j0_edge():
+    """The k at which the wiggle fit's x = k s̃ reaches 1e-8, where j₀ is taken as 1 below: by bisection in the model, at
+    Planck's Ω_m, Ω_b and h."""
+    c = MC.planck2018()
+    w = MP.EhWiggle(c.omega_m, c.omega_b, c.h, MP.T_CMB_DEFAULT)
+
+    def x(k_h):
+        k = k_h * w.h
+        ks = k * w.s
+        return k * (w.s / MP.N.cbrt(1.0 + MP.N.powi(w.beta_node / ks, 3)))
+    lo, hi = 1e-12, 1.0
+    while math.nextafter(lo, hi) < hi:
+        mid = math.sqrt(lo * hi) if hi / lo > 1.0001 else (lo + hi) / 2.0
+        if mid in (lo, hi):
+            break
+        lo, hi = (mid, hi) if x(mid) < 1e-8 else (lo, mid)
+    return about(hi)
+
+
+def transfer_edges():
+    """k, Ω_m, Ω_b and h each on both sides of what validation refuses, wild and at their extremes; Ω_b = 0, where the
+    wiggle fit has no baryons, and Ω_b = Ω_m, where it has no CDM; the k where j₀ is taken as 1; and P4's sweep of k."""
+    base = (0.1, 0.315, 0.049, 0.674)
+    out = each(base, (NAN, INF, -INF, 0.0, -0.0, 5e-324, -5e-324, -1.0))
+    out += [(k, *base[1:]) for k in (1e-300, 1e-6, 1e-5, 1e-3, 0.01, 1.0, 10.0, 1e3, 1e8, 1e300, 1.7976931348623157e308, *j0_edge())]
+    out += [(0.1, om, ob, h) for om, ob in ((0.315, 0.0), (0.315, 0.315), (0.315, math.nextafter(0.315, 1.0)), (1.0, 0.049),
+                                            (0.05, 0.049), (2.0, 0.1), (1e-3, 1e-4)) for h in (0.674, 0.3, 1.5)]
+    return out
+
+
+# Arguments of G(y) whose result R22's last term changes: just above y = 0.5, where u² = 2/3 is largest, about one in thirty,
+# but no sample is drawn there. Found by a search of the model (random.Random(3), y uniform in [0.5, 0.52]).
+G_LAST = [float.fromhex(h) for h in ("0x1.04d0c47f69962p-1", "0x1.066ab88c9d5c4p-1", "0x1.06404d8d231a2p-1")]
+
+
+def _g_without_last(y):
+    """eh_g's series in its order of operations, without the last term."""
+    u = MP.N.div(1.0, MP.N.sqrt(1.0 + y))
+    u2 = u * u
+    return 2.0 * y * MC._horner(MP._G_C[:-1], u2) * u2 * u
+
+
+assert all(MP.eh_g(y) != _g_without_last(y) for y in G_LAST), "R22 changed: search again"
+
+
+def g_edges():
+    return [(y,) for y in (*about(MP.G_SERIES_FROM), 0.0, -0.0, 5e-324, 1e-300, 1e-8, 0.1, 1.0, 3.0, 30.0, 1e3, 1e8, 1e300, -0.5, -1.0,
+                           -2.0, *WILD, *G_LAST)]
 EDGES = {
     **{name: [*c.edges, *background_edges()] for name, c in BACKGROUND.items() if name.rpartition("::")[2] not in ("sachs_wolfe",
                                                                                                                    "integrated_sachs_wolfe")},
     "cosmology::Cosmology::new": new_edges(),
+    "power_spectrum::transfer_function_eh": transfer_edges(),
+    "power_spectrum::transfer_function_eh_wiggle": transfer_edges(),
+    "power_spectrum::EhWiggle::new::G": g_edges(),
+    "power_spectrum::primordial_power": [(k, *cosmology(n_s=n)) for k in (NAN, INF, 0.0, -0.0, 5e-324, 1e-300, 1.0, 1e300)
+                                         for n in (0.965, 0.0, -3.0, 4.0)],
     "cosmology::FilterFunction::window": [(k, *x) for k in (0, 1, 2, 3, -1, 2 ** 62) for x in x_edges()],
     "power_spectrum::tophat_window_deriv": x_edges(),
 }
@@ -147,6 +210,7 @@ SAMPLES = {
     "cosmology.Cosmology.clone": record,
     "cosmology.FilterFunction.window": lambda r: (r.randrange(3), *T.window_x(r)),
     "power_spectrum.tophat_window_deriv": lambda r: T.window_x(r),
+    "power_spectrum.EhWiggle.new.G": lambda r: (r.choice((r.uniform(0.0, 1.0), T.lg(r, 0.3, 30.0), T.lg(r, 1e-6, 1e6))),),
 }
 
 
@@ -168,6 +232,9 @@ def draws(fn):
     """The function's sampled arguments: 150 sets drawn as the truth gate draws them, one for a function of none."""
     if fn.ins == "":
         return [()]
+    if fn.rust in POWER:
+        rng = random.Random(fn.rust)
+        return [POWER[fn.rust].sample(rng) for _ in range(150)]
     if fn.rust in POOL_OF:
         kind = POOL_OF[fn.rust]
         if kind not in _pools:

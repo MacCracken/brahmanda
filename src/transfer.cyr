@@ -1,0 +1,256 @@
+# transfer.cyr — Eisenstein & Hu's (1998) transfer functions, with and without the baryon wiggles, and the primordial
+# power (power_spectrum.rs's transfer functions, D18).
+# spec: power_spectrum.rs
+#
+# 1.0.1's fits in its order of operations, and the CMB temperature of the public entry points at Fixsen's (2009) value
+# (R17, ADR 003 row 23). Eq. 15's G(y), whose two terms cancel to leading order, is summed from y = 0.5 as a series of
+# positive terms (R22, row 34) whose table is in the generated src/transfer_data.cyr. A function that can fail returns a
+# BRAHMANDA_ERR_* code and writes its value at `out`; on a failure `out` is as it was.
+
+# The k-independent part of the zero-baryon ("no-wiggle") fit, Eqs. 26–31.
+struct BrahmandaEhNoWiggle {
+    h: f64;
+    theta2: f64;
+    omega_m_h: f64;
+    alpha_gamma: f64;
+    s_mpc: f64;
+}
+
+# The k-independent part of the full fit with the baryon acoustic oscillations, Eqs. 2–24. Without baryons only h,
+# f_b, f_c, k_eq, alpha_c and beta_c are set; the rest are 0.
+struct BrahmandaEhWiggle {
+    h: f64;
+    f_b: f64;
+    f_c: f64;
+    k_eq: f64;
+    s: f64;
+    k_silk: f64;
+    alpha_c: f64;
+    beta_c: f64;
+    alpha_b: f64;
+    beta_b: f64;
+    beta_node: f64;
+}
+
+# ── the no-wiggle fit ───────────────────────────────────────────────────────────────────────────────────────────────
+
+# Fills `out` for Ω_m, Ω_b, h and T_CMB: the sound horizon of Eq. 26 and Γ's baryon suppression of Eq. 31.
+fn _brahmanda_eh_no_wiggle(out: *BrahmandaEhNoWiggle, omega_m: f64, omega_b: f64, h: f64, t_cmb: f64): i64 {
+    var theta: f64 = t_cmb / 2.7;
+    var wm: f64 = omega_m * h * h;
+    var wb: f64 = omega_b * h * h;
+    var fb: f64 = omega_b / omega_m;
+    var l1: f64 = _brahmanda_ln(9.83 / wm);
+    var p1: f64 = _brahmanda_powf(wb, 0.75);
+    out.s_mpc = 44.5 * l1 / f64_sqrt(1.0 + 10.0 * p1);
+    var l2: f64 = _brahmanda_ln(431.0 * wm);
+    var l3: f64 = _brahmanda_ln(22.3 * wm);
+    out.alpha_gamma = 1.0 - 0.328 * l2 * fb + 0.38 * l3 * fb * fb;
+    out.h = h;
+    out.theta2 = theta * theta;
+    out.omega_m_h = omega_m * h;
+    return 0;
+}
+
+# T(k) of the no-wiggle fit, k in h/Mpc.
+#must_use
+fn _brahmanda_eh_no_wiggle_transfer(tf: *BrahmandaEhNoWiggle, k_h: f64): f64 {
+    var ks: f64 = 0.43 * k_h * tf.h * tf.s_mpc;
+    var ks2: f64 = ks * ks;
+    var gamma_eff: f64 = tf.omega_m_h * (tf.alpha_gamma + (1.0 - tf.alpha_gamma) / (1.0 + ks2 * ks2));
+    var q: f64 = k_h * tf.theta2 / gamma_eff;
+    var l0: f64 = _brahmanda_ln(2.0 * _BRAHMANDA_E + 1.8 * q);
+    var c0: f64 = 14.2 + 731.0 / (1.0 + 62.5 * q);
+    return l0 / (l0 + c0 * q * q);
+}
+
+# ── the fit with the wiggles ────────────────────────────────────────────────────────────────────────────────────────
+
+# Eq. 15's G(y) = y[−6√(1 + y) + (2 + 3y) ln((√(1 + y) + 1)/(√(1 + y) − 1))]. Its two terms cancel to leading order, by
+# 150× at Planck's y ≈ 3 (R22). With u = 1/√(1 + y) the bracket is 2 Σ 4n u^(2n+1)/((2n + 1)(2n + 3)), each term
+# positive, which from y = 0.5 is summed by Horner's rule in u²; below, the closed form cancels at most 11×.
+#must_use
+fn _brahmanda_eh_g(y: f64): f64 {
+    if (y < _BRAHMANDA_G_SERIES_FROM) {
+        var r: f64 = f64_sqrt(1.0 + y);
+        var l: f64 = _brahmanda_ln((r + 1.0) / (r - 1.0));
+        return y * (-6.0 * r + (2.0 + 3.0 * y) * l);
+    }
+    var u: f64 = 1.0 / f64_sqrt(1.0 + y);
+    var u2: f64 = u * u;
+    var acc: f64 = _brahmanda_horner(&_BRAHMANDA_EH_G, _BRAHMANDA_G_TERMS, u2);
+    return 2.0 * y * acc * u2 * u;
+}
+
+# Fills `out` for Ω_m, Ω_b, h and T_CMB: equality (Eqs. 2–3), the CDM suppression and shift (Eqs. 11–12), and with
+# baryons the drag epoch, the sound horizon, Silk damping and the baryon terms (Eqs. 4–7, 14–15, 23–24).
+fn _brahmanda_eh_wiggle(out: *BrahmandaEhWiggle, omega_m: f64, omega_b: f64, h: f64, t_cmb: f64): i64 {
+    var theta: f64 = t_cmb / 2.7;
+    var wm: f64 = omega_m * h * h;
+    var wb: f64 = omega_b * h * h;
+    var f_b: f64 = omega_b / omega_m;
+    var f_c: f64 = 1.0 - f_b;
+    var t4: f64 = _brahmanda_powi(theta, -4);
+    var t2: f64 = _brahmanda_powi(theta, -2);
+    var z_eq: f64 = 25000.0 * wm * t4;
+    var k_eq: f64 = 0.0746 * wm * t2;
+    var p1: f64 = _brahmanda_powf(46.9 * wm, 0.670);
+    var p2: f64 = _brahmanda_powf(32.1 * wm, -0.532);
+    var a1: f64 = p1 * (1.0 + p2);
+    var p3: f64 = _brahmanda_powf(12.0 * wm, 0.424);
+    var p4: f64 = _brahmanda_powf(45.0 * wm, -0.582);
+    var a2: f64 = p3 * (1.0 + p4);
+    var nfb: f64 = -f_b;
+    var fb3: f64 = _brahmanda_powi(f_b, 3);
+    var nfb3: f64 = -fb3;
+    var p5: f64 = _brahmanda_powf(a1, nfb);
+    var p6: f64 = _brahmanda_powf(a2, nfb3);
+    var alpha_c: f64 = p5 * p6;
+    var p7: f64 = _brahmanda_powf(458.0 * wm, -0.708);
+    var b1_c: f64 = 0.944 / (1.0 + p7);
+    var b2_c: f64 = _brahmanda_powf(0.395 * wm, -0.0266);
+    var p8: f64 = _brahmanda_powf(f_c, b2_c);
+    var beta_c: f64 = 1.0 / (1.0 + b1_c * (p8 - 1.0));
+    out.h = h;
+    out.f_b = f_b;
+    out.f_c = f_c;
+    out.k_eq = k_eq;
+    out.s = 0.0;
+    out.k_silk = 0.0;
+    out.alpha_c = alpha_c;
+    out.beta_c = beta_c;
+    out.alpha_b = 0.0;
+    out.beta_b = 0.0;
+    out.beta_node = 0.0;
+    if (f_b == 0.0) { return 0; }
+    var q1: f64 = _brahmanda_powf(wm, -0.419);
+    var q2: f64 = _brahmanda_powf(wm, 0.674);
+    var b1_d: f64 = 0.313 * q1 * (1.0 + 0.607 * q2);
+    var q3: f64 = _brahmanda_powf(wm, 0.223);
+    var b2_d: f64 = 0.238 * q3;
+    var q4: f64 = _brahmanda_powf(wm, 0.251);
+    var q5: f64 = _brahmanda_powf(wm, 0.828);
+    var q6: f64 = _brahmanda_powf(wb, b2_d);
+    var z_d: f64 = 1291.0 * q4 / (1.0 + 0.659 * q5) * (1.0 + b1_d * q6);
+    var r_coeff: f64 = 31500.0 * wb * t4;
+    var r_eq: f64 = r_coeff / z_eq;
+    var r_d: f64 = r_coeff / z_d;
+    var e1: f64 = f64_sqrt(6.0 / r_eq);
+    var e2: f64 = f64_sqrt(1.0 + r_d);
+    var e3: f64 = f64_sqrt(r_d + r_eq);
+    var e4: f64 = f64_sqrt(r_eq);
+    var e5: f64 = _brahmanda_ln((e2 + e3) / (1.0 + e4));
+    var s: f64 = 2.0 / (3.0 * k_eq) * e1 * e5;
+    out.s = s;
+    var q7: f64 = _brahmanda_powf(wb, 0.52);
+    var q8: f64 = _brahmanda_powf(wm, 0.73);
+    var q9: f64 = _brahmanda_powf(10.4 * wm, -0.95);
+    out.k_silk = 1.6 * q7 * q8 * (1.0 + q9);
+    var y: f64 = (1.0 + z_eq) / (1.0 + z_d);
+    var g_y: f64 = _brahmanda_eh_g(y);
+    var q10: f64 = _brahmanda_powf(1.0 + r_d, -0.75);
+    out.alpha_b = 2.07 * k_eq * s * q10 * g_y;
+    var q11: f64 = _brahmanda_powf(wm, 0.435);
+    out.beta_node = 8.41 * q11;
+    var q12: f64 = _brahmanda_powi(17.2 * wm, 2);
+    var q13: f64 = f64_sqrt(q12 + 1.0);
+    out.beta_b = 0.5 + f_b + (3.0 - 2.0 * f_b) * q13;
+    return 0;
+}
+
+# T̃₀(k, α, β) of Eqs. 19–20, k in Mpc⁻¹.
+#must_use
+fn _brahmanda_eh_t0_tilde(tf: *BrahmandaEhWiggle, k: f64, alpha: f64, beta: f64): f64 {
+    var q: f64 = k / (13.41 * tf.k_eq);
+    var p: f64 = _brahmanda_powf(q, 1.08);
+    var c: f64 = 14.2 / alpha + 386.0 / (1.0 + 69.9 * p);
+    var l: f64 = _brahmanda_ln(_BRAHMANDA_E + 1.8 * beta * q);
+    return l / (l + c * q * q);
+}
+
+# T(k) of the fit with the wiggles, k in h/Mpc: Eq. 16 from the CDM's (Eqs. 17–18) and the baryons' (Eqs. 19–22).
+#must_use
+fn _brahmanda_eh_wiggle_transfer(tf: *BrahmandaEhWiggle, k_h: f64): f64 {
+    var k: f64 = k_h * tf.h;
+    if (tf.f_b == 0.0) {
+        var t00: f64 = _brahmanda_eh_t0_tilde(tf, k, 1.0, 1.0);
+        return t00;
+    }
+    var ks: f64 = k * tf.s;
+    var p1: f64 = _brahmanda_powi(ks / 5.4, 4);
+    var f: f64 = 1.0 / (1.0 + p1);
+    var t1: f64 = _brahmanda_eh_t0_tilde(tf, k, 1.0, tf.beta_c);
+    var t2: f64 = _brahmanda_eh_t0_tilde(tf, k, tf.alpha_c, tf.beta_c);
+    var t_c: f64 = f * t1 + (1.0 - f) * t2;
+    var p2: f64 = _brahmanda_powi(tf.beta_node / ks, 3);
+    var cb: f64 = _brahmanda_cbrt(1.0 + p2);
+    var s_tilde: f64 = tf.s / cb;
+    var x: f64 = k * s_tilde;
+    var j0: f64 = 1.0;
+    if (f64_abs(x) < 0.00000001) {
+        j0 = 1.0;
+    } else {
+        var sn: f64 = _brahmanda_sin(x);
+        j0 = sn / x;
+    }
+    var t3: f64 = _brahmanda_eh_t0_tilde(tf, k, 1.0, 1.0);
+    var p3: f64 = _brahmanda_powi(ks / 5.2, 2);
+    var p4: f64 = _brahmanda_powi(tf.beta_b / ks, 3);
+    var p5: f64 = _brahmanda_powf(k / tf.k_silk, 1.4);
+    var np5: f64 = -p5;
+    var damp: f64 = _brahmanda_exp(np5);
+    var t_b: f64 = (t3 / (1.0 + p3) + tf.alpha_b / (1.0 + p4) * damp) * j0;
+    return tf.f_b * t_b + tf.f_c * t_c;
+}
+
+# ── the public functions ────────────────────────────────────────────────────────────────────────────────────────────
+
+# k, Ω_m, Ω_b and h finite, k, Ω_m and h positive, and 0 ≤ Ω_b ≤ Ω_m: 1.0.1's validate_transfer_inputs, whose
+# BRAHMANDA_ERR_NON_FINITE names `context`.
+fn _brahmanda_validate_transfer_inputs(k: f64, omega_m: f64, omega_b: f64, h: f64, context: cstring,
+  err: *BrahmandaError): i64 {
+    var e = brahmanda_require_finite(k, context, err);
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(omega_m, context, err); }
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(omega_b, context, err); }
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(h, context, err); }
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (k <= 0.0 || omega_m <= 0.0 || h <= 0.0) {
+        return _brahmanda_invalid_structure(err, "transfer function: k, omega_m, h must be positive");
+    }
+    if (omega_b < 0.0 || omega_b > omega_m) {
+        return _brahmanda_invalid_structure(err, "transfer function: omega_b must be in [0, omega_m]");
+    }
+    return BRAHMANDA_ERR_NONE;
+}
+
+# T(k) of Eisenstein & Hu's no-wiggle fit, Eqs. 26–31, at k in h/Mpc, with T_CMB = 2.72548 K (Fixsen 2009, R17); the
+# functions on P(k) and σ(R) use the cosmology's own.
+fn brahmanda_transfer_function_eh(out, k: f64, omega_m: f64, omega_b: f64, h: f64, err: *BrahmandaError): i64 {
+    var context = "transfer_function_eh";
+    var e = _brahmanda_validate_transfer_inputs(k, omega_m, omega_b, h, context, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var tf: BrahmandaEhNoWiggle;
+    _brahmanda_eh_no_wiggle(&tf, omega_m, omega_b, h, _BRAHMANDA_T_CMB_DEFAULT);
+    var t: f64 = _brahmanda_eh_no_wiggle_transfer(&tf, k);
+    return brahmanda_ensure_finite(out, t, context, err);
+}
+
+# T(k) of Eisenstein & Hu's fit with the baryon acoustic oscillations, Eqs. 2–24, at k in h/Mpc, with T_CMB = 2.72548 K.
+fn brahmanda_transfer_function_eh_wiggle(out, k: f64, omega_m: f64, omega_b: f64, h: f64, err: *BrahmandaError): i64 {
+    var context = "transfer_function_eh_wiggle";
+    var e = _brahmanda_validate_transfer_inputs(k, omega_m, omega_b, h, context, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var tf: BrahmandaEhWiggle;
+    _brahmanda_eh_wiggle(&tf, omega_m, omega_b, h, _BRAHMANDA_T_CMB_DEFAULT);
+    var t: f64 = _brahmanda_eh_wiggle_transfer(&tf, k);
+    return brahmanda_ensure_finite(out, t, context, err);
+}
+
+# The primordial power k^n_s, unnormalized, at k > 0 in h/Mpc.
+fn brahmanda_primordial_power(out, k: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    var e = brahmanda_require_finite(k, "primordial_power", err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (k <= 0.0) { return _brahmanda_invalid_structure(err, "primordial_power: k must be positive"); }
+    var p: f64 = _brahmanda_powf(k, c.n_s);
+    return brahmanda_ensure_finite(out, p, "primordial_power", err);
+}

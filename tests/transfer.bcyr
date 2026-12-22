@@ -1,0 +1,64 @@
+# transfer.bcyr — the twins of 1.0.1's criterion benches of the transfer functions (port plan §8), each called as
+# criterion called it: k = 0.1 h/Mpc at Planck 2018's Ω_m, Ω_b and h. docs/benchmarks-rust-v-cyrius.md reads them
+# against a floor, the same loop with no call.
+# rust benches/benchmarks.rs: transfer_function_eh, transfer_function_eh_wiggle
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+const CALLS = 16384;      # calls a window
+
+var sink = 0;
+var args: f64[4];         # k, Ω_m, Ω_b and h, read from memory as black_box makes criterion's
+
+# Times WINDOWS windows of CALLS calls of `f`, 0 for the floor: the loop alone.
+fn measure(name, f) {
+    var b = bench_new(name);
+    var w = 0;
+    var x: f64 = 0.0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            if (f != 0) { sink = sink ^ fncall6(f, &x, args[0], args[1], args[2], args[3], 0); }
+            sink = sink ^ load64(&x);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Times the floor, then each twin at criterion's arguments.
+fn main(): i64 {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    args[0] = 0.1;
+    args[1] = c.omega_m;
+    args[2] = c.omega_b;
+    args[3] = c.h;
+    measure("transfer_floor", 0);
+    measure("transfer_function_eh", &brahmanda_transfer_function_eh);
+    measure("transfer_function_eh_wiggle", &brahmanda_transfer_function_eh_wiggle);
+    return e;
+}
+
+var r = main();
+sys_exit_group(r);

@@ -427,3 +427,5 @@ code, took 22.
   presets, filters and JSON, and the function rows' machinery; **2**, the background functions. Part 1 is done.
 - **2026-12-21**: the maintainer committed M2 part 1 ("Committed, go on"). Part 2 is done, and with it **M2**: its surface is complete
   (33 of 33), and its 42 tests and 6 bench twins are ported.
+- **2026-12-21**: the maintainer committed M2 part 2 ("Committed, go on"). M3 is done in two parts, where the plan had one: **1**, the
+  transfer functions; **2**, σ(R), A_s and P(k). Part 1 is done.

@@ -1,0 +1,241 @@
+# transfer.tcyr — power_spectrum.rs's tests of the transfer functions, ported (port plan §6). Each keeps its scenario.
+# The three of reference values take the truth gate's (MPFR): 1.0.1's came from its own Planck preset and T_CMB of
+# 2.725 K, and the wiggle fit's from G(y) as written (ADR 003 rows 17 to 23, 34), and miss the truth by up to 3.3e-3.
+# The golden rows of `transfer` hold every function to the model bit for bit; these hold the port to 1.0.1's claims.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+
+# T(k) of the fit `f` (one of the two public transfer functions) at Planck's Ω_m and h and the given Ω_b, or a NaN
+# where it refuses, so that a check on it fails.
+#must_use
+fn tf(f, k: f64, c: *BrahmandaCosmology, omega_b: f64): f64 {
+    var x: f64 = 0.0;
+    var e = fncall6(f, &x, k, c.omega_m, omega_b, c.h, 0);
+    if (e != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# The code that `f` gives.
+#must_use
+fn tf_code(f, k: f64, c: *BrahmandaCosmology, omega_b: f64): i64 {
+    var x: f64 = 0.0;
+    return fncall6(f, &x, k, c.omega_m, omega_b, c.h, 0);
+}
+
+# |got/want − 1| < tol: the spec's assert_rel.
+#must_use
+fn near(got: f64, want: f64, tol: f64): i64 {
+    var rel: f64 = f64_abs(got / want - 1.0);
+    return rel < tol;
+}
+
+# rust src/power_spectrum.rs: test_transfer_function_small_k, test_transfer_function_large_k
+# rust src/power_spectrum.rs: test_transfer_function_eh_small_k_guard
+fn test_no_wiggle() {
+    test_group("the no-wiggle fit");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var t0: f64 = tf(&brahmanda_transfer_function_eh, 0.001, &c, c.omega_b);
+    var t1: f64 = tf(&brahmanda_transfer_function_eh, 1.0, &c, c.omega_b);
+    var t6: f64 = tf(&brahmanda_transfer_function_eh, 0.000001, &c, c.omega_b);
+    assert(t0 > 0.8, "T(k → 0) nears 1");
+    assert(t1 < 0.5, "T(1) is suppressed");
+    assert(t6 > 0.9 && t6 <= 1.01, "T(1e-6) is about 1");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_bao_transfer_small_k, test_bao_transfer_large_k, test_bao_transfer_bounded
+fn test_wiggle() {
+    test_group("the fit with the wiggles");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var t0: f64 = tf(&brahmanda_transfer_function_eh_wiggle, 0.001, &c, c.omega_b);
+    var t1: f64 = tf(&brahmanda_transfer_function_eh_wiggle, 1.0, &c, c.omega_b);
+    assert(t0 > 0.8, "T(k → 0) nears 1");
+    assert(t1 < 0.5 && t1 > 0.0, "T(1) is suppressed");
+    var i = 1;
+    var held = 1;
+    while (i < 100) {
+        var k: f64 = 0.005 * f64_from(i);
+        var t: f64 = tf(&brahmanda_transfer_function_eh_wiggle, k, &c, c.omega_b);
+        if (t < 0.0 || t > 1.5 || t != t) { held = 0; }
+        i = i + 1;
+    }
+    assert_eq(held, 1, "0 ≤ T ≤ 1.5 for k = 0.005 to 0.495");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_bao_wiggle_feature, test_eh_wiggle_tracks_no_wiggle
+fn test_wiggles_against_no_wiggle() {
+    test_group("the wiggles about the no-wiggle fit");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var most: f64 = 0.0;
+    var i = 1;
+    while (i < 50) {
+        var k: f64 = 0.01 * f64_from(i);
+        var nw: f64 = tf(&brahmanda_transfer_function_eh, k, &c, c.omega_b);
+        var w: f64 = tf(&brahmanda_transfer_function_eh_wiggle, k, &c, c.omega_b);
+        var d: f64 = f64_abs(w - nw);
+        most = _brahmanda_max(most, d);
+        i = i + 1;
+    }
+    assert(most > 0.001, "the wiggles show, by more than 0.001");
+    i = 0;
+    var held = 1;
+    while (i <= 60) {
+        var k: f64 = _brahmanda_powf(10.0, -3.0 + f64_from(i) / 20.0);
+        var nw: f64 = tf(&brahmanda_transfer_function_eh, k, &c, c.omega_b);
+        var w: f64 = tf(&brahmanda_transfer_function_eh_wiggle, k, &c, c.omega_b);
+        var off: f64 = f64_abs(w / nw - 1.0);
+        if (off >= 0.06 || off != off) { held = 0; }
+        i = i + 1;
+    }
+    assert_eq(held, 1, "within 6 % of the no-wiggle fit from k = 1e-3 to 1e0");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_eh_no_wiggle_reference
+fn test_no_wiggle_reference() {
+    test_group("the no-wiggle fit against the truth");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var ks: f64[5];
+    var want: f64[5];
+    ks[0] = 0.001;
+    want[0] = 0.99222497064659132;
+    ks[1] = 0.01;
+    want[1] = 0.78872032383389723;
+    ks[2] = 0.1;
+    want[2] = 0.13557597165468729;
+    ks[3] = 1.0;
+    want[3] = 0.004765776299709301;
+    ks[4] = 10.0;
+    want[4] = 0.000091141360680112594;
+    var k = 0;
+    while (k < 5) {
+        var t: f64 = tf(&brahmanda_transfer_function_eh, ks[k], &c, c.omega_b);
+        # 1.0.1: 0.992229790216212, 0.7888001789957443, 0.1358674962751592, 0.00478014356825775, 9.144167446269554e-5.
+        assert(near(t, want[k], 0.000000000001), "within 1e-12");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_eh_wiggle_reference
+fn test_wiggle_reference() {
+    test_group("the fit with the wiggles against the truth");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var ks: f64[6];
+    var want: f64[6];
+    ks[0] = 0.001;
+    want[0] = 0.99240891305181178;
+    ks[1] = 0.01;
+    want[1] = 0.78279555575715987;
+    ks[2] = 0.1;
+    want[2] = 0.13357859050773568;
+    ks[3] = 0.2;
+    want[3] = 0.056153977658334173;
+    ks[4] = 1.0;
+    want[4] = 0.0047973589057771346;
+    ks[5] = 10.0;
+    want[5] = 0.000092130828966347376;
+    var k = 0;
+    while (k < 6) {
+        var t: f64 = tf(&brahmanda_transfer_function_eh_wiggle, ks[k], &c, c.omega_b);
+        # 1.0.1: 0.992413920300775, 0.7828894868443688, 0.13385300887754562, 0.05628707883687203,
+        # 0.004811543699049589, 9.242643784589348e-5.
+        assert(near(t, want[k], 0.000000000001), "within 1e-12");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_eh_sound_horizons_agree
+fn test_sound_horizons() {
+    test_group("the two sound horizons");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var nw: BrahmandaEhNoWiggle;
+    var w: BrahmandaEhWiggle;
+    _brahmanda_eh_no_wiggle(&nw, c.omega_m, c.omega_b, c.h, c.t_cmb);
+    _brahmanda_eh_wiggle(&w, c.omega_m, c.omega_b, c.h, c.t_cmb);
+    assert(near(nw.s_mpc, 149.7870478, 0.00000001), "Eq. 26's (1.0.1: 149.9164866)");
+    assert(near(w.s, 150.8608203, 0.00000001), "Eq. 6's (1.0.1: 151.0020019)");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_eh_zero_baryons, test_transfer_rejects_bad_baryons
+fn test_baryons() {
+    test_group("the baryons");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var t: f64 = tf(&brahmanda_transfer_function_eh_wiggle, 0.1, &c, 0.0);
+    var t_nw: f64 = tf(&brahmanda_transfer_function_eh, 0.1, &c, 0.0);
+    assert(_brahmanda_is_finite(t) == 1 && t > 0.0, "without baryons the wiggle fit is finite and positive");
+    assert(near(t, t_nw, 0.05), "... and within 5 % of the no-wiggle one");
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(tf_code(&brahmanda_transfer_function_eh, 0.1, &c, -0.01), bad, "Ω_b < 0 is refused");
+    assert_eq(tf_code(&brahmanda_transfer_function_eh, 0.1, &c, 0.5), bad, "Ω_b > Ω_m is refused");
+    assert_eq(tf_code(&brahmanda_transfer_function_eh_wiggle, 0.1, &c, 0.5), bad, "... by the wiggle fit too");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_tophat_window_deriv
+fn test_tophat_window_deriv() {
+    test_group("W′ against a central difference of W");
+    var xs: f64[8];
+    xs[0] = 0.0001;
+    xs[1] = 0.05;
+    xs[2] = 0.0999;
+    xs[3] = 0.1001;
+    xs[4] = 0.5;
+    xs[5] = 2.0;
+    xs[6] = 7.0;
+    xs[7] = 30.0;
+    var k = 0;
+    while (k < 8) {
+        var x: f64 = xs[k];
+        var h: f64 = 0.00001 * _brahmanda_max(x, 1.0);
+        var up: f64 = brahmanda_filter_window(BRAHMANDA_FILTER_FUNCTION_TOP_HAT, x + h);
+        var down: f64 = brahmanda_filter_window(BRAHMANDA_FILTER_FUNCTION_TOP_HAT, x - h);
+        var fd: f64 = (up - down) / (2.0 * h);
+        var d: f64 = _brahmanda_tophat_window_deriv(x);
+        assert(f64_abs(d - fd) < 0.00000001, "within 1e-8, on both sides of each switch-over");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    test_no_wiggle();
+    test_wiggle();
+    test_wiggles_against_no_wiggle();
+    test_no_wiggle_reference();
+    test_wiggle_reference();
+    test_sound_horizons();
+    test_baryons();
+    test_tophat_window_deriv();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);
