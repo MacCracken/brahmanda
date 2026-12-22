@@ -22,7 +22,7 @@ fails the surface gate. `docs/guides/migration-2.0.md` (M7) is written from this
 | 3 | `BrahmandaError`'s variants with data | one record with the code, the message or context, the iteration count and the value (D8) | class A |
 | 4 | tuples of more than three values, `&[f64; 3]`, `&[f64]` | a record (`BrahmandaMinkowski`); a pointer to three f64s; a pointer and a count | element-wise |
 | 5 | `FilterFunction::window(self, x)` | `brahmanda_filter_window(filter, x)` | class C |
-| 6 | the four public unit enums, three of them `#[non_exhaustive]` | integer `BRAHMANDA_*` members, append-only, matched with an `_ =>` arm. A number that is no member is refused: with an error code where the function has one, and with a NaN from `brahmanda_filter_window`, which has none (M2) | class A |
+| 6 | the four public unit enums, three of them `#[non_exhaustive]` | integer `BRAHMANDA_*` members, append-only, matched with an `_ =>` arm. A number that is no member is refused: with an error code where the function has one, and with a NaN from `brahmanda_filter_window`, which has none (M2). `brahmanda_sigma_r_filter` gives `InvalidStructure`, "sigma_r_filter: filter must be TopHat, Gaussian or SharpK" (M3) | class A |
 | 7 | `l: u32` | i64: a negative one, or one past `u32`'s range, is refused | tests |
 | 8 | `Clone` and `PartialEq` | struct copies and `_eq`; `Cosmology` has `_clone`, because its cache starts empty in a copy (D11, D16) | tests |
 | 9 | messages are owned `String`s | an allocation that fails gives `BRAHMANDA_ERR_OUT_OF_MEMORY` where Rust aborts | tests |
@@ -36,6 +36,7 @@ fails the surface gate. `docs/guides/migration-2.0.md` (M7) is written from this
 | 45 | `BRAHMANDA_LOG` and the default are tracing-subscriber's EnvFilter: a level for each target, span and field | one level for the whole library: a list of levels and `brahmanda` items. Any other item in `BRAHMANDA_LOG` (a module's, a span's, another library's) refuses the list with a warning, and the default applies; in a default it is passed over, and a default with nothing left is ERROR. Rust gives off where a default's items are all another target's (`"verbose"` names a target), so 2.0.0 then logs its five ERROR events where 1.0.1 logs none | the golden `logging` module |
 | 46 | an event after tracing's prefix (time, level, thread, target), once a subscriber is installed | after sakshi's (its clock and level): `<target>: <message>` and the fields as tracing writes them, a `&str` in quotes, a `%` field bare, an f64 as `{:?}`; and only once `brahmanda_log_init` or `_with_level` has been called. The spans follow sakshi's level, which starts at info, above them | each event's text, `tests/logging.tcyr` |
 | 47 | `require_all_finite(&[f64], …)` | a pointer and a count; a negative count is `InvalidStructure` (row 4) | class A |
+| 48 | σ(R) for an R so small that the end of its range in k overflows (below about 2e-308 in the port): an infinite width, which `as usize` makes 2⁶⁴ − 1 panels | one panel, whose NaN is refused as a `Computation` error, so the call returns (M3) | class Q |
 
 ### Accuracy
 

@@ -26,9 +26,9 @@ Figures are ns per call. "—" is a twin not yet landed. `slow/` is the name of 
 | `lookback_time` | 3,286 | 9,649 |
 | `age_of_universe` | 2,835 | 24,178 |
 | `stellar_mass_density` | 12,998 | — |
-| `Cosmology::power_spectrum_amplitude (cold)` | 36,461 | — |
-| `linear_power_spectrum` | 106 | — |
-| `sigma_r` | 36,444 | — |
+| `Cosmology::power_spectrum_amplitude (cold)` | 36,461 | 424,636 |
+| `linear_power_spectrum` | 106 | 740 |
+| `sigma_r` | 36,444 | 411,355 |
 | `slow/halofit_nl` | 48,391 | — |
 | `slow/angular_power_spectrum_limber` | 10,693 | — |
 | `slow/integrated_sachs_wolfe` | 71.1 | — |
@@ -57,3 +57,11 @@ the floor is 1 ns.
   k-independent part is worked out again on every call, as in 1.0.1, and the inputs are checked.
 - `transfer_function_eh_wiggle`, 10 times, is P6's 2,919 ns of `powf`, `ln`, `cbrt`, `sin` and `exp` and about 550 ns more, the
   same way. R22's series of G(y), 90 terms, is part of it.
+
+**M3 part 2, A_s, P(k) and σ(R)** (`tests/power.bcyr`, 2026-12-21, cyrius 6.7.24): on core 2 with the load average at 0.33; the
+floor is 3 ns.
+
+- `Cosmology::power_spectrum_amplitude (cold)` and `sigma_r`, 11.6 and 11.3 times Rust's time, are one σ²(R) each. P6's floor for
+  it is 230,700 ns: the whole integral (R5) calls `exp` 2,882 times, `ln` 2,183, `powi` 961 and `sin` and `cos` 778. The other
+  180 to 190 µs are the calls between the rule, the integrand, Δ² and T(k), and the compensated sums.
+- `linear_power_spectrum`, 7 times with A_s already kept, is P6's 557 ns and about 180 ns more.

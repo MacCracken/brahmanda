@@ -242,9 +242,7 @@ def sigma2_unnormalized(r, c, filter_=MC.TOPHAT):
     n_s = c.n_s
     if filter_ == MC.SHARP_K:
         k_lo = N.min_(K_LO_Q, K_LO_X / r)
-        u_lo, u_hi = N.ln(k_lo), N.ln(1.0 / r)
-        if u_hi <= u_lo:
-            return delta2_raw(u_hi, n_s, tf) / (3.0 + n_s)
+        u_lo, u_hi = N.ln(k_lo), N.ln(1.0 / r)               # k_lo ≤ K_LO_X/R, always below 1/R
         return delta2_raw(u_lo, n_s, tf) / (3.0 + n_s) + gauss_legendre(
             lambda u: delta2_raw(u, n_s, tf), u_lo, u_hi, _panels(u_hi - u_lo, LOW_WIDTH))
     if filter_ == MC.GAUSSIAN:

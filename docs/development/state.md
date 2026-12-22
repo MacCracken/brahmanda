@@ -27,11 +27,44 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M1 part 2: owned buffers, the errors with Rust's text, the JSON parts, logging; M1's close | done 2026-12-21 (`0996f57`). **M1 is complete** |
 | M2 part 1: the cosmology record, its presets, filters and JSON; the function rows' machinery | done 2026-12-21 (`4a9cf70`) |
 | M2 part 2: E(z), dark energy, growth, distances and times; M2's close | done 2026-12-21 (`223f559`). **M2 is complete** |
-| M3 part 1: Eisenstein & Hu's transfer functions and the primordial power | done 2026-12-21, awaiting the maintainer's commit |
-| M3 part 2: σ(R) and its slope, A_s and its cache, P(k); M3's close | next |
-| M4–M7 | — |
+| M3 part 1: Eisenstein & Hu's transfer functions and the primordial power | done 2026-12-21 (`c8c3567`) |
+| M3 part 2: σ(R) and its slope, A_s and its cache, P(k); M3's close | done 2026-12-21, its first half in `8fb7559`, awaiting the maintainer's commit. **M3 is complete** |
+| M4 Halos: NFW, virial relations, mass functions, biases, accretion, SHAM | next |
+| M5–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M3 part 2, 2026-12-21: M3 is complete
+
+- **`src/power.cyr`**: `brahmanda_sigma_r` and `_sigma_r_filter`, σ(R, z) for the three filters; `_brahmanda_sigma_and_log_slope`, σ and
+  d ln σ/d ln R, for M4's halos; `brahmanda_linear_power_spectrum`; and `brahmanda_cosmology_power_spectrum_amplitude`, A_s, kept in the
+  record as D11 has it: the value, then its flag with release order. σ² and its slope are whole integrals (R5, R6) in the truth's
+  parts. The top hat refuses an n_s outside (−3, 4] (ADR 003 row 35). A_s's two error events and `sigma_r_filter`'s span are 1.0.1's.
+- **`src/power_data.cyr`**, generated: the parts' ends, widths and counts, and the n_s range, from the model.
+- **Two definitions the model lacked**: a number that is no filter is refused by `sigma_r_filter` (ADR 003 row 6), and an R so small
+  that the range in k overflows gets one panel and an error (row 48), where 1.0.1's text asks for 2⁶⁴ − 1 panels.
+- **The golden replay** is at 20,117 rows on the three targets, with `power`'s 961. Its functions share one draw of the truth gate's
+  sampler, so that each cosmology's A_s is worked out once; `gen` takes a minute with it.
+- **power_spectrum.rs's 15 tests of σ and P(k)** are ported (`tests/power.tcyr`, 43 assertions), and cosmology.rs's last three
+  (`tests/cosmology.tcyr`). `test_sigma_reference` takes the truth's values: 1.0.1's miss them by up to 7.7e-4.
+  `test_sigma_quadrature_converged` holds the port's σ² to its own parts at twice the panels, within its 1e-7. Held to 1.0.1's range
+  instead, σ²(30) differs by 1.04e-7: the tail past 200/R, which 1.0.1's comment puts below 1e-8.
+  `test_integrate_lnk_rejects_non_finite` keeps its scenario on hisab's rule and the finite check.
+- **The three bench twins** (`tests/power.bcyr`): 425 µs for A_s cold, 411 µs for σ(8) and 740 ns for P(k), 11.6, 11.3 and 7 times
+  1.0.1's; P6's floors are 231 µs and 557 ns.
+- **`tests/power.fcyr`**: 3,135 calls under the poisoned allocator, no property broken. σ can be negative, where CPT92's D(z)/D(0) is,
+  for an Ω_m far above 1, as in 1.0.1; the harness checks that it has D's sign.
+- **CI** could not pass from M1 part 1 on, when `tests/parity.tcyr` began to replay the corpus: it never wrote `tests/golden/`, which
+  is generated and not committed. `ci.yml` now writes it with Python 3.14 and MPFR, and holds it to the committed digests, before
+  `cyrius test`. A clean export of `c8c3567` passes its nine suites that way. `8fb7559` has the new step but not yet the digests of
+  its corpus, so it stops there; the commit that follows has them.
+- **Surface parity**: M3 10 of 10. The test ledger: 99 of 99 due.
+- **Planted faults**: 48 in `src/power.cyr`, 47 caught, one of them by running past its time limit: without row 48's guard the port
+  hangs. The panel count's floor of one was caught only with a direct test, since every range here is positive. The one left was a branch
+  nothing reaches, for a sharp-k cutoff below k_lo, which is at most 1e-6/R: it is removed from the model and the port, and the corpus
+  is the same to the byte.
+- **The gate**: every gate passed, 52 steps in 305 s: the ten suites on ELF, with bounds, on aarch64 under qemu and as PE under wine,
+  and with logging; the truth gate's 7,623 rows within K = 16; and coverage 42 of 42. The examples and the guides' code wait for M7.
 
 ### M3 part 1, 2026-12-21
 
@@ -192,7 +225,7 @@ The records are in [`port-parity.md`](port-parity.md) and [`rust-test-ledger.md`
   where the results do not. R1's series now takes the scale in before its last factor y: worst 1.8 and 1.6 on 1,504 rows each (ADR 003
   row 29). The port follows the model in M4.
 - **Not done here**: CI still runs the scaffold's build and test. `gates.sh` needs qemu, wine, MPFR and gcc on the runner, and joins CI
-  when the maintainer chooses.
+  when the maintainer chooses. (Since M3 part 2, CI also writes the golden corpus its suites read.)
 
 ### M0 part 4c, 2026-12-21
 

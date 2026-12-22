@@ -1,8 +1,8 @@
-# power.tcyr — power_spectrum.rs's tests of P(k) and σ(R), ported (port plan §6). Each keeps its scenario. The reference
-# values take the truth gate's (MPFR): 1.0.1's came from its own Planck preset and its σ² cut at k = 1e-4 and 200/R (ADR 003
-# rows 17 to 21, 30), and miss the truth by up to 7.7e-4. Two tests of 1.0.1's helper integrate_lnk keep their scenarios on
-# the port's, hisab's rule, against the whole integral (R5). The golden rows of `power` hold every function to the model
-# bit for bit; these hold the port to 1.0.1's claims.
+# power.tcyr — power_spectrum.rs's tests of P(k) and σ(R), ported (port plan §6). Each keeps its scenario. The
+# reference values take the truth gate's (MPFR): 1.0.1's came from its own Planck preset and its σ² cut at k = 1e-4 and
+# 200/R (ADR 003 rows 17 to 21, 30), and miss the truth by up to 7.7e-4. Two tests of 1.0.1's quadrature keep their
+# scenarios on the port's: hisab's rule, and the whole integral's parts (R5). The golden rows of `power` hold every
+# function to the model bit for bit; these hold the port to 1.0.1's claims.
 
 include "src/constants.cyr"
 include "src/special_data.cyr"
@@ -175,6 +175,12 @@ fn test_quadrature() {
     v = _brahmanda_gl(&exp_f, 0, 0.0, 2.0, 16);
     var e2: f64 = _brahmanda_exp(2.0);
     assert(f64_abs(v - (e2 - 1.0)) < 0.0000000000001, "∫₀² e^u du = e² − 1");
+    var inf: f64 = 1.0 / 0.0;
+    assert_eq(_brahmanda_panels(2.1, 1.0), 3, "panels no wider than asked");
+    assert_eq(_brahmanda_panels(2.0, 1.0), 2, "... and no more than it takes");
+    assert_eq(_brahmanda_panels(0.0, 1.0), 1, "at least one, for no range");
+    assert_eq(_brahmanda_panels(-3.0, 1.0), 1, "... for one backwards");
+    assert_eq(_brahmanda_panels(inf, 1.0), 1, "... and for an infinite one");
     return 0;
 }
 

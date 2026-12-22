@@ -21,6 +21,10 @@ include "src/cosmology_data.cyr"
 include "src/cosmology.cyr"
 include "src/background_data.cyr"
 include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
@@ -211,6 +215,41 @@ fn background_spans() {
     return 0;
 }
 
+# A_s's two error events, each once, since the NaN is kept: an integral that is refused, after the refusal's own event,
+# with the error's text, and one that is not positive, with its value. And σ(R)'s span, at trace alone.
+fn amplitude_events() {
+    test_group("A_s's events and σ(R)'s span");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_new(&c, 0.7, 0.0, 0.0, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7, 0);
+    forget(SK_DEBUG);
+    var a_s: f64 = brahmanda_cosmology_power_spectrum_amplitude(&c);
+    var want = "2:brahmanda::error: invalid structure parameter reason=\"power spectrum: omega_m must be positive\" "
+        + "1:brahmanda::cosmology: sigma_8 normalization integral failed "
+        + "error=invalid structure parameter: power spectrum: omega_m must be positive ";
+    assert_streq(&trail, want, "without matter: refused");
+    forget(SK_DEBUG);
+    a_s = brahmanda_cosmology_power_spectrum_amplitude(&c);
+    assert_eq(seen, 0, "... and quiet once it is kept");
+    var tiny: f64 = 1.0 / 1000000000000000000.0;
+    tiny = tiny * tiny * tiny * tiny * tiny * tiny * tiny * tiny * tiny * tiny;
+    e = brahmanda_cosmology_new(&c, tiny, 0.3, 0.04, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7, 0);
+    forget(SK_DEBUG);
+    a_s = brahmanda_cosmology_power_spectrum_amplitude(&c);
+    want = "1:brahmanda::cosmology: sigma_8 normalization integral is not positive raw=NaN ";
+    assert_streq(&trail, want, "an h whose square underflows: not positive");
+    e = brahmanda_cosmology_planck2018(&c);
+    var x: f64 = 0.0;
+    forget(SK_TRACE);
+    e = brahmanda_sigma_r(&x, 8.0, 0.0, &c, 0);
+    want = "10:brahmanda::power_spectrum::sigma_r_filter 11:brahmanda::power_spectrum::sigma_r_filter ";
+    assert_streq(&trail, want, "sigma_r opens sigma_r_filter's span");
+    forget(SK_DEBUG);
+    e = brahmanda_sigma_r(&x, 8.0, 0.0, &c, 0);
+    assert_eq(seen, 0, "... and not at debug");
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    return 0;
+}
+
 # Many more calls than sakshi's stack has places leave it empty, whatever the level.
 fn spans_balance() {
     test_group("spans over many calls");
@@ -341,6 +380,7 @@ fn main(): i64 {
     spans();
     spans_balance();
     background_spans();
+    amplitude_events();
     events();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");

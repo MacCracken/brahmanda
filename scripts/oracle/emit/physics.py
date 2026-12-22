@@ -198,7 +198,8 @@ def sigma_edges(filters=False):
 def amplitude_edges():
     return [tuple(MC.planck2018()), tuple(MC.wmap9()), cosmology(), cosmology(omega_m=0.0, omega_b=0.0), cosmology(n_s=-3.0),
             cosmology(n_s=math.nextafter(-3.0, 0.0)), cosmology(n_s=4.0), cosmology(n_s=math.nextafter(4.0, 5.0)),
-            cosmology(omega_b=0.3), cosmology(sigma_8=1e-300), cosmology(h=5.0, omega_m=2.0), cosmology(h=0.05)]
+            cosmology(omega_b=0.3), cosmology(sigma_8=1e-300), cosmology(h=5.0, omega_m=2.0), cosmology(h=0.05),
+            cosmology(h=1e-200)]                                  # Ω_m h² underflows, and σ²(8) is a NaN
 
 
 def linear_edges():

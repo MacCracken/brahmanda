@@ -49,7 +49,7 @@ fn _brahmanda_require_matter(c: *BrahmandaCosmology, err: *BrahmandaError): i64 
 # n_s where σ²'s whole integral exists: (−3, 4] for the top hat, the maintainer's decision of 2026-12-21 (ADR 003 row
 # 35), and above −3 for the other filters. `tophat_reason` and `any_reason` are the refusals' messages.
 fn _brahmanda_n_s_ok(c: *BrahmandaCosmology, tophat, tophat_reason: cstring, any_reason: cstring,
-      err: *BrahmandaError): i64 {
+  err: *BrahmandaError): i64 {
     if (tophat == 1) {
         if (c.n_s > _BRAHMANDA_N_S_LOW && c.n_s <= _BRAHMANDA_N_S_HIGH) { return BRAHMANDA_ERR_NONE; }
         return _brahmanda_invalid_structure(err, tophat_reason);
@@ -159,8 +159,8 @@ fn _brahmanda_sigma_low(p: *BrahmandaSigmaParts, power: f64): f64 {
     return head + body;
 }
 
-# The part above X1: the smooth tail up to where it has fallen SMOOTH_NATS e-folds past the transfer function's turnover,
-# and the oscillating one, whose last partial sums are averaged pairwise OSC_AVERAGES times.
+# The part above X1: the smooth tail up to where it has fallen SMOOTH_NATS e-folds past the transfer function's
+# turnover, and the oscillating one, whose last partial sums are averaged pairwise OSC_AVERAGES times.
 #must_use
 fn _brahmanda_sigma_tail(p: *BrahmandaSigmaParts): f64 {
     var big: f64 = _brahmanda_max(1.0, p.r * _BRAHMANDA_SIGMA_K_TURN / _BRAHMANDA_SIGMA_X1);
@@ -192,7 +192,8 @@ fn _brahmanda_sigma_tail(p: *BrahmandaSigmaParts): f64 {
     return part_s + sums[0];
 }
 
-# σ²(R)/A_s for `filter`, at z = 0: BRAHMANDA_ERR_INVALID_STRUCTURE without matter or with n_s outside the filter's range.
+# σ²(R)/A_s for `filter`, at z = 0: BRAHMANDA_ERR_INVALID_STRUCTURE without matter or with n_s outside the filter's
+# range.
 fn _brahmanda_sigma2_unnormalized(out, r: f64, c: *BrahmandaCosmology, filter, err: *BrahmandaError): i64 {
     var e = _brahmanda_require_matter(c, err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
@@ -212,21 +213,15 @@ fn _brahmanda_sigma2_unnormalized(out, r: f64, c: *BrahmandaCosmology, filter, e
     if (filter == BRAHMANDA_FILTER_FUNCTION_SHARP_K || filter == BRAHMANDA_FILTER_FUNCTION_GAUSSIAN) {
         var k_lo: f64 = _brahmanda_min(_BRAHMANDA_SIGMA_K_LO_Q, _BRAHMANDA_SIGMA_K_LO_X / r);
         var u_lo: f64 = _brahmanda_ln(k_lo);
-        var top: f64 = 1.0 / r;
+        var top: f64 = 1.0 / r;              # k_lo is at most K_LO_X/R, always below it
         var f = &_brahmanda_sigma_sharp_f;
         if (filter == BRAHMANDA_FILTER_FUNCTION_GAUSSIAN) {
             top = _BRAHMANDA_SIGMA_GAUSSIAN_X / r;
             f = &_brahmanda_sigma_gauss_f;
         }
         var u_hi: f64 = _brahmanda_ln(top);
-        if (filter == BRAHMANDA_FILTER_FUNCTION_SHARP_K && u_hi <= u_lo) {
-            var d_hi: f64 = _brahmanda_delta2_raw(u_hi, n_s, &tf);
-            value = d_hi / (3.0 + n_s);
-            store64(out, load64(&value));
-            return BRAHMANDA_ERR_NONE;
-        }
         var d_lo: f64 = _brahmanda_delta2_raw(u_lo, n_s, &tf);
-        var head: f64 = d_lo / (3.0 + n_s);
+        var head: f64 = d_lo / (3.0 + n_s);          # lit: R5, the closed leading term
         var panels = _brahmanda_panels(u_hi - u_lo, _BRAHMANDA_SIGMA_LOW_WIDTH);
         var body: f64 = _brahmanda_gl(f, &p, u_lo, u_hi, panels);
         value = head + body;
@@ -269,9 +264,9 @@ fn brahmanda_cosmology_power_spectrum_amplitude(c: *BrahmandaCosmology): f64 {
     var value: f64 = 0.0 / 0.0;
     var err = 0;
     #ifdef BRAHMANDA_LOGGING
-        var record: BrahmandaError;
-        brahmanda_error_init(&record, 0);
-        err = &record;
+    var record: BrahmandaError;
+    brahmanda_error_init(&record, 0);
+    err = &record;
     #endif
     var e = _brahmanda_sigma2_unnormalized(&raw, 8.0, c, BRAHMANDA_FILTER_FUNCTION_TOP_HAT, err);
     if (e == BRAHMANDA_ERR_NONE) {
@@ -279,25 +274,25 @@ fn brahmanda_cosmology_power_spectrum_amplitude(c: *BrahmandaCosmology): f64 {
             value = c.sigma_8 * c.sigma_8 / raw;
         } else {
             #ifdef BRAHMANDA_LOGGING
-                _brahmanda_event(SK_ERROR, "brahmanda::cosmology", "sigma_8 normalization integral is not positive", "!raw",
-                  load64(&raw), 0, 0);
+            _brahmanda_event(SK_ERROR, "brahmanda::cosmology", "sigma_8 normalization integral is not positive",
+              "!raw", load64(&raw), 0, 0);
             #endif
         }
     } else {
         #ifdef BRAHMANDA_LOGGING
-            var text: BrahmandaBuf;
-            brahmanda_buf_init(&text, 0);
-            var nul = 0;
-            var shown = brahmanda_error_display(&record, &text) | _brahmanda_buf_append(&text, &nul, 1, 1);
-            if (shown == BRAHMANDA_ERR_NONE) {
-                _brahmanda_event(SK_ERROR, "brahmanda::cosmology", "sigma_8 normalization integral failed", "%error",
-                  text.ptr, 0, 0);
-            }
-            brahmanda_buf_drop(&text);
+        var text: BrahmandaBuf;
+        brahmanda_buf_init(&text, 0);
+        var nul = 0;
+        var shown = brahmanda_error_display(&record, &text) | _brahmanda_buf_append(&text, &nul, 1, 1);
+        if (shown == BRAHMANDA_ERR_NONE) {
+            _brahmanda_event(SK_ERROR, "brahmanda::cosmology", "sigma_8 normalization integral failed", "%error",
+              text.ptr, 0, 0);
+        }
+        brahmanda_buf_drop(&text);
         #endif
     }
     #ifdef BRAHMANDA_LOGGING
-        brahmanda_error_drop(&record);
+    brahmanda_error_drop(&record);
     #endif
     c.a_s = value;
     atomic_store_release(flag, 1);
@@ -306,8 +301,8 @@ fn brahmanda_cosmology_power_spectrum_amplitude(c: *BrahmandaCosmology): f64 {
 
 # ── the public functions ────────────────────────────────────────────────────────────────────────────────────────────
 
-# P_lin(k, z) = A_s k^n_s T²(k) D²(z) in (Mpc/h)³, with Eisenstein & Hu's no-wiggle T at the cosmology's T_CMB and D from
-# brahmanda_growth_factor_w.
+# P_lin(k, z) = A_s k^n_s T²(k) D²(z) in (Mpc/h)³, with Eisenstein & Hu's no-wiggle T at the cosmology's T_CMB and D
+# from brahmanda_growth_factor_w.
 fn brahmanda_linear_power_spectrum(out, k: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     var context = "linear_power_spectrum";
     var e = brahmanda_require_finite(k, context, err);
@@ -332,8 +327,8 @@ fn brahmanda_linear_power_spectrum(out, k: f64, z: f64, c: *BrahmandaCosmology, 
 # row 6).
 fn brahmanda_sigma_r_filter(out, r: f64, z: f64, c: *BrahmandaCosmology, filter, err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING
-        _brahmanda_span(SK_TRACE, "brahmanda::power_spectrum::sigma_r_filter");
-        defer { sakshi_span_exit_at(SK_TRACE); }
+    _brahmanda_span(SK_TRACE, "brahmanda::power_spectrum::sigma_r_filter");
+    defer { sakshi_span_exit_at(SK_TRACE); }
     #endif
     var context = "sigma_r_filter";
     var e = brahmanda_require_finite(r, context, err);
@@ -364,7 +359,8 @@ fn brahmanda_sigma_r(out, r: f64, z: f64, c: *BrahmandaCosmology, err: *Brahmand
     return brahmanda_sigma_r_filter(out, r, z, c, BRAHMANDA_FILTER_FUNCTION_TOP_HAT, err);
 }
 
-# σ(R, z) and d ln σ/d ln R for the top hat, the two f64s at `out`, both written or neither: what the halo functions read.
+# σ(R, z) and d ln σ/d ln R for the top hat, the two f64s at `out`, both written or neither: what the halo functions
+# read.
 fn _brahmanda_sigma_and_log_slope(out, r: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     var e = brahmanda_require_finite(r, "sigma_and_log_slope", err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }

@@ -1,0 +1,171 @@
+# power.fcyr — A_s, P(k) and σ(R) on random arguments, under `cyrius fuzz --poison=ab --bounds`: R and k over their
+# usual ranges, cosmologies around the presets, the filters and numbers that are none, and random bits in one argument
+# in eight.
+#
+# Whatever the arguments, a function returns: its panel counts stay bounded. It either succeeds with a finite value or
+# refuses with a code it can give and leaves `out` as it was, both f64s of it for σ and its slope. P(k) is not negative,
+# and σ has the sign of D(z): CPT92's D(z)/D(0) turns negative for an Ω_m far above 1, where the fit does not hold, in
+# 1.0.1 too. A_s is kept after its first call, and the second gives the same bits. Half the calls take an error record,
+# whose message is then made under the poisoned allocator.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+
+const ROUNDS = 1500;
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var calls = 0;
+var refused = 0;
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn roll(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# A uniform f64 in [0, 1).
+#must_use
+fn unit(): f64 {
+    var top = roll() >> 11;
+    var u: f64 = f64_from(top) / 9007199254740992.0;
+    return u;
+}
+
+# `x`, or one time in eight an f64 of random bits.
+#must_use
+fn maybe(x: f64): f64 {
+    var bits = roll();
+    if ((bits & 7) != 0) { return x; }
+    bits = roll();
+    return load64(&bits);
+}
+
+# Counts a property that does not hold, and names it and R or k.
+fn want(ok, what: cstring, x: f64): i64 {
+    if (ok == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 20) {
+        print(what, strlen(what));
+        print(" at ", 4);
+        fmt_hex(load64(&x));
+        println("");
+    }
+    return 0;
+}
+
+# The properties of one call that gave `e` and wrote `x` where 7.0 was; `at` is its R or k, and `sign` has the sign that
+# a success has.
+fn judge(e, x: f64, at: f64, sign: f64, err: *BrahmandaError): i64 {
+    calls = calls + 1;
+    if (e == BRAHMANDA_ERR_NONE) {
+        want(_brahmanda_is_finite(x), "a success is finite", at);
+        want(x * sign >= 0.0, "it has its sign", at);
+        return 0;
+    }
+    refused = refused + 1;
+    want(load64(&x) == 0x401C000000000000, "a refusal leaves out as it was", at);
+    var known = e == BRAHMANDA_ERR_NON_FINITE || e == BRAHMANDA_ERR_INVALID_STRUCTURE || e == BRAHMANDA_ERR_COMPUTATION;
+    want(known, "a refusal's code is one the function gives", at);
+    if (err != 0) { want(err.code == e, "the error record has the code", at); }
+    return 0;
+}
+
+# A cosmology with matter, but for one in eight, around the presets: half of them ΛCDM exactly. Returns
+# brahmanda_cosmology_new's code.
+fn draw(c: *BrahmandaCosmology): i64 {
+    var h: f64 = 0.3 + unit();
+    var om: f64 = 0.05 + unit();
+    if ((roll() & 7) == 0) { om = 0.0; }
+    var ob: f64 = om * unit() * 0.3;
+    var n_s: f64 = 7.5 * unit() - 3.2;
+    var w0: f64 = -1.0;
+    var wa: f64 = 0.0;
+    if ((roll() & 1) == 0) {
+        w0 = unit() - 1.5;
+        wa = 1.6 * unit() - 0.8;
+    }
+    return brahmanda_cosmology_new(c, maybe(h), maybe(om), maybe(ob), 0.0, 0.0001, maybe(n_s), maybe(0.811), w0, wa,
+      maybe(2.7255), 0);
+}
+
+# One round on the cosmology `c`: A_s twice, then each function.
+fn round(c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    var a1: f64 = brahmanda_cosmology_power_spectrum_amplitude(c);
+    var a2: f64 = brahmanda_cosmology_power_spectrum_amplitude(c);
+    want(c.a_s_ready == 1 && load64(&a1) == load64(&a2), "A_s is kept", a1);
+    var lr: f64 = 11.0 * unit() - 5.0;
+    var r: f64 = _brahmanda_exp(lr);
+    r = maybe(r);
+    var lk: f64 = 18.0 * unit() - 11.0;
+    var k: f64 = _brahmanda_exp(lk);
+    k = maybe(k);
+    var z: f64 = maybe(5.0 * unit() - 0.5);
+    var x: f64 = 7.0;
+    var e = brahmanda_linear_power_spectrum(&x, k, z, c, err);
+    judge(e, x, k, 1.0, err);
+    x = 7.0;
+    var d: f64 = 0.0;
+    e = brahmanda_growth_factor_w(&d, z, c, 0);
+    var filter = (roll() & 7) - 1;
+    e = brahmanda_sigma_r_filter(&x, r, z, c, filter, err);
+    judge(e, x, r, d, err);
+    if (filter < 0 || filter > 2) { want(e != BRAHMANDA_ERR_NONE, "a number that is no filter is refused", r); }
+    var two: f64[2];
+    two[0] = 7.0;
+    two[1] = 7.0;
+    e = _brahmanda_sigma_and_log_slope(&two, r, z, c, err);
+    judge(e, two[0], r, d, err);
+    if (e == BRAHMANDA_ERR_NONE) {
+        want(_brahmanda_is_finite(two[1]), "the slope is finite", r);
+    } else {
+        want(two[1] == 7.0, "a refusal leaves the slope as it was", r);
+    }
+    return 0;
+}
+
+# Runs the rounds; a property that failed fails the harness.
+fn main(): i64 {
+    alloc_init();
+    var k = 0;
+    while (k < ROUNDS) {
+        var c: BrahmandaCosmology;
+        if (draw(&c) == BRAHMANDA_ERR_NONE) {
+            var err: BrahmandaError;
+            brahmanda_error_init(&err, 0);
+            var at = 0;
+            if ((k & 1) == 1) { at = &err; }
+            round(&c, at);
+            brahmanda_error_drop(&err);
+        }
+        k = k + 1;
+    }
+    print("fuzz: ", 6);
+    print_num(calls);
+    print(" calls, ", 8);
+    print_num(refused);
+    print(" refused, ", 10);
+    print_num(bad);
+    println(" properties broken");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

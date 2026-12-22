@@ -5,12 +5,12 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**88 of 343 tests, 8 of 25 benches, 0 of 1 examples accounted for**.
+**88 of 343 tests, 11 of 25 benches, 0 of 1 examples accounted for**.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
 | M2 | 56 of 56 | 6 of 6 |  |
-| M3 | 32 of 32 | 2 of 5 |  |
+| M3 | 32 of 32 | 5 of 5 |  |
 | M4 | 0 of 37 | 0 of 6 |  |
 | M5 | 0 of 57 | 0 of 5 |  |
 | M6 | 0 of 16 | 0 of 3 |  |
@@ -212,9 +212,9 @@
 | `src/power_spectrum.rs` | `test_limber_matches_direct_quadrature` | M6 | — |
 | `src/power_spectrum.rs` | `test_simpson_helper_exact_for_cubics` | M2 | `tests/background.tcyr:396` |
 | `src/power_spectrum.rs` | `test_integrate_lnk_rejects_non_finite` | M3 | `tests/power.tcyr:167` |
-| `src/power_spectrum.rs` | `test_sigma_quadrature_converged` | M3 | `tests/power.tcyr:229` |
+| `src/power_spectrum.rs` | `test_sigma_quadrature_converged` | M3 | `tests/power.tcyr:235` |
 | `src/power_spectrum.rs` | `test_tophat_window_deriv` | M3 | `tests/transfer.tcyr:199` |
-| `src/power_spectrum.rs` | `test_sigma_log_slope` | M3 | `tests/power.tcyr:254` |
+| `src/power_spectrum.rs` | `test_sigma_log_slope` | M3 | `tests/power.tcyr:260` |
 | `src/power_spectrum.rs` | `test_age_infinite_for_pure_lambda` | M2 | `tests/background.tcyr:405` |
 | `tests/adversarial.rs` | `sersic_nan_inf` | M7 | — |
 | `tests/adversarial.rs` | `sersic_zero_and_negative` | M7 | — |
@@ -375,9 +375,9 @@
 | `benches/benchmarks.rs` | `lookback_time` | M2 | `tests/background.bcyr:4` |
 | `benches/benchmarks.rs` | `age_of_universe` | M2 | `tests/background.bcyr:5` |
 | `benches/benchmarks.rs` | `stellar_mass_density` | M5 | — |
-| `benches/benchmarks.rs` | `Cosmology::power_spectrum_amplitude (cold)` | M3 | — |
-| `benches/benchmarks.rs` | `linear_power_spectrum` | M3 | — |
-| `benches/benchmarks.rs` | `sigma_r` | M3 | — |
+| `benches/benchmarks.rs` | `Cosmology::power_spectrum_amplitude (cold)` | M3 | `tests/power.bcyr:4` |
+| `benches/benchmarks.rs` | `linear_power_spectrum` | M3 | `tests/power.bcyr:4` |
+| `benches/benchmarks.rs` | `sigma_r` | M3 | `tests/power.bcyr:4` |
 | `benches/benchmarks.rs` | `slow/halofit_nl` | M6 | — |
 | `benches/benchmarks.rs` | `slow/angular_power_spectrum_limber` | M6 | — |
 | `benches/benchmarks.rs` | `slow/integrated_sachs_wolfe` | M6 | — |
