@@ -17,6 +17,9 @@ python3 -I -B scripts/vendor_pramana.py --check ../pramana # src/special*.cyr ar
 python3 -I -B scripts/oracle/published.py --check .       # the sources' numbers equal the record (--fetch downloads them)
 python3 -I -B scripts/oracle/constants.py --check .       # P3: every constant, preset and fit against its source
 python3 -I -B scripts/oracle/constants.py --self-test     # one digit changed anywhere is reported (about 5 s)
+python3 -I -B scripts/oracle/truth_check.py . --rows 200  # P4 and the truth gate: every model against its exact value
+python3 -I -B scripts/oracle/truth_check.py . --old       # the same for 1.0.1's own forms, where the port's differ
+python3 -I -B scripts/probes/p4_rules.py                  # each candidate integration rule's own error, in ulps (about 25 s)
 python3 -I -B scripts/literals.py --check .                # every float literal in src/ has the spec's value
 bash scripts/probes/run.sh                                 # the gated probes, P1 and P7 (about 12 s)
 ```
@@ -29,12 +32,16 @@ bash scripts/probes/run.sh                                 # the gated probes, P
 | `spec_facts.py`, `spec_facts.txt` | the readers' recorded answers (D15). Every tool reads the record, so deleting `rust-old/` breaks nothing |
 | `gen.py`, `digests.txt` | the golden corpus and the generated Cyrius files; the corpus is never committed, its digests are |
 | `model/quad.py` | hisab's quadrature rule, bit for bit, from its documented order of operations; its nodes and weights are solved here |
+| `model/num.py`, `model/cosmology.py`, `model/background.py` | the bits gate's models: the primitives and errors, the parameter record, presets and windows, and the expansion, growth, distances and times |
+| `truth/` | the truth gate's exact mathematics: `real.py` (MPFR at 256 bits), `integrate.py` (double-exponential quadrature to 1e-33), `background.py`, and `cases.py`, what the gate draws |
+| `truth_check.py` | P4 and the truth gate: each model against its truth, in K's units |
 | `cr_verify.py` | probe P2: ganita's functions over brahmanda's arguments, and `erfc` and the incomplete gamma, against MPFR |
 | `targets.py` | builds a program and runs it on ELF, aarch64 and PE, side by side |
 | `published.py`, `published.txt` | the 20 published sources at pinned hashes, and the numbers read from them; the files themselves go to `downloads/`, never committed |
 | `constants.py` | probe P3: each constant, preset and fit coefficient of 1.0.1 against its source, and every other float literal accounted for |
 
-To come in M0: `truth/` (the truth gate's exact models), the rest of `model/`, and the `__float128` integrations (P4).
+To come in M0: the truths and models of linear power, halos, the web, galaxies, Halofit and the angular functions (P4 4b, 4c), and the
+`__float128` integrations (4d).
 
 **To change a generated file**, change the generator: `--write`, read the diff, then `--record` and commit `digests.txt`.
 **To read something new from the spec**, add a `@fact` reader to `rustsrc.py`, then `spec_facts.py --freeze .`.

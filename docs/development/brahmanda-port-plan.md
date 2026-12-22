@@ -149,8 +149,11 @@ on 2026-12-21 with hisab's own rule for R5, R6 and R8 to R10 (§5, step 0); R11 
 | R2 | the top-hat window and its derivative | the closed form from x = 0.1 | 4.7e-14 for W, **1.3e-10** for W′, both just above 0.1 | the series up to x ≈ 2: 1.4e-16 and 2.8e-16 |
 | R3 | `growth_rate` | a central difference, step 1e-4 | 1.5e-9 | the same fit, differentiated: 2.5e-15 |
 | R4 | `integrated_sachs_wolfe` | the difference of two potentials | 6e-16 from z = 0 to 2, but 1.3e-8 between neighbouring redshifts near 1e-4 and **up to 2e-6 around z ≈ 11**, where radiation gives the potential a turning point | **open.** Working from 1 − Ω_m(z) is enough between z = 1 and 5 (2.2e-12 for neighbours), not below or beyond. P4 has to find the form |
+| R20 | `growth_factor`, `growth_factor_w`, and so P(k), σ(R) and A_s (found by P4) | CPT92's denominator as written, x^(4/7) − y + (1 + x/2)(1 + y/70), which with x + y = 1 is 1/70 at x = 0 from terms near 1 | up to 34 ulp where Ω_m(z) is small | x^(4/7) + 1.5x + y(2 + x)/140: no term cancels for 0 ≤ x ≤ 1. **Settled by P4 4a**: 2.9 |
 
-**Integrals and roots**
+**Integrals and roots.** P4's part 4a settled R2, R3, R8 and R9, with the figures in [port-parity.md](port-parity.md) and the
+panels in [ADR 007](../adr/007-quadrature-by-hisabs-rule.md). R8 needs max(8, ⌈ln(1 + z)/0.75⌉) panels, and R9 a graded mesh of 912
+evaluations, not the 256 below: no uniform mesh holds the age within an ulp for every cosmology.
 
 | # | Where | 1.0.1's rule, and its error | 16-point Gauss-Legendre |
 |---|---|---|---|
@@ -231,7 +234,10 @@ truth rows and range-edge rows land in that module's part.
 ## 5. M0: prep
 
 M0 is done in four parts, each ending with a request to commit: **1**, the scaffold and the documents (steps 1 and 2); **2**, the oracle core
-(step 3) with P1, P2 and P7; **3**, P3; **4**, the truth and the model with P4, P5 and P6, `gates.sh` and the ledgers.
+(step 3) with P1, P2 and P7; **3**, P3; **4**, the truth and the model with P4, P5 and P6, `gates.sh` and the ledgers. Part 4 is done in
+four steps, each ending the same way: **4a**, the truth and model machinery with the background and the windows; **4b**, linear power and
+halos; **4c**, the web, galaxies, Halofit and the angular functions, and K; **4d**, P5, P6, the `__float128` reference, `gates.sh` and the
+ledgers.
 
 0. **The gate: hisab first. Open since 2026-12-21.** M0 waited for a hisab release with L2 that passes the checks below, which need no
    port code. They ran on the published **3.6.0** (its `dist/hisab.cyr`, sha256 `70ebf3fd…`), resolved by tag into a scratch consumer
@@ -279,7 +285,7 @@ M0 is done in four parts, each ending with a request to commit: **1**, the scaff
    | P1 | Language forms on three targets, integrands over hisab's rule, and threads racing for the cache. **Done 2026-12-21**: 42 forms and 263 integrals, 0 differ; no lock is needed |
    | P2 | The math functions over brahmanda's arguments, against MPFR: ganita's, `erfc`, the incomplete gamma. **Done 2026-12-21**: 3.0 million arguments a target; all correctly rounded, the gamma within 0.67 ulp |
    | P3 | Every constant, preset and fit coefficient against its published source, ending in a list for the maintainer. **Done 2026-12-21**: 582 literals accounted for; all 276 fit coefficients are their papers'; 17 constants and preset values are not, R15–R19, all accepted |
-   | P4 | **The conflict sweep** over every function and its edges. Fixes K, settles R1–R14 and chooses each integral's panels and splits for hisab's 16-point rule |
+   | P4 | **The conflict sweep** over every function and its edges. Fixes K, settles R1–R14 and chooses each integral's panels and splits for hisab's 16-point rule. In three parts: **4a done 2026-12-21** (the background and the windows: R2, R3, R8, R9 settled, R20 found); 4b linear power and halos; 4c the web, galaxies, Halofit and the angular functions, then K |
    | P5 | Do 1.x JSON documents read back and write the same bytes? |
    | P6 | What will it cost? Primitive calls per function, timed alone on the host |
    | P7 | Is the text of an f64 in a message Rust's? **Done 2026-12-21**: yes, on 23,773 values in 8 forms. 1.0.1 only ever prints a NaN or an infinity in one |
@@ -336,7 +342,8 @@ code, took 22.
 
 - falak's twins run at 2.0 to 13.5 times Rust's time, because correctly rounded functions dominate. brahmanda calls `pow`, `exp` and
   `ln` far more than trigonometry, so it should land in the same range. P6 gives figures before any module is written.
-- **D4 lowers the count of evaluations** for distances and ages to about a third, and for the stellar mass density to about a sixth.
+- **D4 changes the count of evaluations**: distances take 128 to z = 402 and 496 at z = 1e10 (1.0.1: 401), the age 912 (801), and the
+  stellar mass density about a sixth of 1.0.1's (P4 4c settles it).
   σ(R) stays about the same.
 - **The watch list**: `sham_stellar_mass` (16.5 ms in Rust, 201 mass functions of two integrals each, then up to 61 number densities),
   the mass functions (81 µs) and Halofit (48 µs).
@@ -392,3 +399,5 @@ code, took 22.
   proposals for the maintainer.
 - **2026-12-21**: the maintainer accepted all 11 of P3's proposals: "Accept all". R15–R19 are ADR 003 rows 14–23, and `VOID_EXPANSION`,
   `DELTA_C` and `mass_metallicity_z`'s rate are kept with their documentation corrected.
+- **2026-12-21**: the maintainer committed part 3 ("Committed, go on"). Part 4 is split into 4a–4d. 4a is done: the truth and model
+  machinery, P4 over the background and the windows, R2, R3, R8 and R9 settled, and R20 found.

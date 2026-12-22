@@ -1,0 +1,173 @@
+"""The truths of the expansion, growth, distances, times and windows (ADR 004): the mathematics 1.0.1's documentation states, on the
+same binary64 inputs, in Real arithmetic. A cosmology is its record's fields, each an input; the constants are the port's binary64
+values. Integrals are the integrals, by integrate.py, in variables of their own: z for distances and times, a for the age. A
+derivative is the limit, by a central difference of step 2^-80 at 256 bits, good to some 1e-48.
+"""
+from fractions import Fraction
+from math import factorial
+
+import constants as P3
+
+from . import integrate as I
+from . import real as T
+
+C_KM_S, GYR_S = P3.value("C_KM_S"), P3.value("GYR_S")
+MPC_KM, G = P3.value("MPC_KM"), P3.value("G")
+
+FIELDS = ("h", "omega_m", "omega_b", "omega_k", "omega_r", "n_s", "sigma_8", "w0", "wa", "t_cmb", "h0_si", "rho_crit", "omega_lambda")
+
+
+class Cosmo:
+    """A record's fields as Reals."""
+
+    def __init__(self, values):
+        for name, v in zip(FIELDS, values):
+            setattr(self, name, T.Real(v))
+
+
+def de_ratio(opz, c):
+    """ρ_DE(z)/ρ_DE(0) = (1+z)^(3(1 + w₀ + w_a)) exp(−3 w_a z/(1+z)), the CPL density, as a function of 1 + z."""
+    return T.power(opz, 3 * (1 + c.w0 + c.wa)) * T.exp(-3 * c.wa * (opz - 1) / opz)
+
+
+def e2(opz, c):
+    """E² = Ω_r(1+z)⁴ + Ω_m(1+z)³ + Ω_k(1+z)² + Ω_Λ ρ_DE/ρ_DE0."""
+    return c.omega_r * opz ** 4 + c.omega_m * opz ** 3 + c.omega_k * opz ** 2 + c.omega_lambda * de_ratio(opz, c)
+
+
+def eos(z, c):
+    return c.w0 + c.wa * z / (1 + z)
+
+
+def cpt92(x, y):
+    """Carroll, Press & Turner (1992), as Eisenstein & Hu (1998) quote it: g = (5/2) x / (x^(4/7) − y + (1 + x/2)(1 + y/70))."""
+    return Fraction(5, 2) * x / (T.power(x, T.Real(Fraction(4, 7))) - y + (1 + x / 2) * (1 + y / 70))
+
+
+def growth_w_unnorm(opz, c):
+    """a times the fit, with Ω_m(z) = Ω_m(1+z)³/E² and Ω_DE(z) = 1 − Ω_m(z), as growth_factor_w documents."""
+    x = c.omega_m * opz ** 3 / e2(opz, c)
+    return cpt92(x, 1 - x) / opz
+
+
+def growth_factor_w(z, c):
+    return growth_w_unnorm(1 + z, c) / growth_w_unnorm(T.Real(1), c)
+
+
+def growth_factor(z, c):
+    """The flat ΛCDM fit growth_factor documents: Ω_m(z) and Ω_Λ(z) from Ω_m and Ω_Λ alone."""
+    def at(opz):
+        a3 = 1 / opz ** 3
+        den = c.omega_m + c.omega_lambda * a3
+        return cpt92(c.omega_m / den, c.omega_lambda * a3 / den) / opz
+    return at(1 + z) / at(T.Real(1))
+
+
+STEP = T.Real(Fraction(1, 2 ** 80))
+
+
+def growth_rate(z, c):
+    """f = d ln D/d ln a of growth_factor_w's D: 1 + z' = (1 + z) e^(∓h)."""
+    opz = 1 + z
+    late = T.log(growth_w_unnorm(opz * T.exp(-STEP), c))
+    early = T.log(growth_w_unnorm(opz * T.exp(STEP), c))
+    return (late - early) / (2 * STEP)
+
+
+def _over_e(z, c, power):
+    """∫₀ᶻ dz′ / ((1+z′)^power E(z′))."""
+    return I.integrate(lambda x: 1 / ((1 + x) ** power * T.sqrt(e2(1 + x, c))), 0, z, splits=_splits(z))
+
+
+def _splits(z):
+    """Where the integrand of a long integral changes regime: decades of 1 + z."""
+    out, edge = [], 1
+    while edge * 10 - 1 < float(z):
+        edge *= 10
+        out.append(edge - 1)
+    return out
+
+
+def comoving_distance(z, c):
+    return C_KM_S / (100 * c.h) * _over_e(z, c, 0)
+
+
+def luminosity_distance(z, c):
+    return (1 + z) * comoving_distance(z, c)
+
+
+def angular_diameter_distance(z, c):
+    return comoving_distance(z, c) / (1 + z)
+
+
+def distance_modulus(z, c):
+    return 5 * T.log10(luminosity_distance(z, c)) + 25
+
+
+def comoving_volume_element(z, c):
+    chi = comoving_distance(z, c)
+    return C_KM_S / (100 * c.h) * chi * chi / T.sqrt(e2(1 + z, c))
+
+
+def lookback_time(z, c):
+    return _over_e(z, c, 1) / (c.h0_si * GYR_S)
+
+
+def age_of_universe(z, c):
+    """t(z) = (1/H₀) ∫₀^a da′/(a′ E(a′)), over a itself."""
+    a = 1 / (1 + z)
+    splits = [Fraction(1, 10 ** k) for k in range(1, 7) if 10 ** -k < float(a)]
+
+    def f(x):
+        return 1 / (x * T.sqrt(e2(1 / x, c)))
+    return I.integrate(f, 0, a, splits=splits) / (c.h0_si * GYR_S)
+
+
+# ── the record and the windows ──────────────────────────────────────────────────────────────────────────────────────
+
+def derived(h, omega_m, omega_k, omega_r):
+    """from_valid_params's derived fields: H₀ in s⁻¹ = 100h/MPC_KM, ρ_crit = 3H₀²/8πG, Ω_Λ = 1 − Ω_m − Ω_k − Ω_r."""
+    h0 = h * 100 / T.Real(MPC_KM)
+    return h0, 3 * h0 * h0 / (8 * T.pi() * T.Real(G)), 1 - omega_m - omega_k - omega_r
+
+
+_TINY = T.Real(Fraction(1, 2 ** 300))
+
+
+def _tophat_series(x, deriv):
+    """Σ (−1)^k 3(2k + 2)/(2k + 3)! x^2k, or its derivative, summed until a term is below 2^-300 of the sum: below |x| = 1, where
+    the closed form would cancel."""
+    y, total, k = x * x, T.Real(0), 0
+    power = T.Real(1) if not deriv else x            # x^2k, or x^(2k−1) times 2k folded in below
+    while True:
+        if deriv:
+            if k > 0:
+                term = 2 * k * (-1) ** k * T.Real(Fraction(3 * (2 * k + 2), factorial(2 * k + 3))) * power
+                power = power * y
+            else:
+                term = T.Real(0)
+        else:
+            term = (-1) ** k * T.Real(Fraction(3 * (2 * k + 2), factorial(2 * k + 3))) * power
+            power = power * y
+        total = total + term
+        if k > 2 and abs(term) <= _TINY * abs(total):
+            return total
+        k += 1
+
+
+def tophat(x):
+    """W(x) = 3(sin x − x cos x)/x³."""
+    if abs(x) < 1:
+        return _tophat_series(x, False)
+    return 3 * (T.sin(x) - x * T.cos(x)) / x ** 3
+
+
+def tophat_deriv(x):
+    """W′(x) = 3((x² − 3) sin x + 3x cos x)/x⁴."""
+    if abs(x) < 1:
+        return _tophat_series(x, True)
+    return 3 * ((x * x - 3) * T.sin(x) + 3 * x * T.cos(x)) / x ** 4
+
+
+def gaussian(x):
+    return T.exp(-x * x / 2)

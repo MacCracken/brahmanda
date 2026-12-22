@@ -33,10 +33,27 @@ ulp on 263 results a target.
 - **Positive**
   - Measured on hisab's rule: σ²(R) and its slope within 3.4e-12, from up to 2.3e-4; distances, times, ages and the stellar mass density
     within 5.8e-15, from up to 2.8e-8. P4 can go further where the panels are the limit, and has C_l and the Schechter tail to settle.
-  - Distances and ages need about a third of 1.0.1's evaluations, and the stellar mass density about a sixth.
+  - Distances need 128 evaluations to z = 402 and 496 at z = 1e10, against 1.0.1's 401. The age needs 912, against its 801: a graded
+    mesh, since no uniform one holds its error below an ulp for every cosmology (the panels, below).
   - The evaluation count is fixed, so there is no recursion depth to fail, and no tolerance to tune.
 - **Negative** — values move from 1.0.1's, by its own errors above. Each is a row in ADR 003.
 - **Neutral** — σ(R) still costs about a thousand evaluations, until it is tabulated per cosmology (roadmap).
+
+## The panels (P4)
+
+Chosen by `scripts/probes/p4_rules.py`, which measures each candidate rule's own error against the truth's integral in ulps of the exact
+value, without the input spread: the strictest figure. Then the truth gate holds the whole function within its bound
+([port-parity.md](../development/port-parity.md)).
+
+| Integral | Variable | Panels | Evaluations | The rule's worst, over 400 cosmologies and redshifts |
+|---|---|---|---:|---|
+| χ and the distances built on it (R8) | u = ln(1 + z) | max(8, ⌈u/0.75⌉) uniform | 128 to z = 402; 160 at 1100; 496 at 1e10 | 2.0 ulp, at z = 4.5e-100: the rounding of the weights. Panels of width 1.0 reach 2.9, of 1.5 reach 3.4e4 |
+| lookback time (R8) | u = ln(1 + z) | the same | the same | 2.0 ulp. Width 1.0 reaches 8.6, width 1.5 7.4e4 |
+| age (R9) | s = √a | one over [0, s_max 2^-24], then octaves [s_max 2^-(k+1), s_max 2^-k] for k = 23 … 0, with 8 panels in the top octave, 4 in the next and 2 in each below | 912 | 3.5 ulp. 64 uniform panels reach 1.1e3, 96 reach 74, and octaves of one panel 22 |
+
+The age needs the grading at both ends. Near s = 0, a transition between radiation, matter and curvature puts a kink of the size of the
+smaller term into the first panels. Near the top, a steep dark energy term puts zeros of a⁴E² close to the real axis. The octaves are
+summed from the bottom up, each by its own call.
 
 ## Alternatives considered
 

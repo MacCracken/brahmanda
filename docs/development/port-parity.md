@@ -130,6 +130,65 @@ other eleven preset values. `G` is the same in CODATA 2018, which 1.0.1 cites, a
 | `DELTA_C` | 1.686 is the value the mass functions and biases were calibrated with (Tinker et al. 2010, Sheth & van de Weygaert, Jennings, Li & Hu); EdS's is 1.686470 | keep 1.686, and say so |
 | `mass_metallicity_z`'s −0.3 dex per unit z | It is cited to Zahid et al. 2014, but that paper (arXiv:1310.4950) states no such rate. Its only "0.3 dex" are about calibrations and stellar masses | keep it as a documented simplification, and remove the citation |
 
+## P4 — the conflict sweep (part 4a: the background and the windows, 2026-12-21)
+
+P4 runs the truth gate over every function: the model, the binary64 formula the port will use, against the exact mathematics. It goes
+in three parts along the milestones (4a here, 4b and 4c), and fixes K at the end from the whole distribution.
+
+**The machinery**, from falak 2.0.1, re-pointed:
+- `scripts/oracle/truth/real.py`: MPFR at 256 bits.
+- `truth/integrate.py`: double-exponential quadrature in that arithmetic. A level is accepted when it agrees with the one before to
+  1e-33, and no convergence raises: a truth that cannot be had is reported, never passed. It is good to 1e-73 on integrals with known
+  values, endpoint branch points included.
+- `truth/background.py`: the truths, written from the documented definitions, in variables of their own (z for distances, a for the age).
+- `model/num.py`, `model/cosmology.py`, `model/background.py`: the models, in 1.0.1's order of operations except where a repair
+  changes it.
+- `truth/cases.py` and `truth_check.py`: the sampling and the gate. A row's figure is |model − exact| / (1 ulp + the input spread), and a
+  cosmology's every field is an input.
+
+**Results**, the worst figure in K's units, over the rows drawn:
+
+| Function | Rows | Worst, 2.0 | Worst, 1.0.1's form | Change |
+|---|---:|---:|---:|---|
+| `dark_energy_eos`, `dark_energy_density_ratio`, `hubble_parameter_ratio` | 384 | 0.82 | the same | — |
+| `growth_factor_w` | 950 | 3.0 | 26 | R20 |
+| `growth_factor` | 937 | 2.9 | 34 | R20 |
+| `growth_rate` | 478 | 6.4 | 1.1e12 | R3 |
+| `comoving_distance` | 210 | 0.92 | 2.0e7 | R8 |
+| `luminosity_distance`, `angular_diameter_distance`, `distance_modulus` | 159 | 1.6 | 1.8e8 | R8 |
+| `comoving_volume_element` | 53 | 1.5 | 4.4e7 | R8 |
+| `lookback_time` | 53 | 0.80 | 2.6e7 | R8 |
+| `age_of_universe` | 212 | 1.3 | 1.1e5 | R9 |
+| the top-hat window | 3,007 | 1.9 | 233 | R2 |
+| its derivative | 307 | 2.6 | 2.8e5 | R2 |
+| the Gaussian window | 3,000 | 0.50 | the same | — |
+| `from_valid_params`'s H₀, ρ_crit and Ω_Λ | 3,000 | 2.3 | the same | — |
+
+The rows reach z = 1e10 and the far future (z → −1), with cosmologies around and far from the presets: Ω_m from 0 to 2, Ω_k to ±0.2,
+Ω_r from 0 to 1e-2, w₀ from −1.5 to −0.5, w_a to ±0.8, and each at its edges.
+
+**What P4 settled:**
+- **R2 (the top-hat window)**: the Taylor series through x^26, below |x| = 2, with each coefficient rounded once and summed by Horner's rule.
+  1.0.1's switch at 0.1 leaves the closed form cancelling just above it, by up to 2.6e-14 in W and 6.8e-11 in W′, relative.
+- **R3 (`growth_rate`)**: the CPT92 fit differentiated, in closed form. d ln Ω_m(z)/d ln a = (r₄ − k₂ + 3w l₀)/E², which does not cancel
+  in matter domination. 1.0.1's central difference is 5.4e-10 off at Planck's z = 0, and far more elsewhere.
+- **R8 (distances and lookback time)**: hisab's rule over u = ln(1 + z), in max(8, ⌈u/0.75⌉) panels. That is 128 evaluations to z = 402,
+  160 at z = 1100, and 496 at z = 1e10, against 1.0.1's 401. 1.0.1's Simpson is off by up to 3e-9 at z = 1e5, and by far more at 1e9.
+- **R9 (the age)**: a graded mesh over s = √a, 912 evaluations (1.0.1: 801). No uniform mesh holds the rule within an ulp for every
+  cosmology: 64 uniform panels still reach 1.1e3 ulp ([ADR 007](../adr/007-quadrature-by-hisabs-rule.md) has the probe's table).
+- **R20, found by P4: the CPT92 denominator.** As written, x^(4/7) − y + (1 + x/2)(1 + y/70) with x + y = 1 is 1/70 at x = 0, from terms
+  near 1. Where Ω_m(z) is small (early radiation domination, the far future, Ω_m near 0) it loses up to 34 ulp. The same expression as
+  x^(4/7) + 1.5x + y(2 + x)/140 has no cancelling term for 0 ≤ x ≤ 1.
+
+**The rules were chosen by measurement** (`scripts/probes/p4_rules.py`). It takes 400 cosmologies and redshifts, works out each truth
+once, and counts each candidate rule's own error in ulps of the exact value, without the spread. The tables are in ADR 007.
+
+**Outside the documented range**, and so not drawn:
+- **E² < 0 inside the range.** Such a cosmology bounces, and the integral has no real value. A rule whose nodes miss the negative stretch
+  returns a number anyway, in 1.0.1 and in the model; 4c takes this up with the rest of the edges.
+- **The age of a universe of dark energy alone.** With no matter, radiation or positive curvature, its integrand goes like
+  a^(3(1 + w₀ + w_a)/2 − 1) at a = 0, and 1.0.1 accepts it whenever w₀ + w_a > −1.
+
 ## P7 — Rust's text of an f64 (2026-12-21, `float_text` and bayan in cyrius 6.7.24)
 
 `scripts/probes/p7_text.py`: **23,773 values in 8 forms on each target, 0 differ** from `golden.py`'s exact arithmetic. `{}` and serde_json's

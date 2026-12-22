@@ -53,6 +53,17 @@ moves with it; the modules' class F reports measure by how much.
 | 22 | R18 | `ST_BIG_A` 0.3222 | 0.3221836349595294, the normalisation 1/(1 + 2^−p Γ(1/2 − p)/√π) | −5.1e-5 | Sheth & Tormen 1999 |
 | 23 | R19 | `DELTA_V` −2.717 | −2.717180343837887, the EdS shell crossing | +6.6e-5 | Jennings, Li & Hu 2013, App. A |
 
+P4's part 4a confirmed R2, R3, R8 and R9, and found R20 (2026-12-21). The figures are the truth gate's worst, in K's units: the error over
+1 ulp plus the input spread ([port-parity.md](../development/port-parity.md)).
+
+| # | R | Rust 1.0.1 | Cyrius 2.0.0 | Worst figure, 1.0.1 → 2.0.0 |
+|---|---|---|---|---|
+| 24 | R2 | `FilterFunction::window` (top hat) and its derivative: the series to x⁸ below \|x\| = 0.1, the closed form above | the series through x^26 below \|x\| = 2, each coefficient rounded once, by Horner's rule | W 233 → 1.9; W′ 2.8e5 → 2.6 |
+| 25 | R3 | `growth_rate`: a central difference of ln D, step 1e-4 in ln a | the CPT92 fit differentiated in closed form | 1.1e12 → 6.4 |
+| 26 | R8 | `comoving_distance`, `lookback_time`, and the distances, modulus and volume element built on them: Simpson, 401 evaluations | hisab's 16-point rule over ln(1 + z), max(8, ⌈ln(1 + z)/0.75⌉) panels | up to 1.8e8 → 1.6 |
+| 27 | R9 | `age_of_universe`: Simpson over √a, 801 evaluations | hisab's rule over √a on a graded mesh, 912 evaluations ([ADR 007](007-quadrature-by-hisabs-rule.md)) | 1.1e5 → 1.3 |
+| 28 | R20 | `growth_factor`, `growth_factor_w`: CPT92's denominator x^(4/7) − y + (1 + x/2)(1 + y/70) | the same, rearranged as x^(4/7) + 1.5x + y(2 + x)/140 | 34 → 2.9 |
+
 Kept as published, by the same decision, with their documentation corrected where they are ported: `VOID_EXPANSION` 1.7 (Jennings, Li &
 Hu's Eq. 14; 1.0.1's derivation gave 1.710), `DELTA_C` 1.686 (the value the fits were calibrated with), and `mass_metallicity_z`'s
 −0.3 dex per unit z (a simplification; the paper 1.0.1 cites does not state it).

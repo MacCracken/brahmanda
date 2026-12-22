@@ -18,11 +18,26 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M0 step 0: the start gate, hisab 3.6.0 | passed 2026-12-21 (plan §5) |
 | M0 part 1: the scaffold, the documents, ADRs 002–007 | done 2026-12-21 (b39ed14) |
 | M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`, `targets`); P1, P2, P7 | done 2026-12-21 (aa03bc8) |
-| M0 part 3: P3, every constant, preset and fit coefficient against its published source | done 2026-12-21, decisions accepted; awaiting the maintainer's commit |
-| M0 part 4: the truth and the model, and the conflict sweep P4, which fixes K; P5, P6; `gates.sh` and the ledgers | next |
+| M0 part 3: P3, every constant, preset and fit coefficient against its published source | done 2026-12-21, decisions accepted (45685f6) |
+| M0 part 4a: the truth and model machinery; P4 over the background and the windows | done 2026-12-21, awaiting the maintainer's commit |
+| M0 part 4b: P4 over linear power and halos | next |
+| M0 part 4c: P4 over the web, galaxies, Halofit and the angular functions; K | — |
+| M0 part 4d: P5, P6, the `__float128` reference, `gates.sh` and the ledgers | — |
 | M1–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M0 part 4a, 2026-12-21
+
+P4's record for this part is in [`port-parity.md`](port-parity.md), and the chosen panels in [ADR 007](../adr/007-quadrature-by-hisabs-rule.md).
+
+- **The truth and the model** for the background and the windows. The truth is 256-bit MPFR, with a double-exponential integrator that
+  raises if it does not converge. The models are binary64 in 1.0.1's order of operations, on P3's constants and presets.
+- **P4 over 15 functions**: every worst figure is at most 6.4 in K's units, most below 2. 1.0.1's forms reach 26 to 1.1e12.
+- **Settled**: R2 (the window's series to |x| = 2), R3 (`growth_rate` in closed form), R8 (distances in max(8, ⌈ln(1 + z)/0.75⌉) panels) and
+  R9 (the age on a graded mesh of 912 evaluations). **Found**: R20, the CPT92 denominator's cancellation. ADR 003 rows 24–28.
+- **For 4c**: a cosmology whose E² is negative inside a range still returns a number, in 1.0.1 and in the model.
+- **Checks**: the truth gate over the 16 cases, with 1.0.1's forms beside them; `p4_rules.py`; the P3 checks. No Cyrius code changed.
 
 ### M0 part 3, 2026-12-21
 
@@ -113,7 +128,7 @@ done (plan §11).
 
 ## Next
 
-M0 part 4: `truth/`, the rest of `model/`, the conflict sweep P4, which fixes K and settles R1–R14, then P5, P6, `gates.sh` and the
-ledgers.
+M0 part 4b: P4 over linear power and halos. Its truth is the Eisenstein-Hu fits, P(k), σ(R) over the whole integral (R5, R6) with its
+closed tails, A_s (R7), and the halo functions (R1, R11). Then 4c and 4d.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.
