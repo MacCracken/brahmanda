@@ -1,0 +1,221 @@
+# logging.cyr — brahmanda's log level, and the spans and events that 1.0.1 traces (D14), on lib/sakshi.cyr. The whole
+# file is compiled only with `-D BRAHMANDA_LOGGING`, 1.0.1's `logging` feature.
+#
+# Levels are Rust's numbers, which are sakshi's: 0 off, 1 error, 2 warn, 3 info, 4 debug, 5 trace. The level is
+# sakshi's, so it is the whole process's, as Rust's subscriber is. brahmanda's events, which are warn and error, wait
+# for brahmanda_log_init or brahmanda_log_init_with_level, as 1.0.1's wait for a subscriber; its spans follow sakshi's
+# level, which starts at info, above them. A consumer that defines BRAHMANDA_LOGGING adds `sakshi` to its own stdlib
+# leaves.
+#
+# The spans are for one thread: sakshi keeps one stack of them for the whole process. A program that defines
+# BRAHMANDA_LOGGING calls brahmanda from one thread at a time, or the spans of one are closed by another; results are
+# not affected. Without the flag brahmanda has no state but each cosmology's A_s, and any number of threads may call it.
+# (falak 2.0.1's src/logging.cyr.)
+
+#ifdef BRAHMANDA_LOGGING
+# The level already set by brahmanda_log_init or brahmanda_log_init_with_level, or -1.
+var _brahmanda_log_level = -1;
+
+# brahmanda_log_init_with_level with `info`.
+fn brahmanda_log_init(): i64 {
+    return brahmanda_log_init_with_level("info");
+}
+
+# Sets the log level from the environment variable BRAHMANDA_LOG, or from `default_level` when it is unset or not
+# understood. The first call of this or brahmanda_log_init decides; a later one changes nothing. Returns the level in
+# force.
+#
+# BRAHMANDA_LOG is a comma-separated list. An item is a level, `trace` `debug` `info` `warn` `error` `off` in any case
+# or 5 to 0, or `brahmanda=<level>`, where `brahmanda` alone means trace. The last `brahmanda` item wins, then the last
+# level; a list with no item is off. Anything else, such as one module's level or another library's, is refused with a
+# warning (ADR 003).
+#
+# `default_level` is such a list too. In it an item that is not understood is passed over, and with none left the level
+# is error, 1.0.1's own for a list with nothing valid in it.
+#
+# Call it before starting threads: it sets a level the whole process shares.
+fn brahmanda_log_init_with_level(default_level: cstring): i64 {
+    if (_brahmanda_log_level >= 0) { return _brahmanda_log_level; }
+    var text = getenv("BRAHMANDA_LOG");
+    var level = -1;
+    if (text != 0) { level = _brahmanda_log_list(text, strlen(text), 0); }
+    var refused = text != 0 && level < 0;
+    if (level < 0) { level = _brahmanda_log_list(default_level, strlen(default_level), 1); }
+    _brahmanda_log_level = level;
+    sakshi_set_level(level);
+    if (refused) {
+        var said = "brahmanda::logging: BRAHMANDA_LOG not understood, using the default";
+        sakshi_warn(said, strlen(said));
+    }
+    return level;
+}
+
+# The level that the `n` bytes at `p` ask for. An item that is not understood makes it -1, or with `lenient` is passed
+# over, and then a list with nothing in it is SK_ERROR and not off.
+#must_use
+fn _brahmanda_log_list(p, n, lenient): i64 {
+    var all = 0;                 # the last level on its own: off until one comes
+    if (lenient == 1) { all = SK_ERROR; }
+    var own = -1;                # the last `brahmanda` item's
+    var at = 0;
+    while (at < n) {
+        var end = at;
+        while (end < n && load8(p + end) != 44) { end = end + 1; }
+        var q = p + at;
+        var len = end - at;
+        var level = 0;
+        if (len >= 9 && memeq(q, "brahmanda", 9) == 1 && (len == 9 || load8(q + 9) == 61)) {
+            level = SK_TRACE;
+            if (len > 10) { level = _brahmanda_log_word(q + 10, len - 10, 1); }
+            if (level >= 0) { own = level; }
+        } elif (len > 0) {
+            level = _brahmanda_log_word(q, len, 0);
+            if (level >= 0) { all = level; }
+        }
+        if (level < 0 && lenient == 0) { return -1; }
+        at = end + 1;
+    }
+    if (own >= 0) { return own; }
+    return all;
+}
+
+# The level the `n` bytes at `p`, at least one, name: a number, with `plus` after an optional `+` as Rust parses one, or
+# a word in any ASCII case. -1 for anything else.
+#must_use
+fn _brahmanda_log_word(p, n, plus): i64 {
+    var k = 0;
+    if (plus == 1 && n > 1 && load8(p) == 43) { k = 1; }
+    var v = 0;
+    while (k < n && load8(p + k) >= 48 && load8(p + k) <= 57) {
+        if (v <= SK_TRACE) { v = v * 10 + load8(p + k) - 48; }
+        k = k + 1;
+    }
+    if (k == n) {
+        if (v > SK_TRACE) { return -1; }
+        return v;
+    }
+    v = 0;
+    while (v <= SK_TRACE) {
+        if (_brahmanda_log_same(p, n, _brahmanda_log_name(v)) == 1) { return v; }
+        v = v + 1;
+    }
+    return -1;
+}
+
+# 1 when the `n` bytes at `p` are the lowercase word `w` in any ASCII case.
+#must_use
+fn _brahmanda_log_same(p, n, w: cstring): i64 {
+    if (strlen(w) != n) { return 0; }
+    var k = 0;
+    while (k < n) {
+        var c = load8(p + k);
+        if (c >= 65 && c <= 90) { c = c + 32; }
+        if (c != load8(w + k)) { return 0; }
+        k = k + 1;
+    }
+    return 1;
+}
+
+# The word for a level, 0 to 5.
+#must_use
+#pure
+fn _brahmanda_log_name(level): cstring {
+    match level {
+        SK_ERROR => { return "error"; }
+        SK_WARN => { return "warn"; }
+        SK_INFO => { return "info"; }
+        SK_DEBUG => { return "debug"; }
+        SK_TRACE => { return "trace"; }
+        _ => { return "off"; }
+    }
+    return "off";
+}
+
+# Opens the span of a function that 1.0.1 marks `#[instrument]`, at its level, under its module's and its own name. The
+# function closes it on every way out with a `defer` on the next line, at the same level:
+#
+#     #ifdef BRAHMANDA_LOGGING
+#     _brahmanda_span(SK_TRACE, "brahmanda::halo::press_schechter_dndlnm");
+#     defer { sakshi_span_exit_at(SK_TRACE); }
+#     #endif
+#
+# sakshi keeps the name's address until then, so it is a literal. A level that is filtered out costs two compares.
+fn _brahmanda_span(level, name: cstring): i64 {
+    var n = 0;
+    if (level <= sakshi_get_level()) { n = strlen(name); }
+    return sakshi_span_enter_at(level, name, n);
+}
+
+# One of 1.0.1's events: "<target>: <message>" and its fields, as tracing-subscriber's formatter writes them, at `level`
+# when the level lets it through, and only once brahmanda_log_init or brahmanda_log_init_with_level has been called:
+# 1.0.1's events go nowhere until a subscriber is installed. A field is a key and a word, at most two of them, and a key
+# of 0 is none. The key's first byte says what the word is, as Rust's types say it: a letter, a `&str` written as Debug
+# writes it, in quotes; `%` one written as it is (tracing's `%field`); `#` an integer; `!` an f64's bits, written as
+# Debug writes an f64. Text that memory refuses is left out.
+fn _brahmanda_event(level, target: cstring, message: cstring, k1: cstring, v1, k2: cstring, v2): i64 {
+    if (_brahmanda_log_level < 0 || level > sakshi_get_level()) { return 0; }        # no subscriber, no event
+    var ev: BrahmandaBuf;
+    brahmanda_buf_init(&ev, 0);
+    var e = _brahmanda_buf_cstr(&ev, target) | _brahmanda_buf_cstr(&ev, ": ") | _brahmanda_buf_cstr(&ev, message);
+    if (k1 != 0) { e = e | _brahmanda_event_field(&ev, k1, v1); }
+    if (k2 != 0) { e = e | _brahmanda_event_field(&ev, k2, v2); }
+    if (e != BRAHMANDA_ERR_NONE) { ev.len = 0; }
+    match level {
+        SK_ERROR => { sakshi_error(ev.ptr, ev.len); }
+        SK_WARN => { sakshi_warn(ev.ptr, ev.len); }
+        SK_INFO => { sakshi_info(ev.ptr, ev.len); }
+        SK_DEBUG => { sakshi_debug(ev.ptr, ev.len); }
+        _ => { sakshi_trace(ev.ptr, ev.len); }
+    }
+    return brahmanda_buf_drop(&ev);
+}
+
+# Appends " <key>=<word>" to `ev`, the word as the key's first byte says (_brahmanda_event).
+#must_use
+fn _brahmanda_event_field(ev: *BrahmandaBuf, key: cstring, word): i64 {
+    var kind = load8(key);
+    var name = key;
+    if (kind == 37 || kind == 35 || kind == 33) { name = key + 1; }
+    var e = _brahmanda_buf_cstr(ev, " ") | _brahmanda_buf_cstr(ev, name) | _brahmanda_buf_cstr(ev, "=");
+    if (kind == 37) { return e | _brahmanda_buf_cstr(ev, word); }
+    if (kind == 35) { return e | _brahmanda_buf_int(ev, word); }
+    if (kind == 33) {
+        var x: f64 = word;
+        return e | _brahmanda_buf_debug(ev, x);
+    }
+    return e | _brahmanda_event_quoted(ev, word);
+}
+
+# Appends the C string `s` in quotes, as Rust's Debug writes a `&str`: a quote, a backslash, a tab, a carriage return
+# and a newline escaped by a backslash, NUL as `\0`, the other control characters as `\u{…}`, and the rest as it is.
+#must_use
+fn _brahmanda_event_quoted(ev: *BrahmandaBuf, s: cstring): i64 {
+    var e = _brahmanda_buf_cstr(ev, "\"");
+    var k = 0;
+    while (load8(s + k) != 0) {
+        var c = load8(s + k);
+        if (c == 34) {
+            e = e | _brahmanda_buf_cstr(ev, "\\\"");
+        } elif (c == 92) {
+            e = e | _brahmanda_buf_cstr(ev, "\\\\");
+        } elif (c == 9) {
+            e = e | _brahmanda_buf_cstr(ev, "\\t");
+        } elif (c == 13) {
+            e = e | _brahmanda_buf_cstr(ev, "\\r");
+        } elif (c == 10) {
+            e = e | _brahmanda_buf_cstr(ev, "\\n");
+        } elif (c == 0) {
+            e = e | _brahmanda_buf_cstr(ev, "\\0");
+        } elif (c < 32 || c == 127) {
+            var hex = "0123456789abcdef";
+            e = e | _brahmanda_buf_cstr(ev, "\\u{");
+            if (c >= 16) { e = e | _brahmanda_buf_append(ev, hex + (c >> 4), 1, 1); }
+            e = e | _brahmanda_buf_append(ev, hex + (c & 15), 1, 1) | _brahmanda_buf_cstr(ev, "}");
+        } else {
+            e = e | _brahmanda_buf_append(ev, s + k, 1, 1);
+        }
+        k = k + 1;
+    }
+    return e | _brahmanda_buf_cstr(ev, "\"");
+}
+#endif

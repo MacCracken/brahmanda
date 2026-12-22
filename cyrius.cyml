@@ -18,12 +18,11 @@ dce = true
 #   ganita      src/special.cyr: the kernels under erfc and the incomplete gamma (D12, ADR 005)
 #   fnptr, result, atomic    hisab's bundle; and atomic is the A_s cache's flag (D11; src/cosmology.cyr, M2)
 #   bayan, float_text        src/numtext.cyr: Rust `{}`'s, `{:.N}`'s and serde_json's text of an f64 (D7, D8; probe P7); and
-#                            bayan's JSON tree for src/json.cyr (D7; M1 part 2)
-# Planned (port plan §0.2, §2):
-#   freelist    src/owned.cyr: the owner of a buffer that is freed (M1 part 2)
-#   sakshi      src/logging.cyr, under -D BRAHMANDA_LOGGING (D14; M1 part 2)
+#                            bayan's JSON tree for src/json.cyr (D7)
+#   freelist    src/owned.cyr: the owner of a buffer that is freed
+#   sakshi      src/logging.cyr, under -D BRAHMANDA_LOGGING (D14)
 [deps]
-stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "io", "math", "ganita", "fnptr", "result", "atomic", "bayan", "float_text"]
+stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "io", "math", "ganita", "fnptr", "result", "atomic", "bayan", "float_text", "freelist", "sakshi"]
 
 # The one git dependency (D9, ADR 007), for calc_integral_gauss_legendre. A new tag is taken on purpose: with the checks of the port
 # plan's §5 step 0, which scripts/probes/p1_quad.py repeats, and the golden corpus.
@@ -41,6 +40,10 @@ modules = [
     "src/special.cyr",
     "src/mathx.cyr",
     "src/numtext.cyr",
+    "src/owned.cyr",
+    "src/error.cyr",
+    "src/logging.cyr",
+    "src/json.cyr",
 ]
 
 # [features]: none. The Rust crate's `std` and `full` have no meaning here, and `logging` is -D BRAHMANDA_LOGGING (D6).

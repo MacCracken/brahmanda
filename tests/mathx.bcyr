@@ -11,9 +11,10 @@ const ARGS = 1024;
 const CALLS = 16384;      # calls a window
 const WINDOWS = 15;       # the least of these is the figure to read on a busy host
 
-var angles: f64[ARGS];    # 0 to 100, as kR reaches
-var units: f64[ARGS];     # -1 to 1
-var sizes: f64[ARGS];     # 0.01 to 10.24
+# The arguments, ARGS f64s each, on the heap: three static arrays of 8 KB would be large static data.
+var angles = 0;           # 0 to 100, as kR reaches
+var units = 0;            # -1 to 1
+var sizes = 0;            # 0.01 to 10.24
 var sink = 0;
 
 # One primitive by number; 0 is the loop's floor.
@@ -53,7 +54,8 @@ fn measure(name, which) {
         var i = 0;
         bench_batch_start(b);
         while (i < CALLS) {
-            r = call(which, angles[i & 1023], units[i & 1023], sizes[i & 1023]);
+            var at = 8 * (i & 1023);
+            r = call(which, load64(angles + at), load64(units + at), load64(sizes + at));
             sink = sink ^ load64(&r);
             i = i + 1;
         }
@@ -67,12 +69,17 @@ fn measure(name, which) {
 # The arguments, in an order the branch predictor cannot learn, then each primitive.
 fn main(): i64 {
     alloc_init();
+    angles = alloc(8 * ARGS);
+    units = alloc(8 * ARGS);
+    sizes = alloc(8 * ARGS);
     var k = 0;
     while (k < ARGS) {
         var u: f64 = f64_from(((k * 347 + 11) & 1023) - 512) / 512.0;
-        units[k] = u;
-        angles[k] = (u + 1.0) * 50.0;
-        sizes[k] = f64_from(((k * 619 + 37) & 1023) + 1) * 0.01;
+        var a: f64 = (u + 1.0) * 50.0;
+        var size: f64 = f64_from(((k * 619 + 37) & 1023) + 1) * 0.01;
+        store64(units + 8 * k, load64(&u));
+        store64(angles + 8 * k, load64(&a));
+        store64(sizes + 8 * k, load64(&size));
         k = k + 1;
     }
     measure("mathx_floor", 0);

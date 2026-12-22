@@ -30,6 +30,12 @@ fails the surface gate. `docs/guides/migration-2.0.md` (M7) is written from this
 | 11 | `Debug` text on every type | not carried: JSON is the text form (D16) | — |
 | 12 | the `logging` feature and tracing's line format; `std` and `full` | `-D BRAHMANDA_LOGGING`, and sakshi's line format (D14); `std` and `full` have no meaning in Cyrius (D6) | each span's and event's level and name |
 | 13 | a float read from JSON can be off in the last place when serde_json is built without `float_roundtrip`, its default (measured by tara, its ADR 002 row 15) | correctly rounded, so every value written reads back to the bit | class A |
+| 42 | an error whose message cannot be allocated: Rust aborts | the error keeps its own code, with its message empty: the code is what a program acts on (M1) | tests |
+| 43 | serde_json reads, inside a value of a field the type ignores, nesting of any depth and a lone surrogate escape (`\ud800`) | refused: bayan parses the whole document, to 128 levels, and refuses a lone surrogate | class A: the golden rows say "1.x reads it" |
+| 44 | a refused document's message is serde's (`missing field `h` at line 1 column 9`) | `BRAHMANDA_ERR_DESERIALIZE` with the port's reason, `<field>: missing`, and a malformed document's byte | the code, class A; the text is not compared |
+| 45 | `BRAHMANDA_LOG` and the default are tracing-subscriber's EnvFilter: a level for each target, span and field | one level for the whole library: a list of levels and `brahmanda` items. Any other item in `BRAHMANDA_LOG` (a module's, a span's, another library's) refuses the list with a warning, and the default applies; in a default it is passed over, and a default with nothing left is ERROR. Rust gives off where a default's items are all another target's (`"verbose"` names a target), so 2.0.0 then logs its five ERROR events where 1.0.1 logs none | the golden `logging` module |
+| 46 | an event after tracing's prefix (time, level, thread, target), once a subscriber is installed | after sakshi's (its clock and level): `<target>: <message>` and the fields as tracing writes them, a `&str` in quotes, a `%` field bare, an f64 as `{:?}`; and only once `brahmanda_log_init` or `_with_level` has been called. The spans follow sakshi's level, which starts at info, above them | each event's text, `tests/logging.tcyr` |
+| 47 | `require_all_finite(&[f64], …)` | a pointer and a count; a negative count is `InvalidStructure` (row 4) | class A |
 
 ### Accuracy
 

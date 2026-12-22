@@ -2,8 +2,8 @@
 
 > **Plan of record.** The maintainer accepted D1–D20 (§0.2) on 2026-12-20, with D9 changed ("Accept, but keep hisab").
 >
-> **M0 is done (2026-12-21), and M1 is under way.** hisab **3.6.0** has the rule this port asked for and passed every check of §5,
-> step 0. The Rust tree is in `rust-old/`, and the foundation's first modules are written. Progress is in [`state.md`](state.md).
+> **M0 and M1 are done (2026-12-21); M2 is next.** hisab **3.6.0** has the rule this port asked for and passed every check of §5,
+> step 0. The Rust tree is in `rust-old/`, and the foundation is written. Progress is in [`state.md`](state.md).
 >
 > **The goal**, in the maintainer's words (2026-12-20): "Rust is taken as functionality and features - accuracy is the oracle.
 > Moving away from Rust do not make oracles in that language. Bridges can be held until after primary port process."
@@ -421,3 +421,5 @@ code, took 22.
   series now avoids by its order of operations. **M0 is done.**
 - **2026-12-21**: the maintainer committed 4d ("Committed, go on"). M1 is done in two parts: **1**, the constants, `mathx`, `numtext`,
   the first bundle and the golden replay; **2**, `owned`, `error`, the JSON parts and logging. Part 1 is done.
+- **2026-12-21**: the maintainer committed M1 part 1 ("Committed, go on"). Part 2 is done, and with it **M1**: its surface is complete
+  (26 of 26), and ADR 003 rows 42–47 record what differs from 1.0.1 in errors, JSON and logging.

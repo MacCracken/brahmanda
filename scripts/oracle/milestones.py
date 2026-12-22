@@ -7,7 +7,7 @@ one: the background in M2, the transfer functions, P(k) and σ(R) in M3, Halofit
 """
 
 # Milestones whose part has landed; "M7" carries the integration tests, the doc tests and the example.
-LANDED = []
+LANDED = ["M1"]
 
 ORDER = ["M1", "M2", "M3", "M4", "M5", "M6", "M7"]
 FILES = {"constants.rs": "M1", "error.rs": "M1", "logging.rs": "M1", "lib.rs": "M1", "cosmology.rs": "M2", "halo.rs": "M4",

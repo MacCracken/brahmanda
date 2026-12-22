@@ -5,6 +5,8 @@
 
 # Requires (compile-verified; the leaves of dist/brahmanda.deps):
 include "lib/bayan.cyr"
+include "lib/freelist.cyr"
+include "lib/float_text.cyr"
 
 # --- constants.cyr ---
 
@@ -2464,4 +2466,942 @@ const _BRAHMANDA_F64_TEXT = 336;
 # written without an exponent. Returns the length.
 fn _brahmanda_display(x: f64, out): i64 {
     return bayan_f64_to_display(load64(&x), out);
+}
+
+# --- owned.cyr ---
+
+# owned.cyr — owned, growable memory: what stands in for Rust's `String`s, an error's message and a JSON document's
+# text.
+#
+# A BrahmandaBuf holds bytes or records; the code that owns it knows the element size and passes it. It records the
+# Allocator its block came from, so growing, dropping and cloning go back to the same one. With no Allocator named, that
+# is the freelist (lib/freelist.cyr), whose blocks are freed one by one. A refused allocation is
+# BRAHMANDA_ERR_OUT_OF_MEMORY with the buffer as it was, where Rust aborts the process. (falak 2.1.1's src/owned.cyr,
+# tara's before it.)
+
+# `ptr` is 0 while nothing is allocated; `len` counts elements, and `cap` the bytes of the block, since a buffer may be
+# used for one kind of element after another; `owner` is an Allocator, or 0 for the freelist. Call brahmanda_buf_init on
+# a new record before anything else: a struct local starts with whatever the stack held.
+struct BrahmandaBuf { ptr; len; cap; owner; }
+
+# The most bytes one buffer may hold: past any path or message, and small enough that no size computed here overflows.
+const _BRAHMANDA_BUF_MAX = 1099511627776;
+
+# Makes `b` empty, its memory to come from the Allocator `owner` (0: the freelist). It frees nothing: use it on a new
+# record, and brahmanda_buf_drop on one that holds memory. Returns BRAHMANDA_ERR_NONE.
+fn brahmanda_buf_init(b: *BrahmandaBuf, owner): i64 {
+    b.ptr = 0;
+    b.len = 0;
+    b.cap = 0;
+    b.owner = owner;
+    return BRAHMANDA_ERR_NONE;
+}
+
+# Frees what `b` holds and leaves it empty, with the same owner. Dropping an empty buffer does nothing.
+fn brahmanda_buf_drop(b: *BrahmandaBuf): i64 {
+    if (b.ptr != 0) { free_via(_brahmanda_buf_owner(b), b.ptr); }
+    return brahmanda_buf_init(b, b.owner);
+}
+
+# The Allocator `b` draws from.
+#must_use
+fn _brahmanda_buf_owner(b: *BrahmandaBuf): i64 {
+    if (b.owner != 0) { return b.owner; }
+    return fl_allocator();
+}
+
+# Makes room for `need` elements of `esize` bytes: at least twice the capacity, so appending one at a time costs a
+# constant number of copies an element. The contents and the length stay. BRAHMANDA_ERR_OUT_OF_MEMORY leaves `b` as it
+# was.
+#must_use
+fn _brahmanda_buf_reserve(b: *BrahmandaBuf, need, esize): i64 {
+    # A count past the capacity needs no product, which could wrap round.
+    if (need <= b.cap && need * esize <= b.cap) { return BRAHMANDA_ERR_NONE; }
+    if (need > _BRAHMANDA_BUF_MAX / esize) { return BRAHMANDA_ERR_OUT_OF_MEMORY; }
+    var cap = 2 * b.cap;
+    if (cap < 4 * esize) { cap = 4 * esize; }
+    if (cap < 32) { cap = 32; }
+    if (cap > _BRAHMANDA_BUF_MAX) { cap = _BRAHMANDA_BUF_MAX; }
+    if (cap < need * esize) { cap = need * esize; }
+    var a = _brahmanda_buf_owner(b);
+    var p = alloc_via(a, cap);
+    if (p == 0) { return BRAHMANDA_ERR_OUT_OF_MEMORY; }
+    var held = b.len * esize;                  # the length may count shorter elements: no more than the block has
+    if (held > b.cap) { held = b.cap; }
+    if (held > 0) { memcpy(p, b.ptr, held); }
+    if (b.ptr != 0) { free_via(a, b.ptr); }
+    b.ptr = p;
+    b.cap = cap;
+    return BRAHMANDA_ERR_NONE;
+}
+
+# Appends the `n` elements of `esize` bytes at `src`, which must not lie in `b` itself: growing frees the old block.
+# BRAHMANDA_ERR_OUT_OF_MEMORY leaves `b` as it was.
+#must_use
+fn _brahmanda_buf_append(b: *BrahmandaBuf, src, n, esize): i64 {
+    if (n <= 0) { return BRAHMANDA_ERR_NONE; }
+    if (n > _BRAHMANDA_BUF_MAX) { return BRAHMANDA_ERR_OUT_OF_MEMORY; }
+    var e = _brahmanda_buf_reserve(b, b.len + n, esize);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    memcpy(b.ptr + b.len * esize, src, n * esize);
+    b.len = b.len + n;
+    return BRAHMANDA_ERR_NONE;
+}
+
+# Appends the C string `s`, without its NUL.
+#must_use
+fn _brahmanda_buf_cstr(b: *BrahmandaBuf, s: cstring): i64 {
+    return _brahmanda_buf_append(b, s, strlen(s), 1);
+}
+
+# Appends x as Rust's `{}` writes an f64: positional, never an exponent.
+#must_use
+fn _brahmanda_buf_display(b: *BrahmandaBuf, x: f64): i64 {
+    var text[_BRAHMANDA_F64_TEXT];
+    return _brahmanda_buf_append(b, &text, _brahmanda_display(x, &text), 1);
+}
+
+# Appends x as Rust's `{:?}` writes an f64, which tracing writes for an f64 field: as `{}` with a point, and an exponent
+# below 1e-4 and from 1e16.
+#must_use
+fn _brahmanda_buf_debug(b: *BrahmandaBuf, x: f64): i64 {
+    var text[_BRAHMANDA_F64_TEXT];
+    return _brahmanda_buf_append(b, &text, fmt_float_debug_buf(load64(&x), &text), 1);
+}
+
+# Appends the integer n, a minus sign before a negative one.
+#must_use
+fn _brahmanda_buf_int(b: *BrahmandaBuf, n): i64 {
+    var text[24];
+    return _brahmanda_buf_append(b, &text, fmt_int_buf(n, &text), 1);
+}
+
+# Scratch memory given back all at once: blocks of the freelist, handed out in pieces. Its first five words are an
+# Allocator (lib/alloc.cyr's layout), so a region's address is one, for a library that takes its allocator as an
+# argument. `refused` is 1 once an allocation failed.
+struct BrahmandaRegion { alloc_fn; realloc_fn; free_fn; reset_fn; state; block; at; end; refused; }
+
+# The first block's bytes: the freelist's largest class. Each later one is at least twice the last.
+const _BRAHMANDA_REGION_BLOCK = 4096;
+
+# Makes `r` an empty region. It allocates nothing.
+fn _brahmanda_region_init(r: *BrahmandaRegion): i64 {
+    r.alloc_fn = &_brahmanda_region_alloc;
+    r.realloc_fn = &_brahmanda_region_realloc;
+    r.free_fn = &_brahmanda_region_free;
+    r.reset_fn = &_brahmanda_region_drop;
+    r.state = r;
+    r.block = 0;
+    r.at = 0;
+    r.end = 0;
+    r.refused = 0;
+    return 0;
+}
+
+# `size` bytes of `r`, 8-aligned, or 0 when the freelist refuses another block. Each block starts with the address of
+# the one before it.
+fn _brahmanda_region_alloc(r: *BrahmandaRegion, size): i64 {
+    if (size <= 0) { return 0; }
+    if (size > _BRAHMANDA_BUF_MAX) {
+        r.refused = 1;
+        return 0;
+    }
+    var n = (size + 7) & (0 - 8);
+    if (n > r.end - r.at) {
+        var want = 2 * (r.end - r.block);
+        if (want < _BRAHMANDA_REGION_BLOCK) { want = _BRAHMANDA_REGION_BLOCK; }
+        if (want < n + 8) { want = n + 8; }
+        var p = fl_alloc(want);
+        if (p == 0) {
+            r.refused = 1;
+            return 0;
+        }
+        store64(p, r.block);
+        r.block = p;
+        r.at = p + 8;
+        r.end = p + want;
+    }
+    var out = r.at;
+    r.at = out + n;
+    return out;
+}
+
+# A piece of `size` bytes that starts with what `old` held; `old` stays until the region is dropped.
+fn _brahmanda_region_realloc(r: *BrahmandaRegion, old, old_size, size): i64 {
+    var p = _brahmanda_region_alloc(r, size);
+    var n = old_size;
+    if (size < n) { n = size; }
+    if (p != 0 && old != 0 && n > 0) { memcpy(p, old, n); }
+    return p;
+}
+
+# Nothing: a piece is given back with its region.
+fn _brahmanda_region_free(r: *BrahmandaRegion, p): i64 {
+    return 0;
+}
+
+# Frees every block of `r` and leaves it empty.
+fn _brahmanda_region_drop(r: *BrahmandaRegion): i64 {
+    var p = r.block;
+    while (p != 0) {
+        var before = load64(p);
+        fl_free(p);
+        p = before;
+    }
+    return _brahmanda_region_init(r);
+}
+
+# --- error.cyr ---
+
+# error.cyr — brahmanda's errors (D8): a code for the program, and the text Rust 1.0.1's `BrahmandaError` carries.
+# own: 1.0.1's error.rs has no number; a record that holds no value holds 0
+#
+# A fallible function returns a code, BRAHMANDA_ERR_NONE when it succeeded, and takes an `err: *BrahmandaError`, which
+# may be 0, for the text: `var e = brahmanda_require_finite(x, "nfw_density", &err);`. It writes to `err` only when it
+# fails. Codes 1 to 5 are 1.0.1's variants in order; the rest are the port's own. They are append-only and never
+# renumbered. As in 1.0.1, each error is made by one helper here, which also emits its event when the library is built
+# with -D BRAHMANDA_LOGGING (src/logging.cyr). (falak 2.0.1's src/error.cyr.)
+
+enum BrahmandaErrorCode {
+    BRAHMANDA_ERR_NONE = 0;
+    # A galaxy parameter is out of its domain.
+    BRAHMANDA_ERR_INVALID_GALAXY = 1;
+    # A cosmological or structure parameter is out of its domain.
+    BRAHMANDA_ERR_INVALID_STRUCTURE = 2;
+    # An iteration did not converge.
+    BRAHMANDA_ERR_CONVERGENCE_FAILED = 3;
+    # A computation failed: a result that is not finite, or an integral that is not.
+    BRAHMANDA_ERR_COMPUTATION = 4;
+    # An input is a NaN or an infinity.
+    BRAHMANDA_ERR_NON_FINITE = 5;
+    # An allocation was refused, where Rust aborts the process.
+    BRAHMANDA_ERR_OUT_OF_MEMORY = 6;
+    # A JSON document was malformed or did not fit the type.
+    BRAHMANDA_ERR_DESERIALIZE = 7;
+    # A caller's buffer was too small for the result.
+    BRAHMANDA_ERR_BUFFER_TOO_SMALL = 8;
+}
+
+# An error: its code, the iterations of a BRAHMANDA_ERR_CONVERGENCE_FAILED, the value of a BRAHMANDA_ERR_NON_FINITE, and
+# its message's bytes, which for a BRAHMANDA_ERR_NON_FINITE name what had the value. Call brahmanda_error_init on a new
+# record before anything else (a struct local starts with whatever the stack held), and brahmanda_error_drop when done
+# with it.
+struct BrahmandaError { code; iterations; value: f64; msg: BrahmandaBuf; }
+
+# Makes `err` no error, its text to come from the Allocator `owner` (0: the freelist). It frees nothing.
+fn brahmanda_error_init(err: *BrahmandaError, owner): i64 {
+    _brahmanda_error_mark(err, BRAHMANDA_ERR_NONE);
+    return brahmanda_buf_init(_brahmanda_error_msg(err), owner);
+}
+
+# Frees the message and makes `err` no error.
+fn brahmanda_error_drop(err: *BrahmandaError): i64 {
+    _brahmanda_error_mark(err, BRAHMANDA_ERR_NONE);
+    return brahmanda_buf_drop(_brahmanda_error_msg(err));
+}
+
+# The message's buffer inside `err`.
+#must_use
+fn _brahmanda_error_msg(err: *BrahmandaError): *BrahmandaBuf {
+    var p = err;
+    return p + offsetof(BrahmandaError, msg);
+}
+
+# Gives `err` the code, and none of the rest of what it held but its message.
+fn _brahmanda_error_mark(err: *BrahmandaError, code): i64 {
+    err.code = code;
+    err.iterations = 0;
+    err.value = 0.0;
+    return code;
+}
+
+# Makes `err` the error `code` with the `n` bytes at `p` as its message, as `BrahmandaError::Computation(text)` does in
+# Rust. Returns `code`, so a function can end `return brahmanda_error_set(err, …);`. `err` may be 0. A message that
+# cannot be allocated is left empty: the code, which is what a program acts on, stands (ADR 003). A convergence error's
+# `iterations` and a non-finite one's `value` are the caller's to set after it.
+fn brahmanda_error_set(err: *BrahmandaError, code, p, n): i64 {
+    if (err == 0) { return code; }
+    var m: *BrahmandaBuf = _brahmanda_error_msg(err);
+    _brahmanda_error_mark(err, code);
+    m.len = 0;
+    var refused = _brahmanda_buf_append(m, p, n, 1);          # and then the message is still empty
+    return code;
+}
+
+# The name of a code: Rust's variant name for 1 to 5, then the port's own.
+#must_use
+#pure
+fn brahmanda_error_name(code): cstring {
+    match code {
+        BRAHMANDA_ERR_NONE => { return "None"; }
+        BRAHMANDA_ERR_INVALID_GALAXY => { return "InvalidGalaxy"; }
+        BRAHMANDA_ERR_INVALID_STRUCTURE => { return "InvalidStructure"; }
+        BRAHMANDA_ERR_CONVERGENCE_FAILED => { return "ConvergenceFailed"; }
+        BRAHMANDA_ERR_COMPUTATION => { return "Computation"; }
+        BRAHMANDA_ERR_NON_FINITE => { return "NonFinite"; }
+        BRAHMANDA_ERR_OUT_OF_MEMORY => { return "OutOfMemory"; }
+        BRAHMANDA_ERR_DESERIALIZE => { return "Deserialize"; }
+        BRAHMANDA_ERR_BUFFER_TOO_SMALL => { return "BufferTooSmall"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# What a code's Display text says before its message.
+#must_use
+#pure
+fn _brahmanda_error_kind(code): cstring {
+    match code {
+        BRAHMANDA_ERR_NONE => { return "no error"; }
+        BRAHMANDA_ERR_INVALID_GALAXY => { return "invalid galaxy parameter"; }
+        BRAHMANDA_ERR_INVALID_STRUCTURE => { return "invalid structure parameter"; }
+        BRAHMANDA_ERR_CONVERGENCE_FAILED => { return "convergence failure after "; }
+        BRAHMANDA_ERR_COMPUTATION => { return "computation error"; }
+        BRAHMANDA_ERR_NON_FINITE => { return "non-finite input in "; }
+        BRAHMANDA_ERR_OUT_OF_MEMORY => { return "out of memory"; }
+        BRAHMANDA_ERR_DESERIALIZE => { return "deserialize error"; }
+        BRAHMANDA_ERR_BUFFER_TOO_SMALL => { return "buffer too small"; }
+        _ => { return "unknown error"; }
+    }
+    return "unknown error";
+}
+
+# Appends the error's text to `out`, as Rust's `{}` writes it: "invalid structure parameter: " and the message, the
+# iterations before a convergence failure's, and the value after what had it. The port's own codes leave out the colon
+# when there is no message. Returns BRAHMANDA_ERR_OUT_OF_MEMORY, with `out` as it was, if the text does not fit.
+#must_use
+fn brahmanda_error_display(err: *BrahmandaError, out: *BrahmandaBuf): i64 {
+    var m: *BrahmandaBuf = _brahmanda_error_msg(err);
+    var before = out.len;
+    var code = err.code;
+    var e = _brahmanda_buf_cstr(out, _brahmanda_error_kind(code));
+    var rust = code > BRAHMANDA_ERR_NONE && code < BRAHMANDA_ERR_NON_FINITE;      # 1.0.1's keep the colon
+    if (code == BRAHMANDA_ERR_CONVERGENCE_FAILED) {
+        e = e | _brahmanda_buf_int(out, err.iterations) | _brahmanda_buf_cstr(out, " iterations: ");
+    } elif (code != BRAHMANDA_ERR_NON_FINITE && (m.len > 0 || rust)) {
+        e = e | _brahmanda_buf_cstr(out, ": ");
+    }
+    e = e | _brahmanda_buf_append(out, m.ptr, m.len, 1);
+    if (code == BRAHMANDA_ERR_NON_FINITE) {
+        e = e | _brahmanda_buf_cstr(out, ": ") | _brahmanda_buf_display(out, err.value);
+    }
+    if (e != BRAHMANDA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# ── building a message ──────────────────────────────────────────────────────────────────────────────────────────────
+
+# Appends `text` with each placeholder replaced by the next of the words a and b. The placeholders are Rust's, but for
+# the two that name a type, which a word does not say: `{}` is an f64 as Rust's `{}` writes it, `{i}` an integer and
+# `{s}` a C string. Any other brace is itself.
+#must_use
+fn _brahmanda_buf_format(out: *BrahmandaBuf, text: cstring, a, b): i64 {
+    var words: i64[2];
+    words[0] = a;
+    words[1] = b;
+    var k = 0;
+    var e = BRAHMANDA_ERR_NONE;
+    var p = text;
+    while (load8(p) != 0) {
+        var n = 0;
+        while (load8(p + n) != 0 && load8(p + n) != 123) { n = n + 1; }
+        e = e | _brahmanda_buf_append(out, p, n, 1);
+        p = p + n;
+        if (load8(p) != 0) {
+            var used = 0;
+            if (k < 2) { used = _brahmanda_buf_placeholder(out, p + 1, words[k]); }
+            if (used < 0) { return BRAHMANDA_ERR_OUT_OF_MEMORY; }
+            if (used == 0) {
+                e = e | _brahmanda_buf_append(out, p, 1, 1);
+            } else {
+                k = k + 1;
+            }
+            p = p + 1 + used;
+        }
+    }
+    return e;
+}
+
+# Appends `word` as the placeholder at `p`, just past its opening brace, says. Returns how many bytes the rest of the
+# placeholder has, 0 when it is none, or -1 when memory is refused.
+#must_use
+fn _brahmanda_buf_placeholder(out: *BrahmandaBuf, p, word): i64 {
+    var x: f64 = word;
+    var e = BRAHMANDA_ERR_NONE;
+    var used = 0;
+    if (load8(p) == 125) {
+        used = 1;
+        e = _brahmanda_buf_display(out, x);
+    } elif (load8(p) == 105 && load8(p + 1) == 125) {
+        used = 2;
+        e = _brahmanda_buf_int(out, word);
+    } elif (load8(p) == 115 && load8(p + 1) == 125) {
+        used = 2;
+        e = _brahmanda_buf_cstr(out, word);
+    }
+    if (e != BRAHMANDA_ERR_NONE) { return -1; }
+    return used;
+}
+
+# Makes `err` the error `code` with the message that `text` gives, its placeholders replaced by a and b, as
+# _brahmanda_buf_format does. `err` may be 0. Returns `code`.
+fn _brahmanda_fail(err: *BrahmandaError, code, text: cstring, a, b): i64 {
+    brahmanda_error_set(err, code, 0, 0);
+    if (err != 0) {
+        var m: *BrahmandaBuf = _brahmanda_error_msg(err);
+        if (_brahmanda_buf_format(m, text, a, b) != BRAHMANDA_ERR_NONE) { m.len = 0; }
+    }
+    return code;
+}
+
+# ── the errors of error.rs, each with its event ─────────────────────────────────────────────────────────────────────
+
+# BRAHMANDA_ERR_NON_FINITE for an input `value` that is not finite: 1.0.1's non_finite_input.
+fn _brahmanda_non_finite_input(err: *BrahmandaError, value: f64, context: cstring): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_event(SK_WARN, "brahmanda::error", "non-finite input rejected", "context", context, "!value",
+      load64(&value));
+    #endif
+    brahmanda_error_set(err, BRAHMANDA_ERR_NON_FINITE, context, strlen(context));
+    if (err != 0) { err.value = value; }
+    return BRAHMANDA_ERR_NON_FINITE;
+}
+
+# BRAHMANDA_ERR_COMPUTATION "<context>: result is <value>": 1.0.1's non_finite_result.
+fn _brahmanda_non_finite_result(err: *BrahmandaError, value: f64, context: cstring): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_event(SK_ERROR, "brahmanda::error", "computation produced a non-finite result", "context", context,
+      "!value", load64(&value));
+    #endif
+    return _brahmanda_fail(err, BRAHMANDA_ERR_COMPUTATION, "{s}: result is {}", context, value);
+}
+
+# BRAHMANDA_ERR_INVALID_STRUCTURE with `reason` as its message: 1.0.1's invalid_structure.
+fn _brahmanda_invalid_structure(err: *BrahmandaError, reason: cstring): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_event(SK_WARN, "brahmanda::error", "invalid structure parameter", "reason", reason, 0, 0);
+    #endif
+    return brahmanda_error_set(err, BRAHMANDA_ERR_INVALID_STRUCTURE, reason, strlen(reason));
+}
+
+# BRAHMANDA_ERR_INVALID_GALAXY with `reason` as its message: 1.0.1's invalid_galaxy.
+fn _brahmanda_invalid_galaxy(err: *BrahmandaError, reason: cstring): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_event(SK_WARN, "brahmanda::error", "invalid galaxy parameter", "reason", reason, 0, 0);
+    #endif
+    return brahmanda_error_set(err, BRAHMANDA_ERR_INVALID_GALAXY, reason, strlen(reason));
+}
+
+# BRAHMANDA_ERR_COMPUTATION "<context>: <detail>": 1.0.1's computation.
+fn _brahmanda_computation(err: *BrahmandaError, context: cstring, detail: cstring): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_event(SK_ERROR, "brahmanda::error", "computation failed", "context", context, "%detail", detail);
+    #endif
+    return _brahmanda_fail(err, BRAHMANDA_ERR_COMPUTATION, "{s}: {s}", context, detail);
+}
+
+# BRAHMANDA_ERR_CONVERGENCE_FAILED after `iterations`, with `detail` as its message: 1.0.1's not_converged.
+fn _brahmanda_not_converged(err: *BrahmandaError, iterations, detail: cstring): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_event(SK_ERROR, "brahmanda::error", "iteration did not converge", "#iterations", iterations, "detail",
+      detail);
+    #endif
+    brahmanda_error_set(err, BRAHMANDA_ERR_CONVERGENCE_FAILED, detail, strlen(detail));
+    if (err != 0) { err.iterations = iterations; }
+    return BRAHMANDA_ERR_CONVERGENCE_FAILED;
+}
+
+# ── the checks of error.rs ──────────────────────────────────────────────────────────────────────────────────────────
+
+# BRAHMANDA_ERR_NONE when `value` is finite, or BRAHMANDA_ERR_NON_FINITE, which names `context` and the value. For
+# inputs.
+fn brahmanda_require_finite(value: f64, context: cstring, err: *BrahmandaError): i64 {
+    if (_brahmanda_is_finite(value) == 1) { return BRAHMANDA_ERR_NONE; }
+    return _brahmanda_non_finite_input(err, value, context);
+}
+
+# The same for the `n` f64s at `values`, for the first of them that is not finite. A negative `n` is
+# BRAHMANDA_ERR_INVALID_STRUCTURE, where Rust's slice cannot have one.
+fn brahmanda_require_all_finite(values, n, context: cstring, err: *BrahmandaError): i64 {
+    if (n < 0) { return _brahmanda_invalid_structure(err, "require_all_finite: a count must not be negative"); }
+    var k = 0;
+    while (k < n) {
+        # A NaN and an infinity have every bit of the exponent set. This is on the way of every call that checks its
+        # input.
+        if ((load64(values + 8 * k) & 0x7FF0000000000000) == 0x7FF0000000000000) {
+            var x: f64 = load64(values + 8 * k);
+            return _brahmanda_non_finite_input(err, x, context);
+        }
+        k = k + 1;
+    }
+    return BRAHMANDA_ERR_NONE;
+}
+
+# Puts `value` at `out` when it is finite. Otherwise BRAHMANDA_ERR_COMPUTATION, which names `context` and the value,
+# with the f64 at `out` as it was. For results: an overflow, or 0/0. Every function that can fail ends with it, so a
+# success never carries a NaN or an infinity.
+fn brahmanda_ensure_finite(out, value: f64, context: cstring, err: *BrahmandaError): i64 {
+    if (_brahmanda_is_finite(value) == 0) { return _brahmanda_non_finite_result(err, value, context); }
+    store64(out, load64(&value));
+    return BRAHMANDA_ERR_NONE;
+}
+
+# --- logging.cyr ---
+
+# logging.cyr — brahmanda's log level, and the spans and events that 1.0.1 traces (D14), on lib/sakshi.cyr. The whole
+# file is compiled only with `-D BRAHMANDA_LOGGING`, 1.0.1's `logging` feature.
+#
+# Levels are Rust's numbers, which are sakshi's: 0 off, 1 error, 2 warn, 3 info, 4 debug, 5 trace. The level is
+# sakshi's, so it is the whole process's, as Rust's subscriber is. brahmanda's events, which are warn and error, wait
+# for brahmanda_log_init or brahmanda_log_init_with_level, as 1.0.1's wait for a subscriber; its spans follow sakshi's
+# level, which starts at info, above them. A consumer that defines BRAHMANDA_LOGGING adds `sakshi` to its own stdlib
+# leaves.
+#
+# The spans are for one thread: sakshi keeps one stack of them for the whole process. A program that defines
+# BRAHMANDA_LOGGING calls brahmanda from one thread at a time, or the spans of one are closed by another; results are
+# not affected. Without the flag brahmanda has no state but each cosmology's A_s, and any number of threads may call it.
+# (falak 2.0.1's src/logging.cyr.)
+
+#ifdef BRAHMANDA_LOGGING
+# The level already set by brahmanda_log_init or brahmanda_log_init_with_level, or -1.
+var _brahmanda_log_level = -1;
+
+# brahmanda_log_init_with_level with `info`.
+fn brahmanda_log_init(): i64 {
+    return brahmanda_log_init_with_level("info");
+}
+
+# Sets the log level from the environment variable BRAHMANDA_LOG, or from `default_level` when it is unset or not
+# understood. The first call of this or brahmanda_log_init decides; a later one changes nothing. Returns the level in
+# force.
+#
+# BRAHMANDA_LOG is a comma-separated list. An item is a level, `trace` `debug` `info` `warn` `error` `off` in any case
+# or 5 to 0, or `brahmanda=<level>`, where `brahmanda` alone means trace. The last `brahmanda` item wins, then the last
+# level; a list with no item is off. Anything else, such as one module's level or another library's, is refused with a
+# warning (ADR 003).
+#
+# `default_level` is such a list too. In it an item that is not understood is passed over, and with none left the level
+# is error, 1.0.1's own for a list with nothing valid in it.
+#
+# Call it before starting threads: it sets a level the whole process shares.
+fn brahmanda_log_init_with_level(default_level: cstring): i64 {
+    if (_brahmanda_log_level >= 0) { return _brahmanda_log_level; }
+    var text = getenv("BRAHMANDA_LOG");
+    var level = -1;
+    if (text != 0) { level = _brahmanda_log_list(text, strlen(text), 0); }
+    var refused = text != 0 && level < 0;
+    if (level < 0) { level = _brahmanda_log_list(default_level, strlen(default_level), 1); }
+    _brahmanda_log_level = level;
+    sakshi_set_level(level);
+    if (refused) {
+        var said = "brahmanda::logging: BRAHMANDA_LOG not understood, using the default";
+        sakshi_warn(said, strlen(said));
+    }
+    return level;
+}
+
+# The level that the `n` bytes at `p` ask for. An item that is not understood makes it -1, or with `lenient` is passed
+# over, and then a list with nothing in it is SK_ERROR and not off.
+#must_use
+fn _brahmanda_log_list(p, n, lenient): i64 {
+    var all = 0;                 # the last level on its own: off until one comes
+    if (lenient == 1) { all = SK_ERROR; }
+    var own = -1;                # the last `brahmanda` item's
+    var at = 0;
+    while (at < n) {
+        var end = at;
+        while (end < n && load8(p + end) != 44) { end = end + 1; }
+        var q = p + at;
+        var len = end - at;
+        var level = 0;
+        if (len >= 9 && memeq(q, "brahmanda", 9) == 1 && (len == 9 || load8(q + 9) == 61)) {
+            level = SK_TRACE;
+            if (len > 10) { level = _brahmanda_log_word(q + 10, len - 10, 1); }
+            if (level >= 0) { own = level; }
+        } elif (len > 0) {
+            level = _brahmanda_log_word(q, len, 0);
+            if (level >= 0) { all = level; }
+        }
+        if (level < 0 && lenient == 0) { return -1; }
+        at = end + 1;
+    }
+    if (own >= 0) { return own; }
+    return all;
+}
+
+# The level the `n` bytes at `p`, at least one, name: a number, with `plus` after an optional `+` as Rust parses one, or
+# a word in any ASCII case. -1 for anything else.
+#must_use
+fn _brahmanda_log_word(p, n, plus): i64 {
+    var k = 0;
+    if (plus == 1 && n > 1 && load8(p) == 43) { k = 1; }
+    var v = 0;
+    while (k < n && load8(p + k) >= 48 && load8(p + k) <= 57) {
+        if (v <= SK_TRACE) { v = v * 10 + load8(p + k) - 48; }
+        k = k + 1;
+    }
+    if (k == n) {
+        if (v > SK_TRACE) { return -1; }
+        return v;
+    }
+    v = 0;
+    while (v <= SK_TRACE) {
+        if (_brahmanda_log_same(p, n, _brahmanda_log_name(v)) == 1) { return v; }
+        v = v + 1;
+    }
+    return -1;
+}
+
+# 1 when the `n` bytes at `p` are the lowercase word `w` in any ASCII case.
+#must_use
+fn _brahmanda_log_same(p, n, w: cstring): i64 {
+    if (strlen(w) != n) { return 0; }
+    var k = 0;
+    while (k < n) {
+        var c = load8(p + k);
+        if (c >= 65 && c <= 90) { c = c + 32; }
+        if (c != load8(w + k)) { return 0; }
+        k = k + 1;
+    }
+    return 1;
+}
+
+# The word for a level, 0 to 5.
+#must_use
+#pure
+fn _brahmanda_log_name(level): cstring {
+    match level {
+        SK_ERROR => { return "error"; }
+        SK_WARN => { return "warn"; }
+        SK_INFO => { return "info"; }
+        SK_DEBUG => { return "debug"; }
+        SK_TRACE => { return "trace"; }
+        _ => { return "off"; }
+    }
+    return "off";
+}
+
+# Opens the span of a function that 1.0.1 marks `#[instrument]`, at its level, under its module's and its own name. The
+# function closes it on every way out with a `defer` on the next line, at the same level:
+#
+#     #ifdef BRAHMANDA_LOGGING
+#     _brahmanda_span(SK_TRACE, "brahmanda::halo::press_schechter_dndlnm");
+#     defer { sakshi_span_exit_at(SK_TRACE); }
+#     #endif
+#
+# sakshi keeps the name's address until then, so it is a literal. A level that is filtered out costs two compares.
+fn _brahmanda_span(level, name: cstring): i64 {
+    var n = 0;
+    if (level <= sakshi_get_level()) { n = strlen(name); }
+    return sakshi_span_enter_at(level, name, n);
+}
+
+# One of 1.0.1's events: "<target>: <message>" and its fields, as tracing-subscriber's formatter writes them, at `level`
+# when the level lets it through, and only once brahmanda_log_init or brahmanda_log_init_with_level has been called:
+# 1.0.1's events go nowhere until a subscriber is installed. A field is a key and a word, at most two of them, and a key
+# of 0 is none. The key's first byte says what the word is, as Rust's types say it: a letter, a `&str` written as Debug
+# writes it, in quotes; `%` one written as it is (tracing's `%field`); `#` an integer; `!` an f64's bits, written as
+# Debug writes an f64. Text that memory refuses is left out.
+fn _brahmanda_event(level, target: cstring, message: cstring, k1: cstring, v1, k2: cstring, v2): i64 {
+    if (_brahmanda_log_level < 0 || level > sakshi_get_level()) { return 0; }        # no subscriber, no event
+    var ev: BrahmandaBuf;
+    brahmanda_buf_init(&ev, 0);
+    var e = _brahmanda_buf_cstr(&ev, target) | _brahmanda_buf_cstr(&ev, ": ") | _brahmanda_buf_cstr(&ev, message);
+    if (k1 != 0) { e = e | _brahmanda_event_field(&ev, k1, v1); }
+    if (k2 != 0) { e = e | _brahmanda_event_field(&ev, k2, v2); }
+    if (e != BRAHMANDA_ERR_NONE) { ev.len = 0; }
+    match level {
+        SK_ERROR => { sakshi_error(ev.ptr, ev.len); }
+        SK_WARN => { sakshi_warn(ev.ptr, ev.len); }
+        SK_INFO => { sakshi_info(ev.ptr, ev.len); }
+        SK_DEBUG => { sakshi_debug(ev.ptr, ev.len); }
+        _ => { sakshi_trace(ev.ptr, ev.len); }
+    }
+    return brahmanda_buf_drop(&ev);
+}
+
+# Appends " <key>=<word>" to `ev`, the word as the key's first byte says (_brahmanda_event).
+#must_use
+fn _brahmanda_event_field(ev: *BrahmandaBuf, key: cstring, word): i64 {
+    var kind = load8(key);
+    var name = key;
+    if (kind == 37 || kind == 35 || kind == 33) { name = key + 1; }
+    var e = _brahmanda_buf_cstr(ev, " ") | _brahmanda_buf_cstr(ev, name) | _brahmanda_buf_cstr(ev, "=");
+    if (kind == 37) { return e | _brahmanda_buf_cstr(ev, word); }
+    if (kind == 35) { return e | _brahmanda_buf_int(ev, word); }
+    if (kind == 33) {
+        var x: f64 = word;
+        return e | _brahmanda_buf_debug(ev, x);
+    }
+    return e | _brahmanda_event_quoted(ev, word);
+}
+
+# Appends the C string `s` in quotes, as Rust's Debug writes a `&str`: a quote, a backslash, a tab, a carriage return
+# and a newline escaped by a backslash, NUL as `\0`, the other control characters as `\u{…}`, and the rest as it is.
+#must_use
+fn _brahmanda_event_quoted(ev: *BrahmandaBuf, s: cstring): i64 {
+    var e = _brahmanda_buf_cstr(ev, "\"");
+    var k = 0;
+    while (load8(s + k) != 0) {
+        var c = load8(s + k);
+        if (c == 34) {
+            e = e | _brahmanda_buf_cstr(ev, "\\\"");
+        } elif (c == 92) {
+            e = e | _brahmanda_buf_cstr(ev, "\\\\");
+        } elif (c == 9) {
+            e = e | _brahmanda_buf_cstr(ev, "\\t");
+        } elif (c == 13) {
+            e = e | _brahmanda_buf_cstr(ev, "\\r");
+        } elif (c == 10) {
+            e = e | _brahmanda_buf_cstr(ev, "\\n");
+        } elif (c == 0) {
+            e = e | _brahmanda_buf_cstr(ev, "\\0");
+        } elif (c < 32 || c == 127) {
+            var hex = "0123456789abcdef";
+            e = e | _brahmanda_buf_cstr(ev, "\\u{");
+            if (c >= 16) { e = e | _brahmanda_buf_append(ev, hex + (c >> 4), 1, 1); }
+            e = e | _brahmanda_buf_append(ev, hex + (c & 15), 1, 1) | _brahmanda_buf_cstr(ev, "}");
+        } else {
+            e = e | _brahmanda_buf_append(ev, s + k, 1, 1);
+        }
+        k = k + 1;
+    }
+    return e | _brahmanda_buf_cstr(ev, "\"");
+}
+#endif
+
+# --- json.cyr ---
+
+# json.cyr — the parts every type's JSON codec is made of (D7, ADR 006).
+# own: serde's rules
+#
+# A `_to_json` function appends what serde_json writes for the same value of 1.0.1's type, byte for byte. A `_from_json`
+# function reads what serde_json reads. Both return BRAHMANDA_ERR_NONE or the code of what went wrong, and change their
+# output only when they succeed. 1.0.1's seven types are records of f64s and unit enums, one record with an enum field;
+# these are the parts they need. (falak 2.0.1's src/json.cyr.)
+
+# ── writing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# Each appends to `out` and returns BRAHMANDA_ERR_NONE or BRAHMANDA_ERR_OUT_OF_MEMORY, so a codec ORs the results. On a
+# failure it puts `out.len` back.
+
+# Appends `"name":`, with a comma before it unless it is the object's first field.
+#must_use
+fn _brahmanda_json_put_key(out: *BrahmandaBuf, name: cstring): i64 {
+    var e = BRAHMANDA_ERR_NONE;
+    if (out.len > 0 && load8(out.ptr + out.len - 1) != 123) { e = _brahmanda_buf_cstr(out, ","); }
+    return e | _brahmanda_json_put_name(out, name) | _brahmanda_buf_cstr(out, ":");
+}
+
+# Appends `"name"`: a field's name or a unit variant, which need no escapes.
+#must_use
+fn _brahmanda_json_put_name(out: *BrahmandaBuf, name: cstring): i64 {
+    return _brahmanda_buf_cstr(out, "\"") | _brahmanda_buf_cstr(out, name) | _brahmanda_buf_cstr(out, "\"");
+}
+
+# Appends x in its shortest form that reads back, `null` for a NaN or an infinity.
+#must_use
+fn _brahmanda_json_put_f64(out: *BrahmandaBuf, x: f64): i64 {
+    var text[_BRAHMANDA_F64_TEXT];
+    return _brahmanda_buf_append(out, &text, bayan_f64_to_json_serde(load64(&x), &text), 1);
+}
+
+# ── reading ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# bayan parses the document into a tree, and these read the tree by serde's rules. The first thing wrong is kept, and
+# every read after it does nothing, so a codec reads its fields in a row and looks at the outcome once:
+#
+#     var r: BrahmandaJson;
+#     var v = _brahmanda_json_struct(&r, _brahmanda_json_open(&r, p, n, err), 5);
+#     var kind = _brahmanda_json_variant(&r, _brahmanda_json_field(&r, v, 0, "hubble_type"), &names, 5);
+#     var mass: f64 = _brahmanda_json_f64(&r, _brahmanda_json_field(&r, v, 1, "stellar_mass_msun"));
+#     if (_brahmanda_json_close(&r) == BRAHMANDA_ERR_NONE) { … fill the output … }
+
+# A document being read. `code` is the first failure's, `err` the caller's record for its message, and `name` the field
+# last looked up.
+struct BrahmandaJson { mem: BrahmandaRegion; code; err; name; }
+
+# The region inside `r`, which holds the tree.
+#must_use
+fn _brahmanda_json_mem(r: *BrahmandaJson): *BrahmandaRegion {
+    var p = r;
+    return p + offsetof(BrahmandaJson, mem);
+}
+
+# Parses the `n` bytes at `p`, one JSON value with blanks around it, for `r`. Returns the tree's root, or 0 when the
+# bytes are not that or memory ran out. Pair it with _brahmanda_json_close, whatever it returns.
+fn _brahmanda_json_open(r: *BrahmandaJson, p, n, err: *BrahmandaError): i64 {
+    _brahmanda_region_init(_brahmanda_json_mem(r));
+    r.code = BRAHMANDA_ERR_NONE;
+    r.err = err;
+    r.name = "";
+    if (p == 0 || n < 0) { return _brahmanda_json_refuse(r, "no document"); }
+    var ps[_JP_STATE_SIZE];
+    var keep = JSON_OPT_KEEP_DUPLICATES | JSON_OPT_KEEP_OUT_OF_RANGE;        # serde minds them only in fields it reads
+    var v = bayan_json_v_parse_opts_a(_brahmanda_json_mem(r), &ps, p, n, keep, 0);
+    if (v != 0 && r.mem.refused == 0) { return v; }
+    _brahmanda_json_refuse(r, bayan_json_state_error(&ps));
+    if (err == 0 || r.code != BRAHMANDA_ERR_DESERIALIZE) { return 0; }
+    var m: *BrahmandaBuf = _brahmanda_error_msg(err);
+    if (m.len == 0) { return 0; }          # no memory for the reason, so none is asked for the place
+    var e = _brahmanda_buf_cstr(m, " at byte ") | _brahmanda_buf_int(m, bayan_json_state_error_pos(&ps));
+    if (e != BRAHMANDA_ERR_NONE) { m.len = 0; }
+    return 0;
+}
+
+# Frees the tree. Returns the read's outcome: BRAHMANDA_ERR_NONE, BRAHMANDA_ERR_DESERIALIZE or
+# BRAHMANDA_ERR_OUT_OF_MEMORY.
+fn _brahmanda_json_close(r: *BrahmandaJson): i64 {
+    _brahmanda_region_drop(_brahmanda_json_mem(r));
+    return r.code;
+}
+
+# Makes `err`, which holds why a value that was read is not valid, the BRAHMANDA_ERR_DESERIALIZE with that error's text
+# as its message, as serde gives it. `err` may be 0. Returns that code.
+fn _brahmanda_json_invalid(err: *BrahmandaError): i64 {
+    if (err == 0) { return BRAHMANDA_ERR_DESERIALIZE; }
+    var why: BrahmandaBuf;
+    brahmanda_buf_init(&why, 0);
+    if (brahmanda_error_display(err, &why) != BRAHMANDA_ERR_NONE) { why.len = 0; }
+    brahmanda_error_set(err, BRAHMANDA_ERR_DESERIALIZE, why.ptr, why.len);
+    brahmanda_buf_drop(&why);
+    return BRAHMANDA_ERR_DESERIALIZE;
+}
+
+# Fails the read, unless it has failed already: "<field>: <why>" goes to the caller's record. Returns 0.
+fn _brahmanda_json_refuse(r: *BrahmandaJson, why: cstring): i64 {
+    if (r.code != BRAHMANDA_ERR_NONE) { return 0; }
+    r.code = BRAHMANDA_ERR_DESERIALIZE;
+    if (r.mem.refused == 1) { r.code = BRAHMANDA_ERR_OUT_OF_MEMORY; }
+    brahmanda_error_set(r.err, r.code, r.name, strlen(r.name));
+    if (r.err == 0) { return 0; }
+    var m: *BrahmandaBuf = _brahmanda_error_msg(r.err);
+    var e = BRAHMANDA_ERR_NONE;
+    if (m.len > 0) { e = _brahmanda_buf_cstr(m, ": "); }
+    e = e | _brahmanda_buf_cstr(m, why);
+    if (e != BRAHMANDA_ERR_NONE) { m.len = 0; }
+    return 0;
+}
+
+# The node `v` as a struct of `n` fields, which serde reads from an object by name or an array by position: v, or 0 when
+# it is neither.
+fn _brahmanda_json_struct(r: *BrahmandaJson, v, n): i64 {
+    if (bayan_json_v_is_obj(v)) { return v; }
+    if (bayan_json_v_is_arr(v) && bayan_json_v_arr_len(v) <= n) { return v; }
+    return _brahmanda_json_not(r, v, "expected an object with the type's fields");
+}
+
+# Field `i`, named `name`, of the struct node `v`: its node, or 0 when it is absent or the read has failed. An object
+# that names it twice is refused; names the type does not have are passed over.
+fn _brahmanda_json_field(r: *BrahmandaJson, v, i, name: cstring): i64 {
+    if (r.code != BRAHMANDA_ERR_NONE) { return 0; }
+    r.name = name;
+    if (bayan_json_v_is_arr(v)) { return bayan_json_v_arr_get(v, i); }
+    if (bayan_json_v_obj_count_by_cstr(v, name) > 1) { return _brahmanda_json_refuse(r, "given twice"); }
+    return bayan_json_v_obj_get_by_cstr(v, name);
+}
+
+# Refuses the node `v` as not `what`, or as missing. Returns 0.
+fn _brahmanda_json_not(r: *BrahmandaJson, v, what: cstring): i64 {
+    if (v == 0) { return _brahmanda_json_refuse(r, "missing"); }
+    return _brahmanda_json_refuse(r, what);
+}
+
+# The node `v` as an f64: any JSON number that rounds to a finite one.
+fn _brahmanda_json_f64(r: *BrahmandaJson, v): f64 {
+    var x: f64 = bayan_json_v_float(v);          # 0 for anything but a number
+    if (bayan_json_v_is_float(v) || bayan_json_v_is_int(v) || bayan_json_v_is_uint(v)) {
+        if (f64_is_finite(x) == 0) { _brahmanda_json_refuse(r, "the number is out of range"); }
+    } else {
+        _brahmanda_json_not(r, v, "expected a number");
+    }
+    return x;
+}
+
+# The node `v` as a unit variant, `"Name"` or `{"Name":null}`: the k in 0 to `count` - 1 whose name, `name(k)`, it is.
+fn _brahmanda_json_variant(r: *BrahmandaJson, v, name, count): i64 {
+    var s = 0;
+    if (bayan_json_v_is_str(v)) { s = bayan_json_v_str(v); }
+    if (bayan_json_v_obj_len(v) == 1 && bayan_json_v_is_null(bayan_json_v_obj_val(v, 0))) {
+        s = bayan_json_v_obj_key(v, 0);
+    }
+    if (s == 0) { return _brahmanda_json_not(r, v, "expected a variant's name"); }
+    var k = 0;
+    while (k < count) {
+        var w = fncall1(name, k);
+        if (strlen(w) == str_len(s) && memeq(w, str_data(s), str_len(s)) == 1) { return k; }
+        k = k + 1;
+    }
+    return _brahmanda_json_refuse(r, "no variant has that name");
+}
+
+# ── unit enums ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Appends the variant `k` of a unit enum of `count`, named by the function `name`. For a k the enum has not, the code
+# `refusal` and nothing written: BRAHMANDA_ERR_INVALID_STRUCTURE, or BRAHMANDA_ERR_INVALID_GALAXY for a galaxy's enum.
+fn _brahmanda_json_write_variant(k, name, count, out: *BrahmandaBuf, refusal): i64 {
+    if (k < 0 || k >= count) { return refusal; }
+    var before = out.len;
+    var e = _brahmanda_json_put_name(out, fncall1(name, k));
+    if (e != BRAHMANDA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as a variant of a unit enum of `count` into the word at `out`, as a `_from_json` does.
+fn _brahmanda_json_read_variant(out, p, n, err: *BrahmandaError, name, count): i64 {
+    var r: BrahmandaJson;
+    var k = _brahmanda_json_variant(&r, _brahmanda_json_open(&r, p, n, err), name, count);
+    var e = _brahmanda_json_close(&r);
+    if (e == BRAHMANDA_ERR_NONE) { store64(out, k); }
+    return e;
+}
+
+# ── records of numbers ──────────────────────────────────────────────────────────────────────────────────────────────
+# HaloProperties holds nothing but f64s, and so do the 13 fields Cosmology writes and the ten it reads. Such a record is
+# a row of f64s in memory, and its codec is its shape: for each field in order its name and a NUL. HaloProperties' shape
+# is "m_vir_msun\0r_vir_kpc\0r_s_kpc\0concentration\0".
+
+# The most f64s such a record has: Cosmology's 13.
+const _BRAHMANDA_JSON_CELLS = 13;
+
+# Appends the record at `rec` as an object. On a failure it puts `out.len` back, so it is a whole `_to_json` too.
+fn _brahmanda_json_put_record(out: *BrahmandaBuf, rec, shape): i64 {
+    var before = out.len;
+    var e = _brahmanda_buf_cstr(out, "{");
+    while (load8(shape) != 0) {
+        e = e | _brahmanda_json_put_key(out, shape) | _brahmanda_json_put_f64(out, load64(rec));
+        rec = rec + 8;
+        shape = shape + strlen(shape) + 1;
+    }
+    e = e | _brahmanda_buf_cstr(out, "}");
+    if (e != BRAHMANDA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Puts the record that the node `v` is at `out`, which has room for it whatever the outcome. Returns how many f64s it
+# has.
+fn _brahmanda_json_record(r: *BrahmandaJson, v, out, shape): i64 {
+    var fields = 0;
+    var s = shape;
+    while (load8(s) != 0) {
+        fields = fields + 1;
+        s = s + strlen(s) + 1;
+    }
+    v = _brahmanda_json_struct(r, v, fields);
+    var k = 0;
+    while (k < fields) {
+        var x: f64 = _brahmanda_json_f64(r, _brahmanda_json_field(r, v, k, shape));
+        store64(out + 8 * k, load64(&x));
+        shape = shape + strlen(shape) + 1;
+        k = k + 1;
+    }
+    return fields;
+}
+
+# Reads the `n` bytes at `p` as the JSON of such a record into the one at `rec`, as a `_from_json` does.
+fn _brahmanda_json_read_record(rec, shape, p, n, err: *BrahmandaError): i64 {
+    var read: f64[_BRAHMANDA_JSON_CELLS];
+    var r: BrahmandaJson;
+    var cells = _brahmanda_json_record(&r, _brahmanda_json_open(&r, p, n, err), &read, shape);
+    var e = _brahmanda_json_close(&r);
+    if (e == BRAHMANDA_ERR_NONE) { memcpy(rec, &read, 8 * cells); }
+    return e;
 }

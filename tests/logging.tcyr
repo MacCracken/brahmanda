@@ -1,0 +1,310 @@
+# logging.tcyr — BRAHMANDA_LOG, the spans and the events (D14, ADR 003). It compiles them in whatever the command line
+# says. (falak 2.0.1's tests/logging.tcyr.)
+#
+# The golden rows are the level that each BRAHMANDA_LOG value and each default gives, from the model of
+# tracing-subscriber's filter (scripts/oracle/emit/logfilter.py); tests/parity_core.cyr replays them.
+
+#ifndef BRAHMANDA_LOGGING
+#define BRAHMANDA_LOGGING
+#endif
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "tests/parity_core.cyr"
+
+# What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
+# after its level and a colon.
+var seen = 0;
+var seen_level = 0;
+var seen_text: i64[64];
+var trail: i64[256];
+var trail_len = 0;
+
+# sakshi's hook: keeps the event.
+fn on_event(ts, level, category, msg, n, sixth): i64 {
+    seen = seen + 1;
+    seen_level = level;
+    if (n > 500) { n = 500; }
+    memcpy(&seen_text, msg, n);
+    store8(&seen_text + n, 0);
+    if (trail_len + n + 24 < 2048) {
+        trail_len = trail_len + fmt_int_buf(level, &trail + trail_len);
+        store8(&trail + trail_len, 58);
+        memcpy(&trail + trail_len + 1, msg, n);
+        trail_len = trail_len + n + 2;
+        store8(&trail + trail_len - 1, 32);
+        store8(&trail + trail_len, 0);
+    }
+    return 0;
+}
+
+# Forgets what was seen, and sets the level for what comes.
+fn forget(level): i64 {
+    seen = 0;
+    seen_level = -1;
+    trail_len = 0;
+    store8(&trail, 0);
+    store8(&seen_text, 0);
+    return sakshi_set_level(level);
+}
+
+# logging: the level from a default and the variable's value, as brahmanda_log_init_with_level puts them together.
+fn _par_dispatch(fp, n): i64 {
+    var at = 0;
+    var len = 4;
+    var otherwise = "info";
+    if (_par_eq(fp, n, "logging::init_with_level") == 1) {
+        at = 1;
+        otherwise = _par_in_text(0, &len);
+    } elif (_par_eq(fp, n, "logging::init") == 0) {
+        return 0;
+    }
+    var level = -1;
+    var text_len = 0;
+    var text = _par_in_text(at, &text_len);
+    if (text != 0) { level = _brahmanda_log_list(text, text_len, 0); }
+    if (level < 0) { level = _brahmanda_log_list(otherwise, len, 1); }
+    _par_got(105, level);
+    return 1;
+}
+
+# The first call sets sakshi's level, from this process's own BRAHMANDA_LOG if it has one; a later one leaves it.
+fn first_call_decides() {
+    test_group("brahmanda_log_init");
+    var asked = -1;
+    var text = getenv("BRAHMANDA_LOG");
+    if (text != 0) { asked = _brahmanda_log_list(text, strlen(text), 0); }
+    var want = SK_INFO;
+    if (asked >= 0) { want = asked; }
+    assert_eq(brahmanda_log_init(), want, "info, or what BRAHMANDA_LOG asks for");
+    assert_eq(sakshi_get_level(), want, "... is sakshi's level");
+    assert_eq(brahmanda_log_init(), want, "a second call answers the same");
+    assert_eq(brahmanda_log_init_with_level("off"), want, "... and so does one with another default");
+    assert_eq(sakshi_get_level(), want, "... and changes nothing in sakshi either");
+    var levels: i64[6];
+    levels[0] = "off";
+    levels[1] = "error";
+    levels[2] = "warn";
+    levels[3] = "info";
+    levels[4] = "debug";
+    levels[5] = "trace";
+    var k = 0;
+    while (k < 6) {
+        _brahmanda_log_level = -1;                  # as in a process that has not called it yet
+        want = k;
+        if (asked >= 0) { want = asked; }
+        assert_eq(brahmanda_log_init_with_level(levels[k]), want, levels[k]);
+        assert_eq(sakshi_get_level(), want, "... is sakshi's level");
+        k = k + 1;
+    }
+    _brahmanda_log_level = -1;
+    want = SK_DEBUG;
+    if (asked >= 0) { want = asked; }
+    assert_eq(brahmanda_log_init_with_level("verbose,debug"), want, "a default is read past what it gets wrong");
+    _brahmanda_log_level = -1;
+    want = SK_ERROR;
+    if (asked >= 0) { want = asked; }
+    assert_eq(brahmanda_log_init_with_level("verbose"), want, "... and is error with nothing left");
+    return 0;
+}
+
+# A function with three ways out, the shape of 1.0.1's `#[instrument(level = "trace")]` functions: a value, a call's
+# value, and one worked out after a nested span.
+fn traced(which, out): f64 {
+    _brahmanda_span(SK_TRACE, "brahmanda::halo::press_schechter_dndlnm");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    if (which == 0) { return -1.5; }
+    if (which == 1) { return _brahmanda_max(2.5, 1.0); }
+    var x: f64 = traced(1, out);
+    store64(out, load64(&x));
+    return x + 1.0;
+}
+
+# One at debug, with a pair for a result.
+fn debugged(): (i64, f64) {
+    _brahmanda_span(SK_DEBUG, "brahmanda::halo::sham_stellar_mass");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    return (3, traced(0, 0));
+}
+
+# A span opens and closes once on every way out, its name on both sides, and the result is untouched.
+fn spans() {
+    test_group("spans");
+    var x: f64 = 0.0;
+    forget(SK_TRACE);
+    assert(traced(0, 0) == -1.5, "an early return's value");
+    var once = "10:brahmanda::halo::press_schechter_dndlnm " + "11:brahmanda::halo::press_schechter_dndlnm ";
+    assert_streq(&trail, once, "... inside one ENTER and one EXIT");
+    forget(SK_TRACE);
+    assert(traced(1, 0) == 2.5, "a call's value returned");
+    assert_eq(seen, 2, "... the same");
+    forget(SK_TRACE);
+    assert(traced(2, &x) == 3.5 && x == 2.5, "a nested call's");
+    var want = "10:brahmanda::halo::press_schechter_dndlnm 10:brahmanda::halo::press_schechter_dndlnm "
+        + "11:brahmanda::halo::press_schechter_dndlnm 11:brahmanda::halo::press_schechter_dndlnm ";
+    assert_streq(&trail, want, "... closed inside out");
+    forget(SK_TRACE);
+    var n, y = debugged();
+    assert(n == 3 && y == -1.5, "a pair comes through whole");
+    want = "10:brahmanda::halo::sham_stellar_mass 10:brahmanda::halo::press_schechter_dndlnm "
+        + "11:brahmanda::halo::press_schechter_dndlnm 11:brahmanda::halo::sham_stellar_mass ";
+    assert_streq(&trail, want, "a trace span inside a debug one");
+    forget(SK_DEBUG);
+    n, y = debugged();
+    want = "10:brahmanda::halo::sham_stellar_mass 11:brahmanda::halo::sham_stellar_mass ";
+    assert_streq(&trail, want, "at debug the trace span is left out");
+    forget(SK_INFO);
+    n, y = debugged();
+    assert_eq(seen, 0, "at info there is none");
+    assert(n == 3 && y == -1.5, "... and the results are the same");
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    return 0;
+}
+
+# Many more calls than sakshi's stack has places leave it empty, whatever the level.
+fn spans_balance() {
+    test_group("spans over many calls");
+    var bad = 0;
+    var level = SK_FATAL;
+    while (level <= SK_TRACE) {
+        forget(level);
+        var k = 0;
+        while (k < 200) {
+            var out: f64 = 0.0;
+            var x: f64 = traced(k % 3, &out);
+            k = k + 1;
+        }
+        if (sakshi_span_depth() != 0) { bad = bad + 1; }
+        level = level + 1;
+    }
+    assert_eq(bad, 0, "no span is left open at any level");
+    assert_eq(sakshi_spans_dropped_count(), 0, "... and none was dropped");
+    return 0;
+}
+
+# The event that the error helper `which` emits, with its error code: each of 1.0.1's six, by its own helper.
+fn raise(which): i64 {
+    var err: BrahmandaError;
+    brahmanda_error_init(&err, 0);
+    var nan: f64 = 0.0 / 0.0;
+    var inf: f64 = 1.0 / 0.0;
+    var e = 0;
+    match which {
+        0 => { e = _brahmanda_non_finite_input(&err, nan, "nfw_density"); }
+        1 => { e = _brahmanda_non_finite_result(&err, -inf, "comoving_distance"); }
+        2 => { e = _brahmanda_invalid_structure(&err, "sigma_r: \"n_s\" is out\tof (-3, 4]\n"); }
+        3 => { e = _brahmanda_invalid_galaxy(&err, "sersic_profile: n must be positive"); }
+        4 => { e = _brahmanda_computation(&err, "sham_stellar_mass", "cumulative halo density is not positive"); }
+        _ => { e = _brahmanda_not_converged(&err, 100, "halofit_nl: σ_G(R_nl) = 1 root"); }
+    }
+    brahmanda_error_drop(&err);
+    return e;
+}
+
+# What each event says, as tracing-subscriber's formatter writes it after the time and level.
+#must_use
+fn said(which): cstring {
+    match which {
+        0 => { return "brahmanda::error: non-finite input rejected context=\"nfw_density\" value=NaN"; }
+        1 => {
+            return "brahmanda::error: computation produced a non-finite result "
+                + "context=\"comoving_distance\" value=-inf";
+        }
+        2 => {
+            return "brahmanda::error: invalid structure parameter "
+                + "reason=\"sigma_r: \\\"n_s\\\" is out\\tof (-3, 4]\\n\"";
+        }
+        3 => { return "brahmanda::error: invalid galaxy parameter reason=\"sersic_profile: n must be positive\""; }
+        4 => {
+            return "brahmanda::error: computation failed context=\"sham_stellar_mass\" "
+                + "detail=cumulative halo density is not positive";
+        }
+        _ => {
+            return "brahmanda::error: iteration did not converge iterations=100 "
+                + "detail=\"halofit_nl: σ_G(R_nl) = 1 root\"";
+        }
+    }
+    return "";
+}
+
+# Each of the six events, at its level, with its text; filtered out below it; and sent with no text when memory runs
+# out.
+fn events() {
+    test_group("the events of error.rs");
+    fl_poison_enable();
+    var live = fl_live_count();
+    var levels: i64[6];
+    levels[0] = SK_WARN;
+    levels[1] = SK_ERROR;
+    levels[2] = SK_WARN;
+    levels[3] = SK_WARN;
+    levels[4] = SK_ERROR;
+    levels[5] = SK_ERROR;
+    var codes: i64[6];
+    codes[0] = BRAHMANDA_ERR_NON_FINITE;
+    codes[1] = BRAHMANDA_ERR_COMPUTATION;
+    codes[2] = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    codes[3] = BRAHMANDA_ERR_INVALID_GALAXY;
+    codes[4] = BRAHMANDA_ERR_COMPUTATION;
+    codes[5] = BRAHMANDA_ERR_CONVERGENCE_FAILED;
+    var k = 0;
+    while (k < 6) {
+        forget(levels[k]);
+        assert_eq(raise(k), codes[k], "the helper's code");
+        assert_eq(seen, 1, "one event");
+        assert_eq(seen_level, levels[k], "... at its level");
+        assert_streq(&seen_text, said(k), said(k));
+        forget(levels[k] - 1);
+        assert_eq(raise(k), codes[k], "filtered out, the code is the same");
+        assert_eq(seen, 0, "... and nothing is sent");
+        forget(SK_TRACE);
+        fl_fail_after(0);
+        raise(k);
+        fl_fail_after(-1);
+        assert_eq(seen, 1, "without memory it is still sent");
+        assert_streq(&seen_text, "", "... with no half of its text");
+        forget(SK_TRACE);
+        fl_fail_after(1);                       # the error's message, and then the event's first block
+        raise(k);
+        fl_fail_after(-1);
+        assert_eq(seen == 1 && (strlen(&seen_text) == 0 || strlen(&seen_text) == strlen(said(k))), 1,
+          "memory that runs out part-way sends all or nothing");
+        k = k + 1;
+    }
+    var chosen = _brahmanda_log_level;
+    _brahmanda_log_level = -1;                  # as in a program that has called neither init
+    forget(SK_TRACE);
+    raise(0);
+    raise(1);
+    assert_eq(seen, 0, "before init there is no event, as 1.0.1 has none without a subscriber");
+    _brahmanda_log_level = chosen;
+    assert_eq(fl_live_count(), live, "every event and error was freed");
+    assert_eq(fl_poison_violations(), 0, "... and none overran");
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    assert_eq(sakshi_set_emit_hook(&on_event), 0, "the suite's own hook");
+    first_call_decides();
+    spans();
+    spans_balance();
+    events();
+    test_group("golden levels");
+    assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");
+    _par_summary();
+    assert_eq(_par_failed, 0, "every golden row is identical");
+    assert_eq(_par_ok, _par_rows, "every golden row was judged");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

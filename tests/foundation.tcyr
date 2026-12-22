@@ -1,0 +1,135 @@
+# foundation.tcyr — what the golden rows of `error` and `json` cannot say: a record reused for one error after another,
+# a count no Rust slice has, and the JSON parts' promises on a failure (the reason of the first thing wrong, and an
+# output left as it was).
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+
+# 1 when the error's Display text is the C string `s`.
+#must_use
+fn says(err: *BrahmandaError, s: cstring): i64 {
+    var out: BrahmandaBuf;
+    brahmanda_buf_init(&out, 0);
+    var e = brahmanda_error_display(err, &out);
+    var same = e == BRAHMANDA_ERR_NONE && out.len == strlen(s) && memeq(out.ptr, s, out.len) == 1;
+    brahmanda_buf_drop(&out);
+    return same;
+}
+
+# One record for one error after another: each says only its own message.
+fn errors() {
+    test_group("errors");
+    var err: BrahmandaError;
+    brahmanda_error_init(&err, 0);
+    var e = _brahmanda_invalid_structure(&err, "a first, longer message than the next");
+    e = _brahmanda_invalid_galaxy(&err, "second");
+    var second = says(&err, "invalid galaxy parameter: second");
+    assert_eq(e == BRAHMANDA_ERR_INVALID_GALAXY && second == 1, 1, "the second");
+    e = _brahmanda_not_converged(&err, 7, "third");
+    e = brahmanda_require_finite(1.0, "fine", &err);
+    assert_eq(e == BRAHMANDA_ERR_NONE && says(&err, "convergence failure after 7 iterations: third") == 1, 1,
+      "a check that passes leaves the record");
+    var x: f64[2];
+    x[0] = 1.0;
+    x[1] = 2.0;
+    e = brahmanda_require_all_finite(&x, 0 - 1, "c", &err);
+    assert_eq(e, BRAHMANDA_ERR_INVALID_STRUCTURE, "a negative count is refused");
+    var said = "invalid structure parameter: require_all_finite: a count must not be negative";
+    assert_eq(says(&err, said), 1, "... saying so");
+    e = brahmanda_require_all_finite(&x, 2, "c", &err);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "two finite values pass");
+    x[1] = 0.0 / 0.0;
+    e = brahmanda_require_all_finite(&x, 2, "last", &err);
+    assert_eq(e == BRAHMANDA_ERR_NON_FINITE && says(&err, "non-finite input in last: NaN") == 1, 1, "the last");
+    brahmanda_error_set(&err, BRAHMANDA_ERR_OUT_OF_MEMORY, 0, 0);
+    assert_eq(says(&err, "out of memory"), 1, "a port's code with no message has no colon");
+    brahmanda_error_set(&err, BRAHMANDA_ERR_DESERIALIZE, "x: missing", 10);
+    assert_eq(says(&err, "deserialize error: x: missing"), 1, "... and with one, it has");
+    brahmanda_error_drop(&err);
+    return 0;
+}
+
+# The variant names of a three-member enum.
+#must_use
+#pure
+fn three(k): cstring {
+    match k {
+        0 => { return "TopHat"; }
+        1 => { return "Gaussian"; }
+        _ => { return "SharpK"; }
+    }
+    return "SharpK";
+}
+
+# The JSON parts on a failure.
+fn json_failures() {
+    test_group("the JSON parts on a failure");
+    var err: BrahmandaError;
+    var out: BrahmandaBuf;
+    brahmanda_error_init(&err, 0);
+    brahmanda_buf_init(&out, 0);
+    var e = _brahmanda_json_write_variant(3, &three, 3, &out, BRAHMANDA_ERR_INVALID_STRUCTURE);
+    assert_eq(e == BRAHMANDA_ERR_INVALID_STRUCTURE && out.len == 0, 1, "past the last: refused");
+    e = _brahmanda_json_write_variant(0 - 1, &three, 3, &out, BRAHMANDA_ERR_INVALID_GALAXY);
+    assert_eq(e == BRAHMANDA_ERR_INVALID_GALAXY && out.len == 0, 1, "below the first: refused");
+    e = _brahmanda_json_write_variant(2, &three, 3, &out, BRAHMANDA_ERR_INVALID_STRUCTURE);
+    assert_eq(e == BRAHMANDA_ERR_NONE && out.len == 8 && memeq(out.ptr, "\"SharpK\"", 8) == 1, 1, "the last");
+    var shape = "a\0b\0c\0";
+    var rec: f64[3];
+    rec[0] = 7.0;
+    rec[1] = 7.0;
+    rec[2] = 7.0;
+    var doc = "{\"a\":1,\"b\":2}";
+    e = _brahmanda_json_read_record(&rec, shape, doc, strlen(doc), &err);
+    assert_eq(e, BRAHMANDA_ERR_DESERIALIZE, "a field missing is refused");
+    assert_eq(rec[0] == 7.0 && rec[1] == 7.0 && rec[2] == 7.0, 1, "... and the record is as it was");
+    assert_eq(says(&err, "deserialize error: c: missing"), 1, "... and the reason names the field");
+    doc = "{\"b\":\"x\",\"c\":null}";
+    e = _brahmanda_json_read_record(&rec, shape, doc, strlen(doc), &err);
+    assert_eq(e == BRAHMANDA_ERR_DESERIALIZE && says(&err, "deserialize error: a: missing") == 1, 1,
+      "of several things wrong, the first is the reason");
+    doc = "17";
+    e = _brahmanda_json_read_record(&rec, shape, doc, strlen(doc), &err);
+    var first = says(&err, "deserialize error: expected an object with the type's fields");
+    assert_eq(e == BRAHMANDA_ERR_DESERIALIZE && first == 1, 1, "no object: that is the reason, not a field after it");
+    rec[0] = 1.5;
+    rec[1] = 2.5;
+    rec[2] = -0.0;
+    out.len = 0;
+    e = _brahmanda_buf_cstr(&out, "twenty bytes before:");          # and 12 left in the block: the record grows it
+    fl_fail_after(0);
+    e = _brahmanda_json_put_record(&out, &rec, shape);
+    fl_fail_after(-1);
+    assert_eq(e == BRAHMANDA_ERR_OUT_OF_MEMORY && out.len == 20, 1, "out of memory: taken back");
+    e = _brahmanda_json_put_record(&out, &rec, shape);
+    var want = "twenty bytes before:{\"a\":1.5,\"b\":2.5,\"c\":-0.0}";
+    var fits = out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1;
+    assert_eq(e == BRAHMANDA_ERR_NONE && fits, 1, "... and then it fits");
+    brahmanda_error_drop(&err);
+    brahmanda_buf_drop(&out);
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    var live = fl_live_count();
+    errors();
+    json_failures();
+    test_group("what is left");
+    assert_eq(fl_live_count(), live, "no block is left behind");
+    assert_eq(fl_poison_violations(), 0, "nothing was written outside a block or after its free");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

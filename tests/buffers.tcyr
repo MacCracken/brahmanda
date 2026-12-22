@@ -1,0 +1,167 @@
+# buffers.tcyr — src/owned.cyr's buffers and regions, and what fills a buffer: one buffer used for one thing after
+# another stays inside its memory, a refused allocation leaves everything as it was, and nothing is left behind. (In
+# falak 2.1.0 a buffer that had held a text was taken to have room for as many longer elements as the text had bytes:
+# 2.1.1 repaired it, and this is that buffer's test.)
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+
+# 1 when the `n` bytes of `b` are the C string `s`.
+#must_use
+fn holds(b: *BrahmandaBuf, s: cstring): i64 {
+    return b.len == strlen(s) && memeq(b.ptr, s, b.len) == 1;
+}
+
+# A buffer that held a text, then f64s, then a text again: each use inside its block.
+fn reuse() {
+    test_group("one buffer, one thing after another");
+    var b: BrahmandaBuf;
+    brahmanda_buf_init(&b, 0);
+    var e = _brahmanda_buf_cstr(&b, "brahmanda::halo: a text of some forty bytes!");
+    assert_eq(e, BRAHMANDA_ERR_NONE, "a text");
+    var text_bytes = b.len;
+    var cells: f64[40];
+    var k = 0;
+    while (k < 40) {
+        cells[k] = f64_from(k) * 0.5;
+        k = k + 1;
+    }
+    e = _brahmanda_buf_reserve(&b, text_bytes + 40, 8);         # the length still counts the text's bytes
+    assert_eq(e, BRAHMANDA_ERR_NONE, "room for longer elements, the length counting bytes");
+    assert_eq(b.cap >= (text_bytes + 40) * 8, 1, "... as many bytes as they need");
+    b.len = 0;
+    e = _brahmanda_buf_append(&b, &cells, 40, 8);
+    assert_eq(e == BRAHMANDA_ERR_NONE && b.len == 40, 1, "forty f64s");
+    var last: f64 = load64(b.ptr + 8 * 39);
+    assert(last == 19.5, "... the last of them as written");
+    brahmanda_buf_drop(&b);
+    var long_text = "a text of one hundred bytes, which leaves room for twelve f64s and no more, "
+        + "as its block holds it...";
+    e = _brahmanda_buf_cstr(&b, long_text);
+    assert_eq(e == BRAHMANDA_ERR_NONE && b.cap == 100, 1, "a block of 100 bytes");
+    b.len = 0;
+    e = _brahmanda_buf_append(&b, &cells, 20, 8);
+    assert_eq(e == BRAHMANDA_ERR_NONE && b.cap >= 160, 1, "twenty f64s are fewer than its bytes: it grows");
+    last = load64(b.ptr + 8 * 19);
+    assert(last == 9.5, "... and the twentieth is as written");
+    b.len = 0;
+    e = _brahmanda_buf_cstr(&b, "and a text again");
+    assert_eq(holds(&b, "and a text again"), 1, "a text again");
+    brahmanda_buf_drop(&b);
+    assert_eq(b.ptr == 0 && b.len == 0 && b.cap == 0, 1, "dropped, it is empty");
+    brahmanda_buf_drop(&b);
+    assert_eq(b.ptr, 0, "dropping an empty one does nothing");
+    return 0;
+}
+
+# A refused allocation is BRAHMANDA_ERR_OUT_OF_MEMORY with the buffer as it was.
+fn refusals() {
+    test_group("refused memory");
+    var b: BrahmandaBuf;
+    brahmanda_buf_init(&b, 0);
+    assert_eq(_brahmanda_buf_cstr(&b, "kept"), BRAHMANDA_ERR_NONE, "a text to keep");
+    var ptr = b.ptr;
+    var cap = b.cap;
+    fl_fail_after(0);
+    var e = _brahmanda_buf_reserve(&b, cap + 1, 1);
+    fl_fail_after(-1);
+    assert_eq(e, BRAHMANDA_ERR_OUT_OF_MEMORY, "a refusal is the code");
+    assert_eq(b.ptr == ptr && b.cap == cap && holds(&b, "kept") == 1, 1, "... and the buffer is as it was");
+    assert_eq(_brahmanda_buf_reserve(&b, 1099511627777, 1), BRAHMANDA_ERR_OUT_OF_MEMORY, "past the largest size");
+    var wrap = _brahmanda_buf_reserve(&b, 4611686018427387904, 8);
+    assert_eq(wrap, BRAHMANDA_ERR_OUT_OF_MEMORY, "a count whose bytes wrap round");
+    assert_eq(_brahmanda_buf_append(&b, "x", 0 - 1, 1), BRAHMANDA_ERR_NONE, "a negative count appends nothing");
+    assert_eq(holds(&b, "kept"), 1, "... and keeps the text");
+    var err: BrahmandaError;
+    brahmanda_error_init(&err, 0);
+    _brahmanda_invalid_structure(&err, "sigma_r: radius must be positive");
+    var out: BrahmandaBuf;
+    brahmanda_buf_init(&out, 0);
+    assert_eq(_brahmanda_buf_cstr(&out, "before: "), BRAHMANDA_ERR_NONE, "a text before the error's");
+    var before = out.len;
+    fl_fail_after(0);
+    e = brahmanda_error_display(&err, &out);
+    fl_fail_after(-1);
+    assert_eq(e == BRAHMANDA_ERR_OUT_OF_MEMORY && out.len == before, 1, "a display that does not fit leaves `out`");
+    var fresh: BrahmandaError;
+    brahmanda_error_init(&fresh, 0);
+    fl_fail_after(0);
+    e = _brahmanda_computation(&fresh, "context", "detail");
+    fl_fail_after(-1);
+    assert_eq(e == BRAHMANDA_ERR_COMPUTATION && fresh.code == e, 1, "an error without memory keeps its code");
+    assert_eq(fresh.msg.len, 0, "... and an empty message");
+    e = brahmanda_error_display(&fresh, &out);
+    var kind = memeq(out.ptr + before, "computation error: ", out.len - before);
+    assert_eq(e == BRAHMANDA_ERR_NONE && kind == 1, 1, "... whose display is the kind");
+    brahmanda_error_drop(&fresh);
+    brahmanda_error_drop(&err);
+    brahmanda_buf_drop(&out);
+    brahmanda_buf_drop(&b);
+    return 0;
+}
+
+# The texts a buffer is given: an integer, Rust's `{}` and `{:?}` of an f64.
+fn texts() {
+    test_group("numbers as text");
+    var b: BrahmandaBuf;
+    brahmanda_buf_init(&b, 0);
+    var e = _brahmanda_buf_int(&b, 0 - 9223372036854775807 - 1);
+    assert_eq(holds(&b, "-9223372036854775808"), 1, "the least i64");
+    b.len = 0;
+    e = _brahmanda_buf_display(&b, 1.0) | _brahmanda_buf_cstr(&b, " ") | _brahmanda_buf_debug(&b, 1.0);
+    e = e | _brahmanda_buf_cstr(&b, " ") | _brahmanda_buf_debug(&b, 0.00001) | _brahmanda_buf_cstr(&b, " ");
+    e = e | _brahmanda_buf_debug(&b, 10000000000000000.0);
+    assert_eq(e == BRAHMANDA_ERR_NONE && holds(&b, "1 1.0 1e-5 1e16") == 1, 1, "{} and {:?}");
+    brahmanda_buf_drop(&b);
+    return 0;
+}
+
+# A region hands out pieces from blocks of its own and gives them all back at once.
+fn regions() {
+    test_group("regions");
+    var r: BrahmandaRegion;
+    _brahmanda_region_init(&r);
+    var first = _brahmanda_region_alloc(&r, 24);
+    var big = _brahmanda_region_alloc(&r, 10000);
+    assert_eq(first != 0 && big != 0 && (first & 7) == 0 && (big & 7) == 0, 1, "8-aligned pieces");
+    memset(big, 1, 10000);
+    var odd = _brahmanda_region_alloc(&r, 20);
+    var after = _brahmanda_region_alloc(&r, 8);
+    assert_eq(odd != 0 && (after & 7) == 0 && after - odd == 24, 1, "a piece after an odd size is still 8-aligned");
+    var moved = _brahmanda_region_realloc(&r, first, 24, 48);
+    assert_eq(moved != 0 && moved != first, 1, "a grown piece is a new one");
+    assert_eq(_brahmanda_region_alloc(&r, 0), 0, "a piece of no bytes is none");
+    fl_fail_after(0);
+    var none = _brahmanda_region_alloc(&r, 100000);
+    fl_fail_after(-1);
+    assert_eq(none == 0 && r.refused == 1, 1, "a block refused is noted");
+    _brahmanda_region_drop(&r);
+    assert_eq(r.block == 0 && r.refused == 0, 1, "dropped, it is empty");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    var live = fl_live_count();
+    reuse();
+    refusals();
+    texts();
+    regions();
+    test_group("what is left");
+    assert_eq(fl_live_count(), live, "no block is left behind");
+    assert_eq(fl_poison_violations(), 0, "nothing was written outside a block or after its free");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

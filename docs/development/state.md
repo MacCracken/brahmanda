@@ -23,11 +23,42 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M0 part 4b: P4 over linear power and halos | done 2026-12-21 (ae71a41, and the n_s decision after it) |
 | M0 part 4c: P4 over the web, galaxies, Halofit and the angular functions; K = 16 | done 2026-12-21 (4711602) |
 | M0 part 4d: P5, P6, the `__float128` reference, `gates.sh` and the ledgers | done 2026-12-21 (b7df262). **M0 is complete** |
-| M1 part 1: the constants, the math primitives, a number's text; the first bundle; the golden replay | done 2026-12-21, awaiting the maintainer's commit |
-| M1 part 2: owned buffers, the errors with Rust's text, the JSON parts, logging; M1's close | next |
-| M2–M7 | — |
+| M1 part 1: the constants, the math primitives, a number's text; the first bundle; the golden replay | done 2026-12-21 (4861884) |
+| M1 part 2: owned buffers, the errors with Rust's text, the JSON parts, logging; M1's close | done 2026-12-21, awaiting the maintainer's commit. **M1 is complete** |
+| M2 Cosmology and background | next |
+| M3–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M1 part 2, 2026-12-21: M1 is complete
+
+- **`src/owned.cyr`**: `BrahmandaBuf`, an owned growable buffer whose refused allocation is a code, and `BrahmandaRegion`, scratch memory
+  given back at once (falak 2.1.1's, with its repair for a buffer used for text and then longer elements).
+- **`src/error.cyr`**: the codes, 1.0.1's five variants and the port's three; `BrahmandaError` with Rust's Display text, which the golden
+  rows read from the spec's own `#[error("…")]` attributes and compare byte for byte; `brahmanda_require_finite`,
+  `brahmanda_require_all_finite` and `brahmanda_ensure_finite`; and the four constructors every module calls, each with its event.
+- **`src/logging.cyr`**, under `-D BRAHMANDA_LOGGING`: `brahmanda_log_init` and `_with_level`, which read `BRAHMANDA_LOG`; the span
+  helper later modules call; and 1.0.1's six error events, as tracing-subscriber writes their fields. Events wait for an init, as 1.0.1's
+  wait for a subscriber, so a program built with the flag prints nothing until it asks. One level serves the whole library (sakshi's).
+- **`src/json.cyr`**: the parts of the seven codecs: names, f64s, records of f64s by their shape, unit variants, and serde's reading rules.
+- **The golden replay** is at 14,282 rows on the three targets: `error` (612), `json` (2,189) and `logging` (554) join the three of part 1.
+  `json` reads and writes back records and enums through stand-in codecs in `tests/parity_json.cyr` until their modules land; `logging`
+  is replayed by `tests/logging.tcyr`, with the spans and the six events' texts.
+- **New suites**: `tests/buffers.tcyr`, `tests/foundation.tcyr`, `tests/logging.tcyr`; and `tests/json.fcyr`, 60,000 damaged documents, a
+  quarter of them with memory that runs out, none leaving a block behind.
+- **Planted faults**: 50. Thirteen were missed at first: one no longer applied, two change no result (the bytes a growing buffer copies
+  are clamped to its old block, and its growth is doubled, which only saves copies), and ten were gaps, each closed by a test written for
+  it (a buffer whose elements fit its count but not its bytes, an 8-aligned piece after an odd one, one error record reused, a negative
+  count, the last of several values, a 9-byte name that is not `brahmanda`, an event that runs out of memory part-way, and three JSON
+  promises on a failure).
+- **ADR 003 rows 42–47**: an error without memory, what serde reads and the port refuses, a refusal's message, one log level, an event's
+  text, and a count. ADR 006 has P5's result.
+- **M1 closes** with its surface at 26 of 26. It has none of 1.0.1's tests or benches. `LANDED` is M1.
+- **The gate**: every gate passed, 52 steps in 209 s. The bundle builds and runs alone on the three targets with logging and
+  without, and `BRAHMANDA_LOG` reaches it; coverage is 12 of 12 public functions; the suites give the same output with the spans and
+  events compiled in. Two steps are SKIPped by name: `doc_code.py` (the first guide that shows a call) and the examples (M7). The bench
+  of the primitives keeps its arguments on the heap: sakshi's statics, unused there, had pushed it past the compiler's large-data
+  advisory.
 
 ### M1 part 1, 2026-12-21
 
@@ -199,14 +230,15 @@ The probes' records are in [`port-parity.md`](port-parity.md).
 
 ## Tests
 
-132 assertions in 3 suites (99 on `special`, 27 on `mathx`, 6 in the replay, whose 10,927 golden rows count as one each), the fuzz
-harness and the primitives' bench. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts
+6 suites: `special` (99 assertions), `mathx` (27), `buffers` (33), `foundation` (20), `logging` (94, and the 554 level rows) and the
+replay (13,728 golden rows on the three targets); 2 fuzz harnesses (200,000 rounds of the primitives, 60,000 JSON documents) and the
+primitives' bench. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts
 for 1 of 343 tests (198 unit, 74 integration, 71 doc), the Simpson helper's, not carried; 0 of 25 benches; 0 of 1 example. None is due before M2.
 
 ## Dependencies
 
-hisab 3.6.0, by tag and lock. stdlib: string, fmt, alloc, vec, str, syscalls, io, math, ganita, fnptr, result, atomic, bayan and
-float_text (bayan brings hashseed and slice); for tests, assert, bench and thread.
+hisab 3.6.0, by tag and lock. stdlib: string, fmt, alloc, vec, str, syscalls, io, math, ganita, fnptr, result, atomic, bayan,
+float_text, freelist and sakshi (bayan brings hashseed and slice); for tests, assert, bench and thread.
 
 ## Consumers
 
@@ -215,7 +247,7 @@ done (plan §11).
 
 ## Next
 
-M1 part 2: `owned.cyr` (falak 2.1.1's, with `tests/buffers.tcyr`), `error.cyr` with Rust's text, the JSON parts, `logging.cyr` with
-sakshi, and M1's close: its surface whole and `LANDED` = M1.
+M2, Cosmology and background (plan §7), in two parts: the parameter record, presets (R16, R17) and filters, with `Cosmology`'s JSON;
+then E(z), dark energy, growth, distances and times (R2, R3, R8, R9, R20). The first Rust tests and bench twins come due.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

@@ -1,0 +1,265 @@
+# json.fcyr — damaged JSON through the parts of src/json.cyr, and damaged BRAHMANDA_LOG lists through src/logging.cyr,
+# under `cyrius fuzz --poison=ab --bounds`.
+#
+# Each input is a document with a few bytes changed, cut short, or random bytes. A document that is read is written back
+# and read again to the same bytes; a refused one gives a reason and leaves the output as it was; and neither leaves a
+# block behind. One input in four is read with memory that runs out. Values are parity.tcyr's. (falak 2.0.1's
+# tests/json.fcyr, for brahmanda's forms: a record of f64s, one with an enum field, a unit enum and an f64.)
+
+#define BRAHMANDA_LOGGING
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+
+const ROUNDS = 60000;
+const ROOM = 600;
+const FORMS = 5;
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var read = 0;
+var short_of = 0;
+var logs = 0;
+
+# The next pseudo-random integer in 0 to n - 1 (xorshift64*).
+fn below(n): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return ((state * 0x2545F4914F6CDD1D) >> 1) % n;
+}
+
+# Counts a broken promise, and says which the first few times.
+fn expect(held, what: cstring): i64 {
+    if (held == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 10) { println(what); }
+    return 0;
+}
+
+# The documents of each form to start from, two each, and then BRAHMANDA_LOG's.
+fn seed(k): cstring {
+    match k {
+        0 => { return "{\"m_vir_msun\":1e12,\"r_vir_kpc\":206.5,\"r_s_kpc\":20.65,\"concentration\":10.0}"; }
+        1 => { return " [1.5,-2.25e-3,0.1 , 5e-324] "; }
+        2 => {
+            return "{\"hubble_type\":\"Spiral\",\"stellar_mass_msun\":5e10,\"effective_radius_kpc\":3.5,"
+                + "\"sersic_index\":1,\"velocity_dispersion_km_s\":120.0,\"x\":[{\"a\":[]},1e999]}";
+        }
+        3 => { return "[\"BarredSpiral\",1e300,5e-324,-0.0,4]"; }
+        4 => {
+            return "{\"h\":0.674,\"omega_m\":0.315,\"omega_b\":0.049,\"omega_k\":0.0,\"omega_r\":9.14e-5,\"n_s\":0.965,"
+                + "\"sigma_8\":0.811,\"w0\":-1.0,\"wa\":0.0,\"t_cmb\":2.725,\"h0_si\":2.18e-18,\"\":{\"\":1,\"\":2}}";
+        }
+        5 => { return "[0.7,0.3,0.05,0,0,1,0.8,-1,0,2.7]"; }
+        6 => { return "\"Elliptical\""; }
+        7 => { return " {\"Irregular\" : null} "; }
+        8 => { return " -0 "; }
+        9 => { return "1.7976931348623157e308"; }
+        10 => { return "debug,brahmanda=warn,,05"; }
+        _ => { return ",brahmanda,Off,brahmanda=+3,brahmanda="; }
+    }
+    return "";
+}
+
+# HubbleType's variant names.
+#must_use
+#pure
+fn hubble_name(k): cstring {
+    match k {
+        0 => { return "Elliptical"; }
+        1 => { return "Lenticular"; }
+        2 => { return "Spiral"; }
+        3 => { return "BarredSpiral"; }
+        _ => { return "Irregular"; }
+    }
+    return "Irregular";
+}
+
+var halo_shape = "m_vir_msun\0r_vir_kpc\0r_s_kpc\0concentration\0";
+var params_shape = "h\0omega_m\0omega_b\0omega_k\0omega_r\0n_s\0sigma_8\0w0\0wa\0t_cmb\0";
+var galaxy_shape = "stellar_mass_msun\0effective_radius_kpc\0sersic_index\0velocity_dispersion_km_s\0";
+
+# Fills `buf`, of `cap` bytes, with an input for `form`: one of its seeds under up to four edits, or one time in eight
+# random bytes. Returns its length.
+fn input(buf, cap, form): i64 {
+    var n = 0;
+    if (below(8) == 0) {
+        n = below(40);
+        var i = 0;
+        while (i < n) {
+            store8(buf + i, below(256));
+            i = i + 1;
+        }
+        return n;
+    }
+    var s = seed(2 * form + below(2));
+    n = strlen(s);
+    memcpy(buf, s, n);
+    var edits = below(5);
+    while (edits > 0) {
+        var at = below(n + 1);
+        var what = below(4);
+        var c = below(256);
+        if (below(4) > 0) { c = load8("{}[]:,\"\\0123456789.eE+-ntua= \t" + below(31)); }
+        if (what == 0 && at < n) { store8(buf + at, c); }
+        if (what == 1 && at < n) {
+            memmove(buf + at, buf + at + 1, n - at - 1);
+            n = n - 1;
+        }
+        if (what == 2 && n < cap) {
+            memmove(buf + at + 1, buf + at, n - at);
+            store8(buf + at, c);
+            n = n + 1;
+        }
+        if (what == 3 && below(4) == 0) { n = at; }
+        edits = edits - 1;
+    }
+    return n;
+}
+
+# Reads the `n` bytes at `p` as `form` and, when they are read, writes the value to `out`. Returns the read's code.
+fn through(form, p, n, err: *BrahmandaError, out: *BrahmandaBuf): i64 {
+    var e = BRAHMANDA_ERR_NONE;
+    if (form == 0 || form == 2) {                             # a record of f64s
+        var shape = halo_shape;
+        if (form == 2) { shape = params_shape; }
+        var rec: f64[13];
+        var c = 0;
+        while (c < 13) {
+            rec[c] = 7.0;
+            c = c + 1;
+        }
+        e = _brahmanda_json_read_record(&rec, shape, p, n, err);
+        if (e != BRAHMANDA_ERR_NONE) {
+            c = 0;
+            while (c < 13) {
+                expect(rec[c] == 7.0, "a refused record is as it was");
+                c = c + 1;
+            }
+            return e;
+        }
+        return e | _brahmanda_json_put_record(out, &rec, shape);
+    }
+    if (form == 3) {                                          # a unit enum
+        var k = 77;
+        e = _brahmanda_json_read_variant(&k, p, n, err, &hubble_name, 5);
+        if (e != BRAHMANDA_ERR_NONE) {
+            expect(k == 77, "a refused variant leaves the word");
+            return e;
+        }
+        return e | _brahmanda_json_write_variant(k, &hubble_name, 5, out, BRAHMANDA_ERR_INVALID_GALAXY);
+    }
+    var r: BrahmandaJson;
+    var v = _brahmanda_json_open(&r, p, n, err);
+    var wrote = BRAHMANDA_ERR_NONE;
+    if (form == 4) {                                          # an f64 alone
+        wrote = _brahmanda_json_put_f64(out, _brahmanda_json_f64(&r, v));
+    } else {                                                  # a record with an enum field
+        v = _brahmanda_json_struct(&r, v, 5);
+        var kind = _brahmanda_json_variant(&r, _brahmanda_json_field(&r, v, 0, "hubble_type"), &hubble_name, 5);
+        wrote = _brahmanda_buf_cstr(out, "{") | _brahmanda_json_put_key(out, "hubble_type");
+        if (r.code == BRAHMANDA_ERR_NONE) {
+            wrote = wrote | _brahmanda_json_write_variant(kind, &hubble_name, 5, out, BRAHMANDA_ERR_INVALID_GALAXY);
+        }
+        var shape = galaxy_shape;
+        var k = 0;
+        while (k < 4) {
+            var x: f64 = _brahmanda_json_f64(&r, _brahmanda_json_field(&r, v, k + 1, shape));
+            wrote = wrote | _brahmanda_json_put_key(out, shape) | _brahmanda_json_put_f64(out, x);
+            shape = shape + strlen(shape) + 1;
+            k = k + 1;
+        }
+        wrote = wrote | _brahmanda_buf_cstr(out, "}");
+    }
+    e = _brahmanda_json_close(&r);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    return wrote;
+}
+
+# BRAHMANDA_LOG's reader on the `n` bytes at `p`: a level or a refusal, which an empty item before or after does not
+# change. The lenient reading always gives a level, and the strict one's when that has an item.
+fn round_log(p, n): i64 {
+    var level = _brahmanda_log_list(p, n, 0);
+    expect(level >= -1 && level <= SK_TRACE, "a level or a refusal");
+    var more[ROOM + 8];
+    store8(&more, 44);
+    memcpy(&more + 1, p, n);
+    store8(&more + 1 + n, 44);
+    expect(_brahmanda_log_list(&more, n + 2, 0) == level, "the same with commas around it");
+    var lenient = _brahmanda_log_list(p, n, 1);
+    expect(lenient >= 0 && lenient <= SK_TRACE, "a default always gives a level");
+    expect(level < 1 || lenient == level, "... and the same one where the list is understood");
+    if (level > 0) { logs = logs + 1; }
+    return 0;
+}
+
+# One input: read, written, read again and written again.
+fn round(form, p, n, starve): i64 {
+    var err: BrahmandaError;
+    var first: BrahmandaBuf;
+    var second: BrahmandaBuf;
+    var live = fl_live_count();
+    brahmanda_error_init(&err, 0);
+    brahmanda_buf_init(&first, 0);
+    brahmanda_buf_init(&second, 0);
+    if (starve >= 0) { fl_fail_after(starve); }
+    var e = through(form, p, n, &err, &first);
+    fl_fail_after(-1);
+    if (e == BRAHMANDA_ERR_NONE) {
+        read = read + 1;
+        expect(err.code == BRAHMANDA_ERR_NONE, "a document that is read gives no reason");
+        expect(through(form, first.ptr, first.len, 0, &second) == BRAHMANDA_ERR_NONE, "what is written is read");
+        expect(first.len == second.len && memeq(first.ptr, second.ptr, first.len) == 1, "... to the same bytes");
+    } elif (starve >= 0 && e == BRAHMANDA_ERR_OUT_OF_MEMORY) {
+        short_of = short_of + 1;
+    } else {
+        expect(e == BRAHMANDA_ERR_DESERIALIZE && err.code == e, "a refusal is one of the document");
+        expect(starve >= 0 || err.msg.len > 0, "... and gives its reason");
+    }
+    brahmanda_error_drop(&err);
+    brahmanda_buf_drop(&first);
+    brahmanda_buf_drop(&second);
+    expect(fl_live_count() == live, "no block is left behind");
+    return 0;
+}
+
+# Runs the rounds; a promise that was broken fails the harness.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    var buf[ROOM];
+    var k = 0;
+    while (k < ROUNDS) {
+        var form = k % FORMS;
+        var n = input(&buf, ROOM, form);
+        var starve = -1;
+        if (below(4) == 0) { starve = below(12); }
+        round(form, &buf, n, starve);
+        n = input(&buf, ROOM, FORMS);
+        round_log(&buf, n);
+        k = k + 1;
+    }
+    expect(read > ROUNDS / 10 && short_of > ROUNDS / 100 && logs > ROUNDS / 10, "every way through was taken");
+    expect(fl_poison_violations() == 0, "nothing was written outside a block or after its free");
+    print("fuzz: ", 6);
+    print_num(ROUNDS);
+    print(" documents, ", 12);
+    print_num(read);
+    print(" read, ", 7);
+    print_num(short_of);
+    print(" out of memory, ", 16);
+    print_num(bad);
+    println(" promises broken");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

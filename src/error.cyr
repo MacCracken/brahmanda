@@ -1,0 +1,292 @@
+# error.cyr — brahmanda's errors (D8): a code for the program, and the text Rust 1.0.1's `BrahmandaError` carries.
+# own: 1.0.1's error.rs has no number; a record that holds no value holds 0
+#
+# A fallible function returns a code, BRAHMANDA_ERR_NONE when it succeeded, and takes an `err: *BrahmandaError`, which
+# may be 0, for the text: `var e = brahmanda_require_finite(x, "nfw_density", &err);`. It writes to `err` only when it
+# fails. Codes 1 to 5 are 1.0.1's variants in order; the rest are the port's own. They are append-only and never
+# renumbered. As in 1.0.1, each error is made by one helper here, which also emits its event when the library is built
+# with -D BRAHMANDA_LOGGING (src/logging.cyr). (falak 2.0.1's src/error.cyr.)
+
+enum BrahmandaErrorCode {
+    BRAHMANDA_ERR_NONE = 0;
+    # A galaxy parameter is out of its domain.
+    BRAHMANDA_ERR_INVALID_GALAXY = 1;
+    # A cosmological or structure parameter is out of its domain.
+    BRAHMANDA_ERR_INVALID_STRUCTURE = 2;
+    # An iteration did not converge.
+    BRAHMANDA_ERR_CONVERGENCE_FAILED = 3;
+    # A computation failed: a result that is not finite, or an integral that is not.
+    BRAHMANDA_ERR_COMPUTATION = 4;
+    # An input is a NaN or an infinity.
+    BRAHMANDA_ERR_NON_FINITE = 5;
+    # An allocation was refused, where Rust aborts the process.
+    BRAHMANDA_ERR_OUT_OF_MEMORY = 6;
+    # A JSON document was malformed or did not fit the type.
+    BRAHMANDA_ERR_DESERIALIZE = 7;
+    # A caller's buffer was too small for the result.
+    BRAHMANDA_ERR_BUFFER_TOO_SMALL = 8;
+}
+
+# An error: its code, the iterations of a BRAHMANDA_ERR_CONVERGENCE_FAILED, the value of a BRAHMANDA_ERR_NON_FINITE, and
+# its message's bytes, which for a BRAHMANDA_ERR_NON_FINITE name what had the value. Call brahmanda_error_init on a new
+# record before anything else (a struct local starts with whatever the stack held), and brahmanda_error_drop when done
+# with it.
+struct BrahmandaError { code; iterations; value: f64; msg: BrahmandaBuf; }
+
+# Makes `err` no error, its text to come from the Allocator `owner` (0: the freelist). It frees nothing.
+fn brahmanda_error_init(err: *BrahmandaError, owner): i64 {
+    _brahmanda_error_mark(err, BRAHMANDA_ERR_NONE);
+    return brahmanda_buf_init(_brahmanda_error_msg(err), owner);
+}
+
+# Frees the message and makes `err` no error.
+fn brahmanda_error_drop(err: *BrahmandaError): i64 {
+    _brahmanda_error_mark(err, BRAHMANDA_ERR_NONE);
+    return brahmanda_buf_drop(_brahmanda_error_msg(err));
+}
+
+# The message's buffer inside `err`.
+#must_use
+fn _brahmanda_error_msg(err: *BrahmandaError): *BrahmandaBuf {
+    var p = err;
+    return p + offsetof(BrahmandaError, msg);
+}
+
+# Gives `err` the code, and none of the rest of what it held but its message.
+fn _brahmanda_error_mark(err: *BrahmandaError, code): i64 {
+    err.code = code;
+    err.iterations = 0;
+    err.value = 0.0;
+    return code;
+}
+
+# Makes `err` the error `code` with the `n` bytes at `p` as its message, as `BrahmandaError::Computation(text)` does in
+# Rust. Returns `code`, so a function can end `return brahmanda_error_set(err, …);`. `err` may be 0. A message that
+# cannot be allocated is left empty: the code, which is what a program acts on, stands (ADR 003). A convergence error's
+# `iterations` and a non-finite one's `value` are the caller's to set after it.
+fn brahmanda_error_set(err: *BrahmandaError, code, p, n): i64 {
+    if (err == 0) { return code; }
+    var m: *BrahmandaBuf = _brahmanda_error_msg(err);
+    _brahmanda_error_mark(err, code);
+    m.len = 0;
+    var refused = _brahmanda_buf_append(m, p, n, 1);          # and then the message is still empty
+    return code;
+}
+
+# The name of a code: Rust's variant name for 1 to 5, then the port's own.
+#must_use
+#pure
+fn brahmanda_error_name(code): cstring {
+    match code {
+        BRAHMANDA_ERR_NONE => { return "None"; }
+        BRAHMANDA_ERR_INVALID_GALAXY => { return "InvalidGalaxy"; }
+        BRAHMANDA_ERR_INVALID_STRUCTURE => { return "InvalidStructure"; }
+        BRAHMANDA_ERR_CONVERGENCE_FAILED => { return "ConvergenceFailed"; }
+        BRAHMANDA_ERR_COMPUTATION => { return "Computation"; }
+        BRAHMANDA_ERR_NON_FINITE => { return "NonFinite"; }
+        BRAHMANDA_ERR_OUT_OF_MEMORY => { return "OutOfMemory"; }
+        BRAHMANDA_ERR_DESERIALIZE => { return "Deserialize"; }
+        BRAHMANDA_ERR_BUFFER_TOO_SMALL => { return "BufferTooSmall"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# What a code's Display text says before its message.
+#must_use
+#pure
+fn _brahmanda_error_kind(code): cstring {
+    match code {
+        BRAHMANDA_ERR_NONE => { return "no error"; }
+        BRAHMANDA_ERR_INVALID_GALAXY => { return "invalid galaxy parameter"; }
+        BRAHMANDA_ERR_INVALID_STRUCTURE => { return "invalid structure parameter"; }
+        BRAHMANDA_ERR_CONVERGENCE_FAILED => { return "convergence failure after "; }
+        BRAHMANDA_ERR_COMPUTATION => { return "computation error"; }
+        BRAHMANDA_ERR_NON_FINITE => { return "non-finite input in "; }
+        BRAHMANDA_ERR_OUT_OF_MEMORY => { return "out of memory"; }
+        BRAHMANDA_ERR_DESERIALIZE => { return "deserialize error"; }
+        BRAHMANDA_ERR_BUFFER_TOO_SMALL => { return "buffer too small"; }
+        _ => { return "unknown error"; }
+    }
+    return "unknown error";
+}
+
+# Appends the error's text to `out`, as Rust's `{}` writes it: "invalid structure parameter: " and the message, the
+# iterations before a convergence failure's, and the value after what had it. The port's own codes leave out the colon
+# when there is no message. Returns BRAHMANDA_ERR_OUT_OF_MEMORY, with `out` as it was, if the text does not fit.
+#must_use
+fn brahmanda_error_display(err: *BrahmandaError, out: *BrahmandaBuf): i64 {
+    var m: *BrahmandaBuf = _brahmanda_error_msg(err);
+    var before = out.len;
+    var code = err.code;
+    var e = _brahmanda_buf_cstr(out, _brahmanda_error_kind(code));
+    var rust = code > BRAHMANDA_ERR_NONE && code < BRAHMANDA_ERR_NON_FINITE;      # 1.0.1's keep the colon
+    if (code == BRAHMANDA_ERR_CONVERGENCE_FAILED) {
+        e = e | _brahmanda_buf_int(out, err.iterations) | _brahmanda_buf_cstr(out, " iterations: ");
+    } elif (code != BRAHMANDA_ERR_NON_FINITE && (m.len > 0 || rust)) {
+        e = e | _brahmanda_buf_cstr(out, ": ");
+    }
+    e = e | _brahmanda_buf_append(out, m.ptr, m.len, 1);
+    if (code == BRAHMANDA_ERR_NON_FINITE) {
+        e = e | _brahmanda_buf_cstr(out, ": ") | _brahmanda_buf_display(out, err.value);
+    }
+    if (e != BRAHMANDA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# ── building a message ──────────────────────────────────────────────────────────────────────────────────────────────
+
+# Appends `text` with each placeholder replaced by the next of the words a and b. The placeholders are Rust's, but for
+# the two that name a type, which a word does not say: `{}` is an f64 as Rust's `{}` writes it, `{i}` an integer and
+# `{s}` a C string. Any other brace is itself.
+#must_use
+fn _brahmanda_buf_format(out: *BrahmandaBuf, text: cstring, a, b): i64 {
+    var words: i64[2];
+    words[0] = a;
+    words[1] = b;
+    var k = 0;
+    var e = BRAHMANDA_ERR_NONE;
+    var p = text;
+    while (load8(p) != 0) {
+        var n = 0;
+        while (load8(p + n) != 0 && load8(p + n) != 123) { n = n + 1; }
+        e = e | _brahmanda_buf_append(out, p, n, 1);
+        p = p + n;
+        if (load8(p) != 0) {
+            var used = 0;
+            if (k < 2) { used = _brahmanda_buf_placeholder(out, p + 1, words[k]); }
+            if (used < 0) { return BRAHMANDA_ERR_OUT_OF_MEMORY; }
+            if (used == 0) {
+                e = e | _brahmanda_buf_append(out, p, 1, 1);
+            } else {
+                k = k + 1;
+            }
+            p = p + 1 + used;
+        }
+    }
+    return e;
+}
+
+# Appends `word` as the placeholder at `p`, just past its opening brace, says. Returns how many bytes the rest of the
+# placeholder has, 0 when it is none, or -1 when memory is refused.
+#must_use
+fn _brahmanda_buf_placeholder(out: *BrahmandaBuf, p, word): i64 {
+    var x: f64 = word;
+    var e = BRAHMANDA_ERR_NONE;
+    var used = 0;
+    if (load8(p) == 125) {
+        used = 1;
+        e = _brahmanda_buf_display(out, x);
+    } elif (load8(p) == 105 && load8(p + 1) == 125) {
+        used = 2;
+        e = _brahmanda_buf_int(out, word);
+    } elif (load8(p) == 115 && load8(p + 1) == 125) {
+        used = 2;
+        e = _brahmanda_buf_cstr(out, word);
+    }
+    if (e != BRAHMANDA_ERR_NONE) { return -1; }
+    return used;
+}
+
+# Makes `err` the error `code` with the message that `text` gives, its placeholders replaced by a and b, as
+# _brahmanda_buf_format does. `err` may be 0. Returns `code`.
+fn _brahmanda_fail(err: *BrahmandaError, code, text: cstring, a, b): i64 {
+    brahmanda_error_set(err, code, 0, 0);
+    if (err != 0) {
+        var m: *BrahmandaBuf = _brahmanda_error_msg(err);
+        if (_brahmanda_buf_format(m, text, a, b) != BRAHMANDA_ERR_NONE) { m.len = 0; }
+    }
+    return code;
+}
+
+# ── the errors of error.rs, each with its event ─────────────────────────────────────────────────────────────────────
+
+# BRAHMANDA_ERR_NON_FINITE for an input `value` that is not finite: 1.0.1's non_finite_input.
+fn _brahmanda_non_finite_input(err: *BrahmandaError, value: f64, context: cstring): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_event(SK_WARN, "brahmanda::error", "non-finite input rejected", "context", context, "!value",
+      load64(&value));
+    #endif
+    brahmanda_error_set(err, BRAHMANDA_ERR_NON_FINITE, context, strlen(context));
+    if (err != 0) { err.value = value; }
+    return BRAHMANDA_ERR_NON_FINITE;
+}
+
+# BRAHMANDA_ERR_COMPUTATION "<context>: result is <value>": 1.0.1's non_finite_result.
+fn _brahmanda_non_finite_result(err: *BrahmandaError, value: f64, context: cstring): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_event(SK_ERROR, "brahmanda::error", "computation produced a non-finite result", "context", context,
+      "!value", load64(&value));
+    #endif
+    return _brahmanda_fail(err, BRAHMANDA_ERR_COMPUTATION, "{s}: result is {}", context, value);
+}
+
+# BRAHMANDA_ERR_INVALID_STRUCTURE with `reason` as its message: 1.0.1's invalid_structure.
+fn _brahmanda_invalid_structure(err: *BrahmandaError, reason: cstring): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_event(SK_WARN, "brahmanda::error", "invalid structure parameter", "reason", reason, 0, 0);
+    #endif
+    return brahmanda_error_set(err, BRAHMANDA_ERR_INVALID_STRUCTURE, reason, strlen(reason));
+}
+
+# BRAHMANDA_ERR_INVALID_GALAXY with `reason` as its message: 1.0.1's invalid_galaxy.
+fn _brahmanda_invalid_galaxy(err: *BrahmandaError, reason: cstring): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_event(SK_WARN, "brahmanda::error", "invalid galaxy parameter", "reason", reason, 0, 0);
+    #endif
+    return brahmanda_error_set(err, BRAHMANDA_ERR_INVALID_GALAXY, reason, strlen(reason));
+}
+
+# BRAHMANDA_ERR_COMPUTATION "<context>: <detail>": 1.0.1's computation.
+fn _brahmanda_computation(err: *BrahmandaError, context: cstring, detail: cstring): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_event(SK_ERROR, "brahmanda::error", "computation failed", "context", context, "%detail", detail);
+    #endif
+    return _brahmanda_fail(err, BRAHMANDA_ERR_COMPUTATION, "{s}: {s}", context, detail);
+}
+
+# BRAHMANDA_ERR_CONVERGENCE_FAILED after `iterations`, with `detail` as its message: 1.0.1's not_converged.
+fn _brahmanda_not_converged(err: *BrahmandaError, iterations, detail: cstring): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_event(SK_ERROR, "brahmanda::error", "iteration did not converge", "#iterations", iterations, "detail",
+      detail);
+    #endif
+    brahmanda_error_set(err, BRAHMANDA_ERR_CONVERGENCE_FAILED, detail, strlen(detail));
+    if (err != 0) { err.iterations = iterations; }
+    return BRAHMANDA_ERR_CONVERGENCE_FAILED;
+}
+
+# ── the checks of error.rs ──────────────────────────────────────────────────────────────────────────────────────────
+
+# BRAHMANDA_ERR_NONE when `value` is finite, or BRAHMANDA_ERR_NON_FINITE, which names `context` and the value. For
+# inputs.
+fn brahmanda_require_finite(value: f64, context: cstring, err: *BrahmandaError): i64 {
+    if (_brahmanda_is_finite(value) == 1) { return BRAHMANDA_ERR_NONE; }
+    return _brahmanda_non_finite_input(err, value, context);
+}
+
+# The same for the `n` f64s at `values`, for the first of them that is not finite. A negative `n` is
+# BRAHMANDA_ERR_INVALID_STRUCTURE, where Rust's slice cannot have one.
+fn brahmanda_require_all_finite(values, n, context: cstring, err: *BrahmandaError): i64 {
+    if (n < 0) { return _brahmanda_invalid_structure(err, "require_all_finite: a count must not be negative"); }
+    var k = 0;
+    while (k < n) {
+        # A NaN and an infinity have every bit of the exponent set. This is on the way of every call that checks its
+        # input.
+        if ((load64(values + 8 * k) & 0x7FF0000000000000) == 0x7FF0000000000000) {
+            var x: f64 = load64(values + 8 * k);
+            return _brahmanda_non_finite_input(err, x, context);
+        }
+        k = k + 1;
+    }
+    return BRAHMANDA_ERR_NONE;
+}
+
+# Puts `value` at `out` when it is finite. Otherwise BRAHMANDA_ERR_COMPUTATION, which names `context` and the value,
+# with the f64 at `out` as it was. For results: an overflow, or 0/0. Every function that can fail ends with it, so a
+# success never carries a NaN or an infinity.
+fn brahmanda_ensure_finite(out, value: f64, context: cstring, err: *BrahmandaError): i64 {
+    if (_brahmanda_is_finite(value) == 0) { return _brahmanda_non_finite_result(err, value, context); }
+    store64(out, load64(&value));
+    return BRAHMANDA_ERR_NONE;
+}

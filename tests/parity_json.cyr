@@ -1,0 +1,173 @@
+# parity_json.cyr — how tests/parity.tcyr replays the golden module `json`: what serde_json writes, and what it reads.
+#
+# A document is read by the port and written back, and the text must be the row's. 1.0.1's types have their codecs
+# written out here from the parts of src/json.cyr, in every form a codec takes, until their modules land: a record of
+# f64s by its shape, GalaxyProperties with its enum field, and the four unit enums by their variant names. When a type's
+# module lands, its own codec takes the place of the one here. (falak 2.0.1's tests/parity_json.cyr.)
+
+# The shapes of the records of f64s: their fields' names in order, each with a NUL after it.
+var _par_halo_shape = "m_vir_msun\0r_vir_kpc\0r_s_kpc\0concentration\0";
+var _par_params_shape = "h\0omega_m\0omega_b\0omega_k\0omega_r\0n_s\0sigma_8\0w0\0wa\0t_cmb\0";
+
+# The variant names of 1.0.1's four unit enums, as serde writes them.
+#must_use
+#pure
+fn _par_filter_name(k): cstring {
+    match k {
+        0 => { return "TopHat"; }
+        1 => { return "Gaussian"; }
+        _ => { return "SharpK"; }
+    }
+    return "SharpK";
+}
+
+#must_use
+#pure
+fn _par_hubble_name(k): cstring {
+    match k {
+        0 => { return "Elliptical"; }
+        1 => { return "Lenticular"; }
+        2 => { return "Spiral"; }
+        3 => { return "BarredSpiral"; }
+        _ => { return "Irregular"; }
+    }
+    return "Irregular";
+}
+
+#must_use
+#pure
+fn _par_web_name(k): cstring {
+    match k {
+        0 => { return "Node"; }
+        1 => { return "Filament"; }
+        2 => { return "Sheet"; }
+        _ => { return "Void"; }
+    }
+    return "Void";
+}
+
+#must_use
+#pure
+fn _par_hessian_name(k): cstring {
+    match k {
+        0 => { return "Blob"; }
+        1 => { return "Filament"; }
+        2 => { return "Wall"; }
+        _ => { return "Background"; }
+    }
+    return "Background";
+}
+
+# GalaxyProperties' fields after its first, which is the HubbleType.
+var _par_galaxy_shape = "stellar_mass_msun\0effective_radius_kpc\0sersic_index\0velocity_dispersion_km_s\0";
+
+# GalaxyProperties from the `len` bytes at `p`, written to `out`: the read's code.
+fn _par_galaxy(p, len, err: *BrahmandaError, out: *BrahmandaBuf): i64 {
+    var r: BrahmandaJson;
+    var v = _brahmanda_json_struct(&r, _brahmanda_json_open(&r, p, len, err), 5);
+    var kind = _brahmanda_json_variant(&r, _brahmanda_json_field(&r, v, 0, "hubble_type"), &_par_hubble_name, 5);
+    var cells: f64[4];
+    var shape = _par_galaxy_shape;
+    var k = 0;
+    while (k < 4) {
+        var x: f64 = _brahmanda_json_f64(&r, _brahmanda_json_field(&r, v, k + 1, shape));
+        cells[k] = x;
+        shape = shape + strlen(shape) + 1;
+        k = k + 1;
+    }
+    var e = _brahmanda_json_close(&r);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var before = out.len;
+    e = _brahmanda_buf_cstr(out, "{") | _brahmanda_json_put_key(out, "hubble_type");
+    e = e | _brahmanda_json_write_variant(kind, &_par_hubble_name, 5, out, BRAHMANDA_ERR_INVALID_GALAXY);
+    shape = _par_galaxy_shape;
+    k = 0;
+    while (k < 4) {
+        e = e | _brahmanda_json_put_key(out, shape) | _brahmanda_json_put_f64(out, cells[k]);
+        shape = shape + strlen(shape) + 1;
+        k = k + 1;
+    }
+    e = e | _brahmanda_buf_cstr(out, "}");
+    if (e != BRAHMANDA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# A unit enum of `count` variants, named by `name`, from the `len` bytes at `p`, written to `out`: the read's code.
+fn _par_variant(p, len, err: *BrahmandaError, out: *BrahmandaBuf, name, count): i64 {
+    var k = 0;
+    var e = _brahmanda_json_read_variant(&k, p, len, err, name, count);
+    if (e == BRAHMANDA_ERR_NONE) {
+        e = _brahmanda_json_write_variant(k, name, count, out, BRAHMANDA_ERR_INVALID_STRUCTURE);
+    }
+    return e;
+}
+
+# A record of f64s of `shape` from the `len` bytes at `p`, written to `out`: the read's code.
+fn _par_record(p, len, err: *BrahmandaError, out: *BrahmandaBuf, shape): i64 {
+    var cells: f64[13];
+    var e = _brahmanda_json_read_record(&cells, shape, p, len, err);
+    if (e == BRAHMANDA_ERR_NONE) { e = _brahmanda_json_put_record(out, &cells, shape); }
+    return e;
+}
+
+# Reads the `len` bytes at `p` as a type and writes it to `out`: (1, the read's code), or (0, 0) for a type that is not
+# here.
+fn _par_codec(ty, n, p, len, err: *BrahmandaError, out: *BrahmandaBuf): (i64, i64) {
+    if (_par_eq(ty, n, "HaloProperties") == 1) { return (1, _par_record(p, len, err, out, _par_halo_shape)); }
+    if (_par_eq(ty, n, "CosmologyParams") == 1) { return (1, _par_record(p, len, err, out, _par_params_shape)); }
+    if (_par_eq(ty, n, "GalaxyProperties") == 1) { return (1, _par_galaxy(p, len, err, out)); }
+    if (_par_eq(ty, n, "FilterFunction") == 1) { return (1, _par_variant(p, len, err, out, &_par_filter_name, 3)); }
+    if (_par_eq(ty, n, "HubbleType") == 1) { return (1, _par_variant(p, len, err, out, &_par_hubble_name, 5)); }
+    if (_par_eq(ty, n, "WebEnvironment") == 1) { return (1, _par_variant(p, len, err, out, &_par_web_name, 4)); }
+    if (_par_eq(ty, n, "HessianMorphology") == 1) { return (1, _par_variant(p, len, err, out, &_par_hessian_name, 4)); }
+    return (0, 0);
+}
+
+# Records a refused document, by the code in its error record, which must say why.
+fn _par_got_refusal(e, err: *BrahmandaError): i64 {
+    var name = "no reason given";
+    if (err.code == e && err.msg.len > 0) { name = brahmanda_error_name(e); }
+    return _par_got_bytes(69, name, strlen(name));
+}
+
+# What serde_json reads, `from_str<T>`: an f64, or a document of a type written back.
+fn _par_json_read(fp, n, err: *BrahmandaError, out: *BrahmandaBuf): i64 {
+    if (n < 23 || memeq(fp, "serde_json::from_str<", 21) == 0) { return 0; }
+    var len = 0;
+    var p = _par_in_text(0, &len);
+    var e = BRAHMANDA_ERR_NONE;
+    var ty = fp + 21;
+    if (_par_eq(ty, n - 22, "f64") == 1) {
+        var r: BrahmandaJson;
+        var x: f64 = _brahmanda_json_f64(&r, _brahmanda_json_open(&r, p, len, err));
+        e = _brahmanda_json_close(&r);
+        if (e == BRAHMANDA_ERR_NONE) { _par_got_f(x); }
+    } else {
+        var known, code = _par_codec(ty, n - 22, p, len, err, out);
+        if (known == 0) { return 0; }
+        e = code;
+        if (e == BRAHMANDA_ERR_NONE) { _par_got_buf(out); }
+    }
+    if (e != BRAHMANDA_ERR_NONE) { _par_got_refusal(e, err); }
+    return 1;
+}
+
+# json: both ways, each row leaving no block behind.
+fn _par_json(fp, n): i64 {
+    var live = fl_live_count();
+    var err: BrahmandaError;
+    var out: BrahmandaBuf;
+    brahmanda_error_init(&err, 0);
+    brahmanda_buf_init(&out, 0);
+    var known = 0;
+    if (_par_eq(fp, n, "serde_json::to_string<f64>") == 1) {
+        known = 1;
+        if (_brahmanda_json_put_f64(&out, load64(&_par_in_val)) == BRAHMANDA_ERR_NONE) { _par_got_buf(&out); }
+    } else {
+        known = _par_json_read(fp, n, &err, &out);
+    }
+    brahmanda_error_drop(&err);
+    brahmanda_buf_drop(&out);
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return known;
+}
