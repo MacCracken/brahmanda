@@ -1,0 +1,91 @@
+# web.bcyr — the twins of 1.0.1's criterion benches of the cosmic web and galaxies (port plan §8), each called as
+# criterion called it, on σ's functions with A_s already kept. docs/benchmarks-rust-v-cyrius.md reads them against a
+# floor, the same loop with no call.
+# rust benches/benchmarks.rs: sersic_profile, classify_hessian_morphology, minkowski_functionals, stellar_mass_density
+# rust benches/benchmarks.rs: slow/void_abundance_svdw
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+include "src/halo_data.cyr"
+include "src/halo.cyr"
+include "src/mass_function.cyr"
+include "src/sham.cyr"
+include "src/cosmic_web.cyr"
+include "src/morphology_data.cyr"
+include "src/morphology.cyr"
+
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var sink = 0;
+var args: f64[4];         # the arguments, read from memory as black_box makes criterion's
+
+# One call of bench `which`; 0 is the floor.
+fn call(which, c: *BrahmandaCosmology): i64 {
+    var v: f64[4];
+    v[0] = 0.0;
+    var e = 0;
+    match which {
+        1 => { e = brahmanda_sersic_profile(&v, args[0], args[1], args[2], 0); }
+        2 => { e = brahmanda_classify_hessian_morphology(&v, &args, args[3], 0); }
+        3 => { e = brahmanda_minkowski_functionals(&v, args[0], args[1], args[2], 0); }
+        4 => { e = brahmanda_stellar_mass_density(&v, args[0], c, 0); }
+        5 => { e = brahmanda_void_abundance_svdw(&v, args[0], args[1], c, 0); }
+        _ => { e = 0; }
+    }
+    return e ^ load64(&v);
+}
+
+# Times WINDOWS windows of `calls` calls of bench `which` at the arguments.
+fn measure(name, which, a: f64, b: f64, d: f64, t: f64, c: *BrahmandaCosmology, calls) {
+    args[0] = a;
+    args[1] = b;
+    args[2] = d;
+    args[3] = t;
+    var h = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(h);
+        while (i < calls) {
+            sink = sink ^ call(which, c);
+            i = i + 1;
+        }
+        bench_batch_stop(h, calls);
+        w = w + 1;
+    }
+    bench_report(h);
+    return 0;
+}
+
+# Times the floor, then each twin at criterion's arguments; the integrals take fewer calls.
+fn main(): i64 {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var a_s: f64 = brahmanda_cosmology_power_spectrum_amplitude(&c);
+    measure("web_floor", 0, 0.0, 0.0, 0.0, 0.0, &c, 65536);
+    measure("sersic_profile", 1, 5.0, 10.0, 4.0, 0.0, &c, 16384);
+    measure("classify_hessian_morphology", 2, -10.0, -8.0, 0.1, 0.5, &c, 65536);
+    measure("minkowski_functionals", 3, 1.0, 1.0, 0.5, 0.0, &c, 16384);
+    measure("stellar_mass_density", 4, 0.0, 0.0, 0.0, 0.0, &c, 256);
+    measure("slow/void_abundance_svdw", 5, 10.0, 0.0, 0.0, 0.0, &c, 32);
+    return e ^ (a_s != a_s);
+}
+
+var r = main();
+sys_exit_group(r);

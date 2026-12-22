@@ -322,6 +322,17 @@ halos from 1e8 M☉ to 1e16 and z = 0 to 20 in cosmologies drawn as the gate dra
   1.4e-30 of itself at most, over four halos to z = 12. The gate's rows are at 0.76 or less, of K = 16; 1.0.1's form reaches 3.3e12,
   9e-3 dex in log M*.
 
+**Revised in M5 (2026-12-21).** The truth gate was run over cosmic_web.rs and morphology.rs with up to twenty times P4's rows:
+- **Sersic's b_n (R13, R14)**: P4's Newton solver called pramana's incomplete gamma six times, 36 µs, and the model could not give its
+  bits. b_n is a smooth function of n once Ciotti & Bertin's a − 1/3, or −ln 2/a in ln b, is taken out, so nine polynomials of 24 terms
+  give it (`scripts/oracle/sersic_fit.py`): 2.6 at worst for n from 0.001, where the solver was at 1.6 from 0.05. The gate now draws n
+  from 0.001. That showed the truth's own Newton stopping early where b is below 1e-140; it now solves in ln b.
+- **`stellar_mass_density` (R10)**: 76 at worst on 316 rows, where P4 saw 0.98 on fewer. Its 8 even panels in z are too coarse for Ω_m
+  above about 1.5. Over ln((1 + z′)/(1 + z)), at most 0.2 a panel: 1.3.
+- **R8's distances, open (R25)**: the same sweep over them (`scripts/probes/m5_meshes.py`) finds 10 of 4,800 cosmologies above 8 units of
+  2^-53, and up to 1.5e-6, relative, over two sweeps. In each E² dips near 0 between z = 0 and the redshift asked for. Four times the panels
+  bring every one within 7 units.
+
 ## P5 — 1.x JSON documents read back (2026-12-21, bayan 1.11.7 in cyrius 6.7.24)
 
 `scripts/probes/p5_json.py`, with the model's serde_json text of each type (`scripts/oracle/model/jsontext.py`):

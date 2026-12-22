@@ -1,0 +1,333 @@
+# cosmic_web.cyr — the cosmic web: classification by the tidal tensor and by the Hessian, voids, the correlation
+# function, filamentarity and the Minkowski functionals of a Gaussian field (cosmic_web.rs).
+# spec: cosmic_web.rs
+#
+# 1.0.1's formulas in its order of operations, but for the void barrier BRAHMANDA_DELTA_V, the shell crossing of an
+# Einstein-de Sitter void (R19, ADR 003 row 23), erfc correctly rounded (D12), and σ's whole integrals under the void
+# abundance (R5, R6). A function that can fail returns a BRAHMANDA_ERR_* code and writes its result at `out`; on a
+# failure `out` is as it was.
+
+# The environment of a point of the web, by how many eigenvalues of the tidal tensor pass a threshold: 1.0.1's
+# WebEnvironment. Append-only, compared as integers.
+enum BrahmandaWebEnvironment {
+    BRAHMANDA_WEB_ENVIRONMENT_NODE = 0;
+    BRAHMANDA_WEB_ENVIRONMENT_FILAMENT = 1;
+    BRAHMANDA_WEB_ENVIRONMENT_SHEET = 2;
+    BRAHMANDA_WEB_ENVIRONMENT_VOID = 3;
+}
+
+# The structure that a Hessian's eigenvalues show: 1.0.1's HessianMorphology. Append-only, compared as integers.
+enum BrahmandaHessianMorphology {
+    BRAHMANDA_HESSIAN_MORPHOLOGY_BLOB = 0;
+    BRAHMANDA_HESSIAN_MORPHOLOGY_FILAMENT = 1;
+    BRAHMANDA_HESSIAN_MORPHOLOGY_WALL = 2;
+    BRAHMANDA_HESSIAN_MORPHOLOGY_BACKGROUND = 3;
+}
+
+# ── the two enums' text ─────────────────────────────────────────────────────────────────────────────────────────────
+
+# The name Display and serde give a WebEnvironment, or "" for a number that is none.
+#must_use
+#pure
+fn _brahmanda_web_environment_name(k): cstring {
+    match k {
+        BRAHMANDA_WEB_ENVIRONMENT_NODE => { return "Node"; }
+        BRAHMANDA_WEB_ENVIRONMENT_FILAMENT => { return "Filament"; }
+        BRAHMANDA_WEB_ENVIRONMENT_SHEET => { return "Sheet"; }
+        BRAHMANDA_WEB_ENVIRONMENT_VOID => { return "Void"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# The name Display and serde give a HessianMorphology, or "" for a number that is none.
+#must_use
+#pure
+fn _brahmanda_hessian_morphology_name(k): cstring {
+    match k {
+        BRAHMANDA_HESSIAN_MORPHOLOGY_BLOB => { return "Blob"; }
+        BRAHMANDA_HESSIAN_MORPHOLOGY_FILAMENT => { return "Filament"; }
+        BRAHMANDA_HESSIAN_MORPHOLOGY_WALL => { return "Wall"; }
+        BRAHMANDA_HESSIAN_MORPHOLOGY_BACKGROUND => { return "Background"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends `name`, an enum's variant as Rust's Display writes it; for the "" of a number that is none, the code `refusal`
+# with nothing written.
+fn _brahmanda_display_name(name: cstring, refusal, out: *BrahmandaBuf): i64 {
+    if (load8(name) == 0) { return refusal; }
+    return _brahmanda_buf_cstr(out, name);
+}
+
+# Appends the WebEnvironment `k` as 1.0.1's Display writes it. A number that is none is
+# BRAHMANDA_ERR_INVALID_STRUCTURE, with nothing written.
+fn brahmanda_web_environment_display(k, out: *BrahmandaBuf): i64 {
+    return _brahmanda_display_name(_brahmanda_web_environment_name(k), BRAHMANDA_ERR_INVALID_STRUCTURE, out);
+}
+
+# Appends it as serde_json writes it, its name in quotes, with the same refusal.
+fn brahmanda_web_environment_to_json(k, out: *BrahmandaBuf): i64 {
+    var refusal = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    return _brahmanda_json_write_variant(k, &_brahmanda_web_environment_name, 4, out, refusal);
+}
+
+# Reads the `n` bytes at `p` as a WebEnvironment into the word at `out`, as serde_json reads one. Anything else is
+# BRAHMANDA_ERR_DESERIALIZE, with the word as it was.
+fn brahmanda_web_environment_from_json(out, p, n, err: *BrahmandaError): i64 {
+    return _brahmanda_json_read_variant(out, p, n, err, &_brahmanda_web_environment_name, 4);
+}
+
+# Appends the HessianMorphology `k` as 1.0.1's Display writes it. A number that is none is
+# BRAHMANDA_ERR_INVALID_STRUCTURE, with nothing written.
+fn brahmanda_hessian_morphology_display(k, out: *BrahmandaBuf): i64 {
+    return _brahmanda_display_name(_brahmanda_hessian_morphology_name(k), BRAHMANDA_ERR_INVALID_STRUCTURE, out);
+}
+
+# Appends it as serde_json writes it, its name in quotes, with the same refusal.
+fn brahmanda_hessian_morphology_to_json(k, out: *BrahmandaBuf): i64 {
+    var refusal = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    return _brahmanda_json_write_variant(k, &_brahmanda_hessian_morphology_name, 4, out, refusal);
+}
+
+# Reads the `n` bytes at `p` as a HessianMorphology into the word at `out`, as serde_json reads one. Anything else is
+# BRAHMANDA_ERR_DESERIALIZE, with the word as it was.
+fn brahmanda_hessian_morphology_from_json(out, p, n, err: *BrahmandaError): i64 {
+    return _brahmanda_json_read_variant(out, p, n, err, &_brahmanda_hessian_morphology_name, 4);
+}
+
+# ── classification ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The environment of a point whose tidal tensor has the three eigenvalues at `lambda`: a node, filament, sheet or void
+# for 3, 2, 1 or none of them above `threshold`. The BrahmandaWebEnvironment is the word at `out`.
+fn brahmanda_classify_web_environment(out, lambda, threshold: f64, err: *BrahmandaError): i64 {
+    var context = "classify_web_environment";
+    var e = brahmanda_require_all_finite(lambda, 3, context, err);
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(threshold, context, err); }
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var above = 0;
+    var k = 0;
+    while (k < 3) {
+        var l: f64 = load64(lambda + 8 * k);
+        if (l > threshold) { above = above + 1; }
+        k = k + 1;
+    }
+    store64(out, BRAHMANDA_WEB_ENVIRONMENT_VOID - above);
+    return BRAHMANDA_ERR_NONE;
+}
+
+# The structure that the three eigenvalues of a Hessian at `eigenvalues` show. An eigenvalue is large when its size is
+# more than `ridge_threshold`, in (0, 1), of the largest's: with 3, 2 or 1 large ones, all negative, it is a blob, a
+# filament or a wall; otherwise, or when all are below 1e-30, background. The BrahmandaHessianMorphology is the word at
+# `out`.
+fn brahmanda_classify_hessian_morphology(out, eigenvalues, ridge_threshold: f64, err: *BrahmandaError): i64 {
+    var context = "classify_hessian_morphology";
+    var e = brahmanda_require_all_finite(eigenvalues, 3, context, err);
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(ridge_threshold, context, err); }
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (ridge_threshold <= 0.0 || ridge_threshold >= 1.0) {
+        var reason = "classify_hessian_morphology: ridge_threshold must be in (0, 1)";
+        return _brahmanda_invalid_structure(err, reason);
+    }
+    var most: f64 = 0.0;
+    var k = 0;
+    while (k < 3) {
+        var l: f64 = load64(eigenvalues + 8 * k);
+        most = _brahmanda_max(most, f64_abs(l));
+        k = k + 1;
+    }
+    var kind = BRAHMANDA_HESSIAN_MORPHOLOGY_BACKGROUND;
+    if (most >= 0.000000000000000000000000000001) {
+        var large = 0;
+        var negative = 0;
+        k = 0;
+        while (k < 3) {
+            var v: f64 = load64(eigenvalues + 8 * k);
+            if (f64_abs(v) / most > ridge_threshold) {
+                large = large + 1;
+                if (v < 0.0) { negative = negative + 1; }
+            }
+            k = k + 1;
+        }
+        if (negative == large) { kind = BRAHMANDA_HESSIAN_MORPHOLOGY_BACKGROUND - large; }
+    }
+    store64(out, kind);
+    return BRAHMANDA_ERR_NONE;
+}
+
+# (λ₂ − λ₃)/(λ₁ − λ₃) for the three eigenvalues at `eigenvalues` taken in ascending order: 1 for a filament, 0 for a
+# sheet, and 0 when they are equal to within 1e-30.
+fn brahmanda_filamentarity(out, eigenvalues, err: *BrahmandaError): i64 {
+    var e = brahmanda_require_all_finite(eigenvalues, 3, "filamentarity", err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var a: f64 = load64(eigenvalues);
+    var b: f64 = load64(eigenvalues + 8);
+    var c: f64 = load64(eigenvalues + 16);
+    var t: f64 = a;
+    if (_brahmanda_total_cmp(a, b) > 0) {
+        a = b;
+        b = t;
+    }
+    if (_brahmanda_total_cmp(b, c) > 0) {
+        t = b;
+        b = c;
+        c = t;
+    }
+    if (_brahmanda_total_cmp(a, b) > 0) {
+        t = a;
+        a = b;
+        b = t;
+    }
+    var denom: f64 = a - c;
+    if (f64_abs(denom) < 0.000000000000000000000000000001) {
+        store64(out, 0);
+        return BRAHMANDA_ERR_NONE;
+    }
+    return brahmanda_ensure_finite(out, (b - c) / denom, "filamentarity", err);
+}
+
+# ── densities and correlations ──────────────────────────────────────────────────────────────────────────────────────
+
+# The radius in Mpc of a sphere of `volume` Mpc³.
+fn brahmanda_void_radius_mpc(out, volume: f64, err: *BrahmandaError): i64 {
+    var e = brahmanda_require_finite(volume, "void_radius_mpc", err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (volume <= 0.0) { return _brahmanda_invalid_structure(err, "void_radius_mpc: volume must be positive"); }
+    var r: f64 = _brahmanda_cbrt(3.0 * volume / (4.0 * _BRAHMANDA_PI));
+    return brahmanda_ensure_finite(out, r, "void_radius_mpc", err);
+}
+
+# δ = (ρ − ρ̄)/ρ̄.
+fn brahmanda_density_contrast(out, rho: f64, rho_mean: f64, err: *BrahmandaError): i64 {
+    var context = "density_contrast";
+    var e = brahmanda_require_finite(rho, context, err);
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(rho_mean, context, err); }
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (rho_mean <= 0.0) {
+        return _brahmanda_invalid_structure(err, "density_contrast: mean density must be positive");
+    }
+    return brahmanda_ensure_finite(out, (rho - rho_mean) / rho_mean, context, err);
+}
+
+# ξ(r) = (r₀/r)^γ, r and r₀ in the same unit.
+fn brahmanda_two_point_correlation_power_law(out, r: f64, r0: f64, gamma: f64, err: *BrahmandaError): i64 {
+    var context = "two_point_correlation";
+    var e = brahmanda_require_finite(r, context, err);
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(r0, context, err); }
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(gamma, context, err); }
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (r <= 0.0 || r0 <= 0.0) {
+        return _brahmanda_invalid_structure(err, "two_point_correlation: distances must be positive");
+    }
+    var xi: f64 = _brahmanda_powf(r0 / r, gamma);
+    return brahmanda_ensure_finite(out, xi, context, err);
+}
+
+# ── voids ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# δ(r) of a void by Hamaus, Sutter & Wandelt (2014): δ_c (1 − (r/r_s)^α)/(1 + (r/r_v)^β).
+fn brahmanda_void_density_profile_hsw(out, r: f64, r_v: f64, delta_c: f64, alpha: f64, beta: f64, r_s: f64,
+  err: *BrahmandaError): i64 {
+    var context = "void_density_profile_hsw";
+    var e = brahmanda_require_finite(r, context, err);
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(r_v, context, err); }
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(delta_c, context, err); }
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(alpha, context, err); }
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(beta, context, err); }
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(r_s, context, err); }
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (r < 0.0) { return _brahmanda_invalid_structure(err, "void_density_profile_hsw: radius must be non-negative"); }
+    if (r_v <= 0.0 || r_s <= 0.0) {
+        return _brahmanda_invalid_structure(err, "void_density_profile_hsw: r_v and r_s must be positive");
+    }
+    if (alpha <= 0.0 || beta <= 0.0) {
+        return _brahmanda_invalid_structure(err, "void_density_profile_hsw: alpha and beta must be positive");
+    }
+    var inner: f64 = _brahmanda_powf(r / r_s, alpha);
+    var outer: f64 = _brahmanda_powf(r / r_v, beta);
+    return brahmanda_ensure_finite(out, delta_c * (1.0 - inner) / (1.0 + outer), context, err);
+}
+
+# f(ln σ) of Sheth & van de Weygaert's (2004) two barriers, δ_c and δ_v, by Jennings, Li & Hu's (2013) fit: with
+# D = |δ_v|/(δ_c + |δ_v|) and x = Dσ/|δ_v|, one Gaussian up to x = 0.276 and the first four terms of the series above.
+#must_use
+fn _brahmanda_svdw_first_crossing(sigma: f64): f64 {
+    var dv: f64 = f64_abs(BRAHMANDA_DELTA_V);
+    var d: f64 = dv / (BRAHMANDA_DELTA_C + dv);
+    var x: f64 = d * sigma / dv;
+    if (x <= 0.276) {
+        var minus: f64 = -dv;
+        var fall: f64 = _brahmanda_exp(minus * dv / (2.0 * sigma * sigma));
+        return f64_sqrt(2.0 / _BRAHMANDA_PI) * (dv / sigma) * fall;
+    }
+    var total: f64 = 0.0;
+    var j = 1;
+    while (j <= 4) {
+        var jpi: f64 = f64_from(j) * _BRAHMANDA_PI;
+        var square: f64 = _brahmanda_powi(jpi * x, 2);
+        var down: f64 = -square;
+        var g: f64 = _brahmanda_exp(down / 2.0);
+        var s: f64 = _brahmanda_sin(jpi * d);
+        total = total + g * jpi * x * x * s;
+        j = j + 1;
+    }
+    return 2.0 * total;
+}
+
+# dn/d ln r in (Mpc/h)⁻³ of voids of radius `r` Mpc/h at z, by Sheth & van de Weygaert's excursion set with both
+# barriers: f(ln σ)/V |d ln σ/d ln r| at the linear radius r/BRAHMANDA_VOID_EXPANSION.
+fn brahmanda_void_abundance_svdw(out, r: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_span(SK_TRACE, "brahmanda::cosmic_web::void_abundance_svdw");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "void_abundance_svdw";
+    var e = brahmanda_require_finite(r, context, err);
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(z, context, err); }
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (r <= 0.0) { return _brahmanda_invalid_structure(err, "void_abundance_svdw: radius must be positive"); }
+    var r_l: f64 = r / BRAHMANDA_VOID_EXPANSION;
+    var two: f64[2];
+    e = _brahmanda_sigma_and_log_slope(&two, r_l, z, c, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var volume: f64 = 4.0 / 3.0 * _BRAHMANDA_PI * r_l * r_l * r_l;
+    var f: f64 = _brahmanda_svdw_first_crossing(two[0]);
+    return brahmanda_ensure_finite(out, f / volume * f64_abs(two[1]), context, err);
+}
+
+# ── the Minkowski functionals ───────────────────────────────────────────────────────────────────────────────────────
+
+# V₀ to V₃ per unit volume of the region above the threshold ν of a Gaussian random field, in Matsubara's (2003)
+# normalization, the four f64s at `out`, all written or none: `sigma0` is the field's standard deviation and `sigma1`
+# its gradient's.
+fn brahmanda_minkowski_functionals(out, nu: f64, sigma0: f64, sigma1: f64, err: *BrahmandaError): i64 {
+    var context = "minkowski_functionals";
+    var e = brahmanda_require_finite(nu, context, err);
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(sigma0, context, err); }
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(sigma1, context, err); }
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (sigma0 <= 0.0 || sigma1 <= 0.0) {
+        return _brahmanda_invalid_structure(err, "minkowski_functionals: sigma0 and sigma1 must be positive");
+    }
+    var lambda: f64 = sigma1 / (f64_sqrt(3.0) * sigma0);
+    var minus: f64 = -nu;
+    var gauss: f64 = _brahmanda_exp(minus * nu / 2.0);
+    var two_pi: f64 = 2.0 * _BRAHMANDA_PI;
+    var tail: f64 = _brahmanda_erfc(nu / _BRAHMANDA_SQRT_2);
+    var cube: f64 = _brahmanda_powi(lambda, 3);
+    var v: f64[4];
+    e = brahmanda_ensure_finite(&v, 0.5 * tail, "minkowski_functionals:V0", err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var v1: f64 = lambda / (3.0 * _BRAHMANDA_PI) * gauss;
+    e = brahmanda_ensure_finite(&v + 8, v1, "minkowski_functionals:V1", err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var v2: f64 = 2.0 / 3.0 * lambda * lambda / (two_pi * f64_sqrt(two_pi)) * nu * gauss;
+    e = brahmanda_ensure_finite(&v + 16, v2, "minkowski_functionals:V2", err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var v3: f64 = cube / (two_pi * two_pi) * (nu * nu - 1.0) * gauss;
+    e = brahmanda_ensure_finite(&v + 24, v3, "minkowski_functionals:V3", err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    memcpy(out, &v, 32);
+    return BRAHMANDA_ERR_NONE;
+}

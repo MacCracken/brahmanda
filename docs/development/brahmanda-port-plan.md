@@ -153,6 +153,7 @@ on 2026-12-21 with hisab's own rule for R5, R6 and R8 to R10 (§5, step 0); R11 
 | R22 | `transfer_function_eh_wiggle` (found by P4) | Eisenstein & Hu's G(y), Eq. 15, as written: its two terms cancel to leading order, about 150× at y ≈ 3 | 59–72 ulp, its 99th percentile 19 | with u = 1/√(1 + y), 8y Σ_{n≥1} n u^(2n+1)/((2n+1)(2n+3)), all terms positive, from y = 0.5. **Settled by P4 4b**: 4.6 |
 | R23 | `halofit_nl` (found by P4) | the Gaussian moments tabulated once by its own 5-point rule over 1e-5 to 1e4 h/Mpc; R_nl's search stopped at \|ln σ²\| < 1e-12 | 4.5e7 in K's units, with A_s's error | the whole moments by hisab's rule, and one Newton step more. **Settled by P4 4c**: 2.6 |
 | R24 | `sham_stellar_mass` (found by M4) | the halo count cut at 10¹⁶ M☉, by Simpson over log₁₀ M | up to 9e-3 dex in log M*, 3.3e12 in K's units | the whole count, by panels that march with the mass function's decay. **Settled by M4**: 0.76 |
+| R25 | `comoving_distance`, `lookback_time`, and what is built on them (found by M5) | R8's panels, up to 0.75 wide in ln(1 + z), are too coarse where E² dips near 0 inside the range: closed or evolving cosmologies that loiter | above 8 units of 2^-53 in 10 of 4,800 drawn cosmologies, and up to 1.5e-6, relative, over two sweeps; Planck's and WMAP's are not among them | **open, for the maintainer**: a mesh that follows E². M6's Limber integral stands on it |
 
 **Integrals and roots.** P4's part 4c settled R4, R10, R12, R13, R14 and R19, found R23, and fixed K = 16 (ADR 004); M4 chose
 SHAM's rule (R24). Part 4b settled R1, R5, R6, R7 and R11 (σ(R) as the whole integral, about 1,200 evaluations for σ² and as
@@ -167,11 +168,11 @@ evaluations, not the 256 below: no uniform mesh holds the age within an ulp for 
 | R7 | A_s, and what stands on R5 and R6 | 1.1e-8 in A_s, so in every P(k); 2.8e-7 to 1.7e-6 in `press_schechter_dndlnm` from 1e10 to 1e15 M☉; up to 3.5e-7 dex in `sham_stellar_mass` | follows from R5 and R6 |
 | R8 | `comoving_distance`, `lookback_time`, and the distances built on them | Simpson, 401 evaluations: 5.1e-10 and 3.8e-9 at z = 1100, 2.8e-8 at 1e5 | 128 evaluations: at most 1.0e-15 to z = 1100, 4.9e-15 at 1e5 |
 | R9 | `age_of_universe` | Simpson, 801 evaluations: up to 1.9e-11 | 256 evaluations: at most 7.2e-16 |
-| R10 | `stellar_mass_density` | Simpson, 401 evaluations: up to 2.5e-9 | 64 evaluations: 5.4e-15 |
+| R10 | `stellar_mass_density` | Simpson, 401 evaluations: up to 2.5e-9 | 192 evaluations, over ln((1 + z′)/(1 + z)). **Settled by M5**: 1.3 |
 | R11 | `schechter_cumulative` | Simpson over a range fixed at log M*₀ + 4: 7.8e-5 at log M* = 12 and **7 % at 13** (log M*₀ = 10.65) | a fixed 256 evaluations: 2.1e-14 and 7.0e-8. The range has to follow the cutoff, or the incomplete gamma function gives it directly |
 | R12 | `angular_power_spectrum_limber` | Simpson: **2.3e-5** at l = 1 and 9.7e-6 at l = 10 (z_max = 5), where 1.0.1's changelog claims 1e-6. With 100 times the panels its own rule reaches the reference to 2.5e-11 | to be chosen in P4 |
-| R13 | `sersic_profile`, n ≥ 1 | b_n from a series: 3.8e-6 at n ≈ 1.2, so the profile is off by 3.7e-6 at 5 R_e for n = 1, and by up to 5.8e-5 farther out | b_n solved exactly for every n |
-| R14 | `sersic_profile`, n < 1 | b_n by Newton: 1.4e-14 at n = 0.058, which is 27 in K's units | the same solver on D12's functions |
+| R13 | `sersic_profile`, n ≥ 1 | b_n from a series: 3.8e-6 at n ≈ 1.2, so the profile is off by 3.7e-6 at 5 R_e for n = 1, and by up to 5.8e-5 farther out | b_n to the last place for every n. **Settled by M5**: generated polynomials, not P4's solver, at 1/70 of its cost |
+| R14 | `sersic_profile`, n < 1 | b_n by Newton: 1.4e-14 at n = 0.058, which is 27 in K's units | the same polynomials |
 
 **Constants**, confirmed by P3 against their sources at pinned hashes ([port-parity.md](port-parity.md)), and accepted by the maintainer
 on 2026-12-21: ADR 003 rows 14–23
@@ -438,3 +439,6 @@ code, took 22.
 - **2026-12-21**: the maintainer committed M4 part 1 ("Committed, go on"). Part 2 is done, and with it **M4**: its surface is complete
   (32 of 32), with its 37 tests and 6 bench twins. SHAM's halo count, which P4 left to M4, is whole (R24): under D4, 1.0.1's cut at
   10¹⁶ M☉ goes, and its refusal of halos of 10¹⁶ M☉ and more stays.
+- **2026-12-21**: the maintainer committed M4 ("Committed, go on"). **M5** is done in one part: its surface is complete (49 of 49), with its
+  57 tests, one of them not carried, and 5 bench twins. It replaced two of P4's rules on wider evidence, Sersic's b_n and the stellar mass
+  density, and found that R8's panels are too coarse for loitering cosmologies (R25, open).

@@ -1,25 +1,26 @@
 """cosmic_web.rs and morphology.rs in binary64 (ADR 004): 1.0.1's formulas in its operation order, on P3's constants, but for the
 repairs P4 settled:
 - R19: δ_v is the EdS shell crossing P3 derived;
-- R13, R14: Sersic's b_n solved for every n, by Newton in ln b on P(2n, b) = 1/2;
-- R10: the stellar mass density by hisab's rule.
-The incomplete gamma here is MPFR's, correctly rounded, as a stand-in: the port's is pramana's (within 0.67 ulp, P2), whose bits the
-bits gate takes from the vendored function itself (M5). `old=True` keeps 1.0.1's forms.
+- R13, R14: Sersic's b_n to the last place for every n, from generated polynomials (sersic_fit.py, M5);
+- R10: the stellar mass density by hisab's rule over ln((1 + z′)/(1 + z)), in panels no wider than SMD_WIDTH (M5: P4's 8 even panels
+  in z were too coarse where E² nearly vanishes just below z = 0, for Ω_m above about 1.5).
+`old=True` keeps 1.0.1's forms. A division by a computed value is N.div, binary64's infinity or NaN where Python's `/` raises.
 """
 import math
 
 import constants as P3
 import mpfr_ref as M
+import sersic_fit as SF
 
 from . import background as MB
+from . import cosmology as MC
 from . import num as N
 from . import power as MP
 from .quad import gauss_legendre
 
 PI, SQRT_2 = math.pi, 1.4142135623730951
 DELTA_V, DELTA_V_101, VOID_EXPANSION, DELTA_C = P3.value("DELTA_V"), -2.717, P3.value("VOID_EXPANSION"), P3.value("DELTA_C")
-SMD_PANELS = 8                  # R10: hisab's 16-point rule over z from z to 10 (P4)
-SERSIC_MAX_STEPS = 60
+SMD_WIDTH = 0.2                 # R10: the widest panel over ln((1 + z′)/(1 + z)): 12 of them from z = 0 (M5)
 
 
 # ── cosmic_web.rs ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -65,7 +66,7 @@ def svdw_first_crossing(sigma, delta_v=DELTA_V):
     d = dv / (DELTA_C + dv)
     x = d * sigma / dv
     if x <= 0.276:
-        return N.sqrt(2.0 / PI) * (dv / sigma) * N.exp(-dv * dv / (2.0 * sigma * sigma))
+        return N.sqrt(2.0 / PI) * N.div(dv, sigma) * N.exp(N.div(-dv * dv, 2.0 * sigma * sigma))
     total = 0.0
     for j in range(1, 5):
         jpi = float(j) * PI
@@ -82,12 +83,40 @@ def void_abundance_svdw(r, z, c, old=False):
     sigma, slope = MP.sigma_and_log_slope(r_l, z, c, old)
     volume = 4.0 / 3.0 * PI * r_l * r_l * r_l
     f = svdw_first_crossing(sigma, DELTA_V_101 if old else DELTA_V)
-    return N.ensure_finite(f / volume * abs(slope), "void_abundance_svdw")
+    return N.ensure_finite(N.div(f, volume) * abs(slope), "void_abundance_svdw")
+
+
+def _total(x):
+    """Rust's total_cmp as a key, for numbers that are finite: −0 comes before 0."""
+    return x, math.copysign(1.0, x)
+
+
+WEB_ENVIRONMENT = ("Node", "Filament", "Sheet", "Void")
+HESSIAN_MORPHOLOGY = ("Blob", "Filament", "Wall", "Background")
+
+
+def classify_web_environment(ev, threshold):
+    for v in (*ev, threshold):
+        N.require_finite(v, "classify_web_environment")
+    return 3 - sum(v > threshold for v in ev)
+
+
+def classify_hessian_morphology(ev, ridge_threshold):
+    N.require_all_finite(ev, "classify_hessian_morphology")
+    N.require_finite(ridge_threshold, "classify_hessian_morphology")
+    if ridge_threshold <= 0.0 or ridge_threshold >= 1.0:
+        raise N.invalid_structure("classify_hessian_morphology: ridge_threshold must be in (0, 1)")
+    e = sorted(ev, key=lambda x: _total(abs(x)), reverse=True)
+    lam_max = abs(e[0])
+    if lam_max < 1e-30:
+        return 3
+    n = 1 + sum(abs(v) / lam_max > ridge_threshold for v in e[1:])
+    return 3 - n if all(v < 0.0 for v in e[:n]) else 3
 
 
 def filamentarity(ev):
     N.require_all_finite(ev, "filamentarity")
-    e = sorted(ev)                                  # total_cmp: no NaN gets here
+    e = sorted(ev, key=_total)
     denom = e[0] - e[2]
     if abs(denom) < 1e-30:
         return 0.0
@@ -112,23 +141,28 @@ def minkowski_functionals(nu, sigma0, sigma1):
 # ── morphology.rs ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 def sersic_b(n):
-    """R13, R14: b_n solves P(2n, b) = 1/2. Newton in u = ln b, the slope d P/d ln b = a(P(a, b) − P(a+1, b)) needing no Γ; from
-    Ciotti & Bertin's series for n ≥ 0.5, and from b = ((1 − 0.5772 a)/2)^(1/a), P's small-b form, below. It stops when a step is
-    within 2^-52 of ln b, or after 60 steps."""
+    """R13, R14: b_n with P(2n, b) = 1/2, from the polynomials of sersic_fit.py in what is left over Ciotti & Bertin's a − 1/3, for
+    a = 2n ≥ 1, or over −ln 2/a in ln b, below. (P4 solved for it by Newton on the incomplete gamma; M5 found this as accurate, at a
+    hundredth of the cost, and with no function whose bits only its own code can give.)"""
     a = 2.0 * n
-    if n >= 0.5:
-        u = N.ln(2.0 * n - 1.0 / 3.0 + 4.0 / (405.0 * n) + 46.0 / (25515.0 * n * n))
-    else:
-        u = N.ln((1.0 - 0.5772156649015329 * a) / 2.0) / a
-    for _ in range(SERSIC_MAX_STEPS):
-        b = N.exp(u)
-        p, _ = M.gamma_pq(a, b)
-        p1, _ = M.gamma_pq(a + 1.0, b)
-        du = -(p - 0.5) / (a * (p - p1))
-        u += du
-        if abs(du) <= 2.0 ** -52 * N.max_(1.0, abs(u)):
-            break
-    return N.exp(u)
+    if a >= 1.0:
+        s = 1.0 / a
+        piece, x = (0, 4.0 * s - 1.0) if s < 0.5 else (1, 4.0 * s - 3.0)
+        return a - 1.0 / 3.0 + _sersic_poly(piece, x) * s
+    piece, scale = 2, 4.0
+    while piece < SERSIC_LAST and a * scale < 2.0:
+        piece, scale = piece + 1, scale * 2.0
+    x = a * scale - 3.0 if piece < SERSIC_LAST else a * SERSIC_SMALL - 1.0
+    return N.exp(N.div(-N.LN_2, a) + _sersic_poly(piece, x))
+
+
+SERSIC_LAST = len(SF.SCALES) - 1        # the last piece, [0, 2^-6], and its scale
+SERSIC_SMALL = float(SF.SCALES[-1])
+
+
+def _sersic_poly(piece, x):
+    c = SF.table()
+    return MC._horner(c[SF.TERMS * piece:SF.TERMS * (piece + 1)], x)
 
 
 def sersic_b_101(n):
@@ -175,7 +209,7 @@ def sersic_profile(r, r_e, n, old=False):
     if r < 0.0:
         raise N.invalid_galaxy("sersic_profile: r must be non-negative")
     b_n = sersic_b_101(n) if old else sersic_b(n)
-    ratio = N.powf(r / r_e, 1.0 / n)
+    ratio = N.powf(N.div(r, r_e), N.div(1.0, n))
     return N.ensure_finite(N.exp(-b_n * (ratio - 1.0)), "sersic_profile")
 
 
@@ -225,9 +259,15 @@ def stellar_mass_density(z, c, old=False):
         return 0.0
     h0_per_yr = c.h0_si * 3.15576e7
 
-    def f(zz):
+    if old:
+        def f(zz):
+            return sfr_density_madau_dickinson(zz) / ((1.0 + zz) * h0_per_yr * MB.hubble_parameter_ratio(zz, c))
+        return N.ensure_finite(MB.simpson(f, z, z_max, 200), "stellar_mass_density")
+
+    def g(u):                   # dz′/(1 + z′) = du; from z itself, so that neither end is a difference of close numbers
+        zz = z + (1.0 + z) * N.exp_m1(u)
         sfr = sfr_density_madau_dickinson(zz)
         e = MB.hubble_parameter_ratio(zz, c)
-        return sfr / ((1.0 + zz) * h0_per_yr * e)
-    total = MB.simpson(f, z, z_max, 200) if old else gauss_legendre(f, z, z_max, SMD_PANELS)
-    return N.ensure_finite(total, "stellar_mass_density")
+        return N.div(sfr, h0_per_yr * e)
+    width = N.ln_1p((z_max - z) / (1.0 + z))
+    return N.ensure_finite(gauss_legendre(g, 0.0, width, MP._panels(width, SMD_WIDTH)), "stellar_mass_density")

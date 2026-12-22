@@ -30,11 +30,38 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M3 part 1: Eisenstein & Hu's transfer functions and the primordial power | done 2026-12-21 (`c8c3567`) |
 | M3 part 2: σ(R) and its slope, A_s and its cache, P(k); M3's close | done 2026-12-21 (`8fb7559`, `0e0707a`). **M3 is complete** |
 | M4 part 1: the NFW profile, virial relations, `HaloProperties`, mass functions, biases, accretion | done 2026-12-21 (`b0d1eb3`) |
-| M4 part 2: the Schechter function and SHAM; M4's close | done 2026-12-21, awaiting the maintainer's commit. **M4 is complete** |
-| M5 Web and galaxies: classification, voids, Minkowski functionals; Sersic, scaling relations, star formation | next |
-| M6–M7 | — |
+| M4 part 2: the Schechter function and SHAM; M4's close | done 2026-12-21 (`386c0bb`). **M4 is complete** |
+| M5 Web and galaxies: classification, voids, Minkowski functionals; Sersic, scaling relations, star formation | done 2026-12-21, awaiting the maintainer's commit. **M5 is complete** |
+| R25: the distances' panels for loitering cosmologies, found by M5 | open, for the maintainer |
+| M6 Nonlinear and angular: Halofit, Limber, Sachs-Wolfe | next |
+| M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M5, 2026-12-21: M5 is complete
+
+- **`src/cosmic_web.cyr`**: the two classifications and their enums, with Display and JSON; filamentarity; the void radius, HSW's profile and
+  Sheth & van de Weygaert's abundance; the density contrast, ξ(r) and the Minkowski functionals.
+- **`src/morphology.cyr`**: Hubble types and `BrahmandaGalaxyProperties`, with their text; Sersic's profile; Faber-Jackson, Tully-Fisher and
+  the mass-metallicity relation; ψ(z) and the stellar mass density.
+- **`src/morphology_data.cyr`**, generated: b_n's 216 coefficients and the density's mesh.
+- **Two of P4's rules replaced**, on more rows than P4 had ([port-parity.md](port-parity.md)): **Sersic's b_n** by polynomials, as accurate
+  as the solver, with no incomplete gamma; and **the stellar mass density**'s panels, which reached 76, past K = 16.
+- **Found, and open (R25)**: R8's panels, committed in M2, are too coarse for cosmologies whose E² dips near 0 inside the range: 10 of
+  4,800 drawn, by up to 1.5e-6, relative. Planck's and WMAP's are not affected. M6's Limber integral stands on these distances.
+- **No caller left**: pramana's incomplete gamma stays vendored and tested, since D12 is the maintainer's decision.
+- **The golden replay** is at 27,596 rows on the three targets, with 1,823 for `cosmic_web` and 1,482 for `morphology`; every JSON type is
+  now read and written by its own codec.
+- **The tests**: 56 of the two files' 57 are ported (`tests/cosmic_web.tcyr`, 72 assertions; `tests/morphology.tcyr`, 48).
+  `test_ln_gamma_reference` is not carried (ADR 003 row 40). The void abundances take the truth's values: 1.0.1's are up to 1.2e-2 off.
+- **The five bench twins** (`tests/web.bcyr`): 34 ns to 836 µs, 4.5 to 11.6 times 1.0.1's; `sersic_profile` takes 255 ns.
+- **`tests/web.fcyr`**: 300,724 calls under the poisoned allocator, no property broken.
+- **Surface parity**: M5 49 of 49. The test ledger: 204 of 204 due.
+- **Planted faults**: 67 in the two modules, 63 caught, one only once a test held a galaxy's record through a refused document. The four
+  left give the same bits: a doubling, two joins where neighbouring polynomials agree, and an integral of no width at z = 10.
+- **The gate**: every gate passed, 52 steps in 412 s on a busy host: the fourteen suites on ELF, with bounds, on aarch64 under qemu and
+  as PE under wine, and with logging; the truth gate's 7,630 rows within K = 16; and coverage 93 of 93. The examples and the guides'
+  code wait for M7.
 
 ### M4 part 2, 2026-12-21: M4 is complete
 

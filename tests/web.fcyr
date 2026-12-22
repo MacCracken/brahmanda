@@ -1,0 +1,229 @@
+# web.fcyr — the cosmic web's and the galaxies' functions on random arguments, under `cyrius fuzz --poison=ab --bounds`:
+# the usual ranges, with random bits in one argument in eight.
+#
+# Whatever the arguments, a function either succeeds with a finite result, or refuses with a code it can give and leaves
+# `out` as it was, every word of it. A class is one of its enum's, in any order of the eigenvalues; b_n is not negative;
+# and a galaxy's JSON is read back as it was. Half the calls take an error record.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+include "src/halo_data.cyr"
+include "src/halo.cyr"
+include "src/mass_function.cyr"
+include "src/sham.cyr"
+include "src/cosmic_web.cyr"
+include "src/morphology_data.cyr"
+include "src/morphology.cyr"
+
+const ROUNDS = 20000;
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var calls = 0;
+var refused = 0;
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn roll(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# A uniform f64 in [lo, hi), or one time in eight an f64 of random bits.
+#must_use
+fn draw(lo: f64, hi: f64): f64 {
+    var top = roll() >> 11;
+    var u: f64 = f64_from(top) / 9007199254740992.0;
+    var bits = roll();
+    if ((bits & 7) != 0) { return lo + (hi - lo) * u; }
+    bits = roll();
+    return load64(&bits);
+}
+
+# Counts a property that does not hold, and names it and an argument.
+fn want(ok, what: cstring, x: f64): i64 {
+    if (ok == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 20) {
+        print(what, strlen(what));
+        print(" at ", 4);
+        fmt_hex(load64(&x));
+        println("");
+    }
+    return 0;
+}
+
+var out: i64[4];          # where a function writes, all 7.0 before a call
+
+# Sets `out` for the next call, and returns its address.
+fn fresh(): i64 {
+    var k = 0;
+    while (k < 4) {
+        out[k] = 0x401C000000000000;
+        k = k + 1;
+    }
+    return &out;
+}
+
+# The properties of one call that gave `e` and has `n` f64s for a result, or for an `n` of 0 the class it is; `at` is
+# its first argument.
+fn judge(e, n, at: f64, err: *BrahmandaError): i64 {
+    calls = calls + 1;
+    if (e == BRAHMANDA_ERR_NONE) {
+        if (n == 0) {
+            want(out[0] >= 0 && out[0] <= 3, "a class is one of its enum's", at);
+            return 0;
+        }
+        want(brahmanda_require_all_finite(&out, n, "web", 0) == BRAHMANDA_ERR_NONE, "a success is finite", at);
+        return 0;
+    }
+    refused = refused + 1;
+    var k = 0;
+    while (k < 4) {
+        want(out[k] == 0x401C000000000000, "a refusal leaves out as it was", at);
+        k = k + 1;
+    }
+    var known = e == BRAHMANDA_ERR_NON_FINITE || e == BRAHMANDA_ERR_INVALID_STRUCTURE || e == BRAHMANDA_ERR_COMPUTATION;
+    want(known | (e == BRAHMANDA_ERR_INVALID_GALAXY), "a refusal's code is one the function gives", at);
+    if (err != 0) { want(err.code == e, "the error record has the code", at); }
+    return 0;
+}
+
+# The classifications, each again with the eigenvalues turned round.
+fn classes(err: *BrahmandaError): i64 {
+    var v: f64[3];
+    var w: f64[3];
+    var k = 0;
+    while (k < 3) {
+        v[k] = draw(-5.0, 2.0);
+        w[(k + 1) % 3] = v[k];
+        k = k + 1;
+    }
+    var t: f64 = draw(0.0, 1.0);
+    var e = brahmanda_classify_web_environment(fresh(), &v, t, err);
+    judge(e, 0, v[0], err);
+    var was = out[0];
+    if (e == 0) { want((brahmanda_classify_web_environment(fresh(), &w, t, 0) | (out[0] ^ was)) == 0, "any order", t); }
+    e = brahmanda_classify_hessian_morphology(fresh(), &v, t, err);
+    judge(e, 0, v[0], err);
+    was = out[0];
+    if (e == 0) {
+        e = brahmanda_classify_hessian_morphology(fresh(), &w, t, 0);
+        want((e | (out[0] ^ was)) == 0, "any order", t);
+    }
+    e = brahmanda_filamentarity(fresh(), &v, err);
+    judge(e, 1, v[0], err);
+    return 0;
+}
+
+# The web's functions of plain numbers.
+fn plain(err: *BrahmandaError): i64 {
+    var a: f64 = draw(0.01, 100.0);
+    var b: f64 = draw(0.01, 100.0);
+    var g: f64 = draw(0.1, 8.0);
+    var h: f64 = draw(0.1, 8.0);
+    judge(brahmanda_void_radius_mpc(fresh(), a, err), 1, a, err);
+    judge(brahmanda_density_contrast(fresh(), a, b, err), 1, a, err);
+    judge(brahmanda_two_point_correlation_power_law(fresh(), a, b, g, err), 1, a, err);
+    judge(brahmanda_void_density_profile_hsw(fresh(), a, b, -0.8, g, h, 18.0, err), 1, a, err);
+    judge(brahmanda_minkowski_functionals(fresh(), draw(-5.0, 5.0), g, h, err), 4, g, err);
+    judge(brahmanda_faber_jackson_ratio(fresh(), a, b, err), 1, a, err);
+    judge(brahmanda_tully_fisher_ratio(fresh(), a, b, g, err), 1, a, err);
+    judge(brahmanda_mass_metallicity_tremonti(fresh(), g, err), 1, g, err);
+    judge(brahmanda_mass_metallicity_z(fresh(), g, h, err), 1, g, err);
+    judge(brahmanda_sfr_density_madau_dickinson(fresh(), h, err), 1, h, err);
+    judge(brahmanda_sersic_profile(fresh(), a, b, g, err), 1, a, err);
+    var n: f64 = f64_abs(g);
+    if (_brahmanda_is_finite(n) == 1 && n > 0.0) {
+        var b_n: f64 = _brahmanda_sersic_b(n);
+        want(b_n >= 0.0, "b_n is not negative", n);
+    }
+    return 0;
+}
+
+# A galaxy written and read back, of any bits.
+fn galaxy(): i64 {
+    var g: BrahmandaGalaxyProperties;
+    g.hubble_type = roll() & 7;
+    g.stellar_mass_msun = draw(0.0, 100000000000.0);
+    g.effective_radius_kpc = draw(0.0, 50.0);
+    g.sersic_index = draw(0.0, 10.0);
+    g.velocity_dispersion_km_s = draw(0.0, 400.0);
+    var text: BrahmandaBuf;
+    brahmanda_buf_init(&text, 0);
+    calls = calls + 1;
+    var at = &g;
+    var e = brahmanda_galaxy_properties_to_json(&g, &text);
+    if (g.hubble_type > 4) {
+        want(e == BRAHMANDA_ERR_INVALID_GALAXY && text.len == 0, "a type that is none is refused", g.sersic_index);
+    } else {
+        var back: BrahmandaGalaxyProperties;
+        e = e | brahmanda_galaxy_properties_from_json(&back, text.ptr, text.len, 0);
+        # JSON has no infinity or NaN: serde_json writes null, which no f64 is read from.
+        if (brahmanda_require_all_finite(at + 8, 4, "galaxy", 0) == BRAHMANDA_ERR_NONE) {
+            want(e == 0 && brahmanda_galaxy_properties_eq(&g, &back) == 1, "it is read back", g.sersic_index);
+        } else {
+            want(e == BRAHMANDA_ERR_DESERIALIZE, "a null is no number", g.sersic_index);
+        }
+    }
+    brahmanda_buf_drop(&text);
+    return 0;
+}
+
+# The two integrals, one round in a hundred.
+fn integrals(err: *BrahmandaError): i64 {
+    var c: BrahmandaCosmology;
+    var om: f64 = draw(0.05, 2.0);
+    var ok: f64 = draw(-0.3, 0.3);
+    if (brahmanda_cosmology_new(&c, 0.7, om, 0.04, ok, 0.0001, 0.965, 0.811, -1.0, 0.0, 2.7255, 0) != 0) { return 0; }
+    var z: f64 = draw(0.0, 11.0);
+    judge(brahmanda_stellar_mass_density(fresh(), z, &c, err), 1, z, err);
+    var r: f64 = draw(1.0, 60.0);
+    judge(brahmanda_void_abundance_svdw(fresh(), r, z, &c, err), 1, r, err);
+    return 0;
+}
+
+# Runs the rounds; a property that failed fails the harness.
+fn main(): i64 {
+    alloc_init();
+    var k = 0;
+    while (k < ROUNDS) {
+        var err: BrahmandaError;
+        brahmanda_error_init(&err, 0);
+        var at = 0;
+        if ((k & 1) == 1) { at = &err; }
+        classes(at);
+        plain(at);
+        galaxy();
+        if (k % 100 < 2) { integrals(at); }
+        brahmanda_error_drop(&err);
+        k = k + 1;
+    }
+    print("fuzz: ", 6);
+    print_num(calls);
+    print(" calls, ", 8);
+    print_num(refused);
+    print(" refused, ", 10);
+    print_num(bad);
+    println(" properties broken");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

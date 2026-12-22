@@ -365,7 +365,7 @@ def web_cases():
              with_c(MW.void_abundance_svdw, 2), truth_with_c(TW.void_abundance, 2), cost=40, moved=shifted(POWER_IN, 2),
              old=with_c(lambda a, b, c: MW.void_abundance_svdw(a, b, c, True), 2), loose=True),
     ]
-    n_draw = lambda r: r.choice((r.uniform(0.5, 10.0), lg(r, 0.05, 1.0), lg(r, 1.0, 20.0), 1.0, 4.0))  # noqa: E731
+    n_draw = lambda r: r.choice((r.uniform(0.5, 10.0), lg(r, 0.05, 1.0), lg(r, 1e-3, 0.05), lg(r, 1.0, 20.0), 1.0, 4.0))  # noqa: E731
     out += [
         Case("galaxy.sersic_b", lambda r: (n_draw(r),), MW.sersic_b, TW.sersic_b, old=MW.sersic_b_101, cost=4,
              edges=[(n,) for n in (0.05, 0.058, 0.5, 1.0, math.nextafter(1.0, 0), 4.0, 10.0)]),

@@ -10,87 +10,6 @@
 var _par_params_shape = "h\0omega_m\0omega_b\0omega_k\0omega_r\0n_s\0sigma_8\0w0\0wa\0t_cmb\0";
 
 # The variant names of 1.0.1's unit enums whose modules have not landed, as serde writes them.
-#must_use
-#pure
-fn _par_hubble_name(k): cstring {
-    match k {
-        0 => { return "Elliptical"; }
-        1 => { return "Lenticular"; }
-        2 => { return "Spiral"; }
-        3 => { return "BarredSpiral"; }
-        _ => { return "Irregular"; }
-    }
-    return "Irregular";
-}
-
-#must_use
-#pure
-fn _par_web_name(k): cstring {
-    match k {
-        0 => { return "Node"; }
-        1 => { return "Filament"; }
-        2 => { return "Sheet"; }
-        _ => { return "Void"; }
-    }
-    return "Void";
-}
-
-#must_use
-#pure
-fn _par_hessian_name(k): cstring {
-    match k {
-        0 => { return "Blob"; }
-        1 => { return "Filament"; }
-        2 => { return "Wall"; }
-        _ => { return "Background"; }
-    }
-    return "Background";
-}
-
-# GalaxyProperties' fields after its first, which is the HubbleType.
-var _par_galaxy_shape = "stellar_mass_msun\0effective_radius_kpc\0sersic_index\0velocity_dispersion_km_s\0";
-
-# GalaxyProperties from the `len` bytes at `p`, written to `out`: the read's code.
-fn _par_galaxy(p, len, err: *BrahmandaError, out: *BrahmandaBuf): i64 {
-    var r: BrahmandaJson;
-    var v = _brahmanda_json_struct(&r, _brahmanda_json_open(&r, p, len, err), 5);
-    var kind = _brahmanda_json_variant(&r, _brahmanda_json_field(&r, v, 0, "hubble_type"), &_par_hubble_name, 5);
-    var cells: f64[4];
-    var shape = _par_galaxy_shape;
-    var k = 0;
-    while (k < 4) {
-        var x: f64 = _brahmanda_json_f64(&r, _brahmanda_json_field(&r, v, k + 1, shape));
-        cells[k] = x;
-        shape = shape + strlen(shape) + 1;
-        k = k + 1;
-    }
-    var e = _brahmanda_json_close(&r);
-    if (e != BRAHMANDA_ERR_NONE) { return e; }
-    var before = out.len;
-    e = _brahmanda_buf_cstr(out, "{") | _brahmanda_json_put_key(out, "hubble_type");
-    e = e | _brahmanda_json_write_variant(kind, &_par_hubble_name, 5, out, BRAHMANDA_ERR_INVALID_GALAXY);
-    shape = _par_galaxy_shape;
-    k = 0;
-    while (k < 4) {
-        e = e | _brahmanda_json_put_key(out, shape) | _brahmanda_json_put_f64(out, cells[k]);
-        shape = shape + strlen(shape) + 1;
-        k = k + 1;
-    }
-    e = e | _brahmanda_buf_cstr(out, "}");
-    if (e != BRAHMANDA_ERR_NONE) { out.len = before; }
-    return e;
-}
-
-# A unit enum of `count` variants, named by `name`, from the `len` bytes at `p`, written to `out`: the read's code.
-fn _par_variant(p, len, err: *BrahmandaError, out: *BrahmandaBuf, name, count): i64 {
-    var k = 0;
-    var e = _brahmanda_json_read_variant(&k, p, len, err, name, count);
-    if (e == BRAHMANDA_ERR_NONE) {
-        e = _brahmanda_json_write_variant(k, name, count, out, BRAHMANDA_ERR_INVALID_STRUCTURE);
-    }
-    return e;
-}
-
 # A record of f64s of `shape` from the `len` bytes at `p`, written to `out`: the read's code.
 fn _par_record(p, len, err: *BrahmandaError, out: *BrahmandaBuf, shape): i64 {
     var cells: f64[13];
@@ -109,7 +28,12 @@ fn _par_codec(ty, n, p, len, err: *BrahmandaError, out: *BrahmandaBuf): (i64, i6
         return (1, got);
     }
     if (_par_eq(ty, n, "CosmologyParams") == 1) { return (1, _par_record(p, len, err, out, _par_params_shape)); }
-    if (_par_eq(ty, n, "GalaxyProperties") == 1) { return (1, _par_galaxy(p, len, err, out)); }
+    if (_par_eq(ty, n, "GalaxyProperties") == 1) {
+        var galaxy: BrahmandaGalaxyProperties;
+        var read = brahmanda_galaxy_properties_from_json(&galaxy, p, len, err);
+        if (read == BRAHMANDA_ERR_NONE) { read = brahmanda_galaxy_properties_to_json(&galaxy, out); }
+        return (1, read);
+    }
     if (_par_eq(ty, n, "FilterFunction") == 1) {
         var filter = 0;
         var e = brahmanda_filter_function_from_json(&filter, p, len, err);
@@ -122,9 +46,22 @@ fn _par_codec(ty, n, p, len, err: *BrahmandaError, out: *BrahmandaBuf): (i64, i6
         if (code == BRAHMANDA_ERR_NONE) { code = brahmanda_cosmology_to_json(&c, out); }
         return (1, code);
     }
-    if (_par_eq(ty, n, "HubbleType") == 1) { return (1, _par_variant(p, len, err, out, &_par_hubble_name, 5)); }
-    if (_par_eq(ty, n, "WebEnvironment") == 1) { return (1, _par_variant(p, len, err, out, &_par_web_name, 4)); }
-    if (_par_eq(ty, n, "HessianMorphology") == 1) { return (1, _par_variant(p, len, err, out, &_par_hessian_name, 4)); }
+    var kind = 0;
+    if (_par_eq(ty, n, "HubbleType") == 1) {
+        var h = brahmanda_hubble_type_from_json(&kind, p, len, err);
+        if (h == BRAHMANDA_ERR_NONE) { h = brahmanda_hubble_type_to_json(kind, out); }
+        return (1, h);
+    }
+    if (_par_eq(ty, n, "WebEnvironment") == 1) {
+        var w = brahmanda_web_environment_from_json(&kind, p, len, err);
+        if (w == BRAHMANDA_ERR_NONE) { w = brahmanda_web_environment_to_json(kind, out); }
+        return (1, w);
+    }
+    if (_par_eq(ty, n, "HessianMorphology") == 1) {
+        var m = brahmanda_hessian_morphology_from_json(&kind, p, len, err);
+        if (m == BRAHMANDA_ERR_NONE) { m = brahmanda_hessian_morphology_to_json(kind, out); }
+        return (1, m);
+    }
     return (0, 0);
 }
 

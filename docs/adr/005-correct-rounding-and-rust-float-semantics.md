@@ -18,6 +18,8 @@ x86_64 and aarch64. The bits gate needs one answer for every function and argume
   - **`erfc` is pramana's port of CORE-MATH**, with its MIT notice kept. 1.0.1's Chebyshev fit is 1.6e-13 off in the far tail.
 - **The incomplete gamma function**, which solves Sersic's b_n, is pramana's. It is within 4 ulp and not correctly rounded, but it is
   built of correctly rounded parts, so its bits are the same on every target and the model can repeat them.
+  Since M5 no function of the library calls it: Sersic's b_n comes from generated polynomials ([ADR 003](003-port-divergences.md) rows 39
+  and 40), whose bits the Python model gives too. It stays vendored and tested until the maintainer decides.
 - **Both of pramana's functions are copied and marked `UPSTREAM(L1)`** (port plan §9). ganita's roadmap takes them from pramana when a second
   consumer needs them, and brahmanda drops its copies when ganita has them.
 - `sqrt` is the hardware's, already correctly rounded.

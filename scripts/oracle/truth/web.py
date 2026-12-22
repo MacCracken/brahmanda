@@ -52,13 +52,14 @@ def minkowski(nu, s0, s1):
 
 
 def sersic_b(n):
-    """The b with γ(2n, b) = Γ(2n)/2: Γ(2n, b) = Γ(2n)/2, by Newton from Ciotti & Bertin's first terms."""
+    """The b with γ(2n, b) = Γ(2n)/2, that is Γ(2n, b) = Γ(2n)/2, by Newton in u = ln b, since b itself is below 1e-140 for n under 0.0011.
+    From Ciotti & Bertin's first terms, or P's small-b form."""
     a = 2 * n
     target = T.gamma(a) / 2
-    b = T.Real(2) * n - T.Real(1) / 3 if n >= T.Real("0.5") else T.power((1 - T.Real("0.5772156649") * a) / 2, 1 / a)
-    f = lambda x: T.gamma_inc(a, x) - target  # noqa: E731
-    df = lambda x: -T.power(x, a - 1) * T.exp(-x)  # noqa: E731
-    return T.newton(f, df, b)
+    u = T.log(T.Real(2) * n - T.Real(1) / 3) if n >= T.Real("0.5") else T.log((1 - T.Real("0.5772156649") * a) / 2) / a
+    f = lambda u: T.gamma_inc(a, T.exp(u)) - target  # noqa: E731
+    df = lambda u: -T.exp(a * u - T.exp(u))  # noqa: E731
+    return T.exp(T.newton(f, df, u))
 
 
 def sersic_profile(r, r_e, n):

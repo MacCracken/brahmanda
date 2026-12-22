@@ -88,10 +88,10 @@ P4's part 4c confirmed R4, R10, R12, R13 and R14, and found R23 (2026-12-21). R1
 | # | R | Rust 1.0.1 | Cyrius 2.0.0 | Worst figure, 1.0.1 → 2.0.0 |
 |---|---|---|---|---|
 | 36 | R4 | `integrated_sachs_wolfe`: 2[Φ(z_min) − Φ(z_max)], which cancels between neighbouring redshifts and where Φ is flat | −2∫ Φ′ dz over ln(1 + z), Φ′ = Φ(1 − f)/(1 + z) with 1 − f from R3's closed form | 1.2e12 → 2.8 |
-| 37 | R10 | `stellar_mass_density`: Simpson, 401 evaluations | hisab's rule, 8 panels over z, 128 evaluations | 4.2e7 → 0.98 |
+| 37 | R10 | `stellar_mass_density`: Simpson, 401 evaluations | hisab's rule over ln((1 + z′)/(1 + z)), panels no wider than 0.2: 192 evaluations from z = 0 (M5) | 4.2e7 → 1.3 |
 | 38 | R12 | `angular_power_spectrum_limber`: 100 Simpson panels in t, χ carried node to node | the age's graded mesh in t, each node's χ by R8's rule | 2.1e10 → 0.74 |
-| 39 | R13 | `sersic_profile`, n ≥ 1: b_n from Ciotti & Bertin's series to n⁻² | b_n solved: Newton in ln b on P(2n, b) = 1/2 | 1.6e10 → 1.6 (b_n); 2.3e10 → 3.7 (the profile) |
-| 40 | R14 | `sersic_profile`, n < 1: Newton on a series, with a Lanczos ln Γ | the same solver as R13 | within R13's figures |
+| 39 | R13 | `sersic_profile`, n ≥ 1: b_n from Ciotti & Bertin's series to n⁻² | b_n exact to the last place, from generated polynomials (M5; ADR 007) | 1.6e10 → 2.6 (b_n); 2.3e10 → 8.3 (the profile, whose own arithmetic it is: an exactly rounded b_n gives as much) |
+| 40 | R14 | `sersic_profile`, n < 1: Newton on a series, with a Lanczos ln Γ | the same polynomials as R13, so no ln Γ: `test_ln_gamma_reference` has no counterpart | within R13's figures, for n down to 0.001 |
 | 41 | R23 | `halofit_nl`: the Gaussian moments by a 5-point table over a cut range; R_nl's search stopped at 1e-12 | the whole moments by hisab's rule; one Newton step more | 4.5e7 → 2.6 |
 
 M4 settled SHAM, which P4 left to it, and found R24 (2026-12-21).

@@ -56,7 +56,7 @@ value, without the input spread: the strictest figure. Then the truth gate holds
 | σ², Gaussian and sharp k | u = ln k | the closed leading term, then panels no wider than 1, to x = 6.5 (Gaussian) or 1 (sharp k) | under 400 | the truth gate's 4.4 |
 | Schechter's count (R11) | u = ln x below x = 1; x above | panels no wider than 0.75 in u and 3 in x, to 50 past max(x_min, 1, α + 1) | under 300 | the truth gate's 1.5 |
 
-| the stellar mass density (R10) | z | 8 uniform panels from z to 10 | 128 | the truth gate's 0.98 |
+| the stellar mass density (R10) | u = ln((1 + z′)/(1 + z)), from 0 | panels no wider than 0.2 to z = 10, 12 of them from z = 0 | 192 | the truth gate's 1.3 on 316 rows (M5). P4's 8 uniform panels in z reach 76 there, and 1.4e4 units of 2^-53 where E² nearly vanishes just below z = 0, for Ω_m above about 1.5 (`scripts/probes/m5_meshes.py`) |
 | the integrated Sachs-Wolfe effect (R4) | ln(1 + z) | panels no wider than 0.75 | 16 and up | 2.8 |
 | Halofit's Gaussian moments (R23) | ln k | a closed leading term below k_lo, then panels no wider than 0.25 up to kR = 7.5 | about 1,100 a moment and radius | 2.6 for `halofit_nl` |
 | Limber's C_l (R12) | t, with z = z_max t² | the age's graded mesh, each node's χ by the distances' rule | 912, and each node's χ | 0.74, on 3 rows |

@@ -132,5 +132,8 @@ fn _par_const(p, n, k): (i64, i64) {
     if (_par_eq(p, n, "halo.rs::NFW_C") == 1 && k >= 0 && k < 34) {
         return (1, load64(&_BRAHMANDA_NFW_C + 8 * k));
     }
+    if (_par_eq(p, n, "morphology.rs::SERSIC_B") == 1 && k >= 0 && k < 216) {
+        return (1, load64(&_BRAHMANDA_SERSIC_B + 8 * k));
+    }
     return (0, 0);
 }

@@ -13,19 +13,19 @@ Figures are ns per call. "—" is a twin not yet landed. `slow/` is the name of 
 | Bench | Rust 1.0.1 | Cyrius |
 |---|---:|---:|
 | `nfw_density` | 2.3 | 37 |
-| `sersic_profile` | 22.0 | — |
+| `sersic_profile` | 22.0 | 255 |
 | `growth_factor` | 32.7 | 261 |
 | `growth_factor_w` | 35.0 | 295 |
 | `growth_rate` | 56.0 | 250 |
 | `transfer_function_eh` | 59.3 | 363 |
 | `transfer_function_eh_wiggle` | 348 | 3,465 |
 | `HaloProperties::from_mass` | 40.8 | 302 |
-| `classify_hessian_morphology` | 6.1 | — |
-| `minkowski_functionals` | 71.4 | — |
+| `classify_hessian_morphology` | 6.1 | 34 |
+| `minkowski_functionals` | 71.4 | 432 |
 | `comoving_distance` | 3,262 | 9,938 |
 | `lookback_time` | 3,286 | 9,649 |
 | `age_of_universe` | 2,835 | 24,178 |
-| `stellar_mass_density` | 12,998 | — |
+| `stellar_mass_density` | 12,998 | 58,339 |
 | `Cosmology::power_spectrum_amplitude (cold)` | 36,461 | 424,636 |
 | `linear_power_spectrum` | 106 | 740 |
 | `sigma_r` | 36,444 | 411,355 |
@@ -35,7 +35,7 @@ Figures are ns per call. "—" is a twin not yet landed. `slow/` is the name of 
 | `slow/press_schechter_dndlnm` | 80,851 | 824,332 |
 | `slow/tinker08_dndlnm` | 80,797 | 847,460 |
 | `slow/bias_tinker10` | 38,983 | 404,643 |
-| `slow/void_abundance_svdw` | 76,662 | — |
+| `slow/void_abundance_svdw` | 76,662 | 836,019 |
 | `slow/sham_stellar_mass` | 16,538,000 | 101,190,000 |
 
 ## The twins, by milestone
@@ -78,3 +78,12 @@ floor is 3 ns.
 
 - `slow/sham_stellar_mass`, 6.1 times Rust's time, is about 100 mass functions of two whole integrals each, where 1.0.1 takes 201 of
   its cut ones, and 61 counts of the Schechter function. P6's floor on the provisional rule, 256 mass functions, was 121.9 ms.
+
+**M5, the web and galaxies** (`tests/web.bcyr`, 2026-12-21, cyrius 6.7.24): on core 2 with the load average at 2.1; the floor is 4 ns.
+
+- `sersic_profile`, 11.6 times Rust's time, is one `powf`, one `exp` and a polynomial of 24 terms. P6's floor for P4's solver, six
+  incomplete gammas, was 36,206 ns.
+- `classify_hessian_morphology`, 5.6 times, calls no transcendental; `minkowski_functionals`, 6.1 times, is pramana's `erfc` for the most
+  part. P6's floor for it was 870 ns, at the arguments where `erfc` is dearest.
+- `stellar_mass_density`, 4.5 times, evaluates ψ(z) and E(z) 192 times (1.0.1: 401), with two `powf` and an `expm1` each.
+- `slow/void_abundance_svdw`, 10.9 times, is σ² and its slope's integral.

@@ -1,0 +1,284 @@
+# morphology.cyr — galaxies: Hubble types and GalaxyProperties with their JSON, Sersic's profile, the Faber-Jackson and
+# Tully-Fisher relations, the mass-metallicity relation, and the cosmic star formation and stellar mass densities
+# (morphology.rs).
+# spec: morphology.rs
+#
+# 1.0.1's formulas in its order of operations, but for Sersic's b_n, which is exact to the last place for every n (R13,
+# R14, ADR 003 rows 39 and 40), and the stellar mass density, by hisab's rule (R10, row 37). The table and the mesh are
+# in the generated src/morphology_data.cyr. A function that can fail returns a BRAHMANDA_ERR_* code and writes its value
+# at `out`; on a failure `out` is as it was.
+
+# A galaxy's class on Hubble's tuning fork: 1.0.1's HubbleType. Append-only, compared as integers.
+enum BrahmandaHubbleType {
+    BRAHMANDA_HUBBLE_TYPE_ELLIPTICAL = 0;
+    BRAHMANDA_HUBBLE_TYPE_LENTICULAR = 1;
+    BRAHMANDA_HUBBLE_TYPE_SPIRAL = 2;
+    BRAHMANDA_HUBBLE_TYPE_BARRED_SPIRAL = 3;
+    BRAHMANDA_HUBBLE_TYPE_IRREGULAR = 4;
+}
+
+# A galaxy's structure: 1.0.1's GalaxyProperties, a record of plain fields that nothing checks.
+struct BrahmandaGalaxyProperties {
+    hubble_type;
+    stellar_mass_msun: f64;
+    effective_radius_kpc: f64;
+    sersic_index: f64;
+    velocity_dispersion_km_s: f64;
+}
+
+# Its f64 fields, in order.
+var _brahmanda_galaxy_shape = "stellar_mass_msun\0effective_radius_kpc\0sersic_index\0velocity_dispersion_km_s\0";
+
+# What the integrand of the stellar mass density reads: z, H₀ per year, the cosmology, the caller's error record, and
+# the code of the first evaluation that failed, after which the rest are not made.
+struct BrahmandaStarHistory {
+    z: f64;
+    h0: f64;
+    c;
+    err;
+    code;
+}
+
+# ── Hubble types and GalaxyProperties ───────────────────────────────────────────────────────────────────────────────
+
+# The name serde gives a HubbleType, or "" for a number that is none.
+#must_use
+#pure
+fn _brahmanda_hubble_type_name(k): cstring {
+    match k {
+        BRAHMANDA_HUBBLE_TYPE_ELLIPTICAL => { return "Elliptical"; }
+        BRAHMANDA_HUBBLE_TYPE_LENTICULAR => { return "Lenticular"; }
+        BRAHMANDA_HUBBLE_TYPE_SPIRAL => { return "Spiral"; }
+        BRAHMANDA_HUBBLE_TYPE_BARRED_SPIRAL => { return "BarredSpiral"; }
+        BRAHMANDA_HUBBLE_TYPE_IRREGULAR => { return "Irregular"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the HubbleType `k` as 1.0.1's Display writes it, "Barred Spiral" in two words. A number that is none is
+# BRAHMANDA_ERR_INVALID_GALAXY, with nothing written.
+fn brahmanda_hubble_type_display(k, out: *BrahmandaBuf): i64 {
+    if (k == BRAHMANDA_HUBBLE_TYPE_BARRED_SPIRAL) { return _brahmanda_buf_cstr(out, "Barred Spiral"); }
+    return _brahmanda_display_name(_brahmanda_hubble_type_name(k), BRAHMANDA_ERR_INVALID_GALAXY, out);
+}
+
+# Appends it as serde_json writes it, its variant's name in quotes, with the same refusal.
+fn brahmanda_hubble_type_to_json(k, out: *BrahmandaBuf): i64 {
+    return _brahmanda_json_write_variant(k, &_brahmanda_hubble_type_name, 5, out, BRAHMANDA_ERR_INVALID_GALAXY);
+}
+
+# Reads the `n` bytes at `p` as a HubbleType into the word at `out`, as serde_json reads one. Anything else is
+# BRAHMANDA_ERR_DESERIALIZE, with the word as it was.
+fn brahmanda_hubble_type_from_json(out, p, n, err: *BrahmandaError): i64 {
+    return _brahmanda_json_read_variant(out, p, n, err, &_brahmanda_hubble_type_name, 5);
+}
+
+# 1 when `a` and `b` are the same type and their four numbers are equal, as 1.0.1's PartialEq: a NaN equals nothing, and
+# −0 equals 0.
+#must_use
+fn brahmanda_galaxy_properties_eq(a: *BrahmandaGalaxyProperties, b: *BrahmandaGalaxyProperties): i64 {
+    if (a.hubble_type != b.hubble_type) { return 0; }
+    var at_a = a;
+    var at_b = b;
+    return _brahmanda_same_f64s(at_a + 8, at_b + 8, 4);
+}
+
+# Appends `g` as serde_json writes 1.0.1's GalaxyProperties. Returns BRAHMANDA_ERR_NONE, BRAHMANDA_ERR_OUT_OF_MEMORY, or
+# BRAHMANDA_ERR_INVALID_GALAXY for a hubble_type that is none; `out` is then as it was.
+fn brahmanda_galaxy_properties_to_json(g: *BrahmandaGalaxyProperties, out: *BrahmandaBuf): i64 {
+    var before = out.len;
+    var at = g;
+    var e = _brahmanda_buf_cstr(out, "{") | _brahmanda_json_put_key(out, "hubble_type");
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_hubble_type_to_json(g.hubble_type, out); }
+    var shape = _brahmanda_galaxy_shape;
+    var k = 1;
+    while (k < 5 && e == BRAHMANDA_ERR_NONE) {
+        e = _brahmanda_json_put_key(out, shape) | _brahmanda_json_put_f64(out, load64(at + 8 * k));
+        shape = shape + strlen(shape) + 1;
+        k = k + 1;
+    }
+    if (e == BRAHMANDA_ERR_NONE) { e = _brahmanda_buf_cstr(out, "}"); }
+    if (e != BRAHMANDA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads a GalaxyProperties: its five fields, by name or by position, with no other
+# check. A document that is no such value is BRAHMANDA_ERR_DESERIALIZE with the reason; `out` is then as it was.
+fn brahmanda_galaxy_properties_from_json(out: *BrahmandaGalaxyProperties, p, n, err: *BrahmandaError): i64 {
+    var r: BrahmandaJson;
+    var v = _brahmanda_json_struct(&r, _brahmanda_json_open(&r, p, n, err), 5);
+    var made: BrahmandaGalaxyProperties;
+    var cells = &made;
+    var name = &_brahmanda_hubble_type_name;
+    made.hubble_type = _brahmanda_json_variant(&r, _brahmanda_json_field(&r, v, 0, "hubble_type"), name, 5);
+    var shape = _brahmanda_galaxy_shape;
+    var k = 1;
+    while (k < 5) {
+        var x: f64 = _brahmanda_json_f64(&r, _brahmanda_json_field(&r, v, k, shape));
+        store64(cells + 8 * k, load64(&x));
+        shape = shape + strlen(shape) + 1;
+        k = k + 1;
+    }
+    var e = _brahmanda_json_close(&r);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    memcpy(out, cells, 40);
+    return BRAHMANDA_ERR_NONE;
+}
+
+# ── Sersic's profile ────────────────────────────────────────────────────────────────────────────────────────────────
+
+# b_n, for which half the light of Sersic's profile is inside R_e: P(2n, b) = 1/2 (R13, R14). With a = 2n, b is
+# a − 1/3 + G(1/a)/a from a = 1 up, and ln b is −ln 2/a + H(a) below, G and H by the pieces of _BRAHMANDA_SERSIC_B.
+#must_use
+fn _brahmanda_sersic_b(n: f64): f64 {
+    var a: f64 = 2.0 * n;
+    var table = &_BRAHMANDA_SERSIC_B;
+    var size = 8 * _BRAHMANDA_SERSIC_TERMS;
+    if (a >= 1.0) {
+        var s: f64 = 1.0 / a;
+        var x: f64 = 4.0 * s - 1.0;
+        if (s >= 0.5) {    # lit: R13, the pieces' split at s = 1/2
+            table = table + size;
+            x = 4.0 * s - 3.0;
+        }
+        var g: f64 = _brahmanda_horner(table, _BRAHMANDA_SERSIC_TERMS, x);
+        return a - 1.0 / 3.0 + g * s;
+    }
+    var piece = 2;
+    var scale: f64 = 4.0;
+    while (piece < _BRAHMANDA_SERSIC_LAST && a * scale < 2.0) {
+        piece = piece + 1;
+        scale = scale * 2.0;
+    }
+    var y: f64 = a * scale - 3.0;
+    if (piece == _BRAHMANDA_SERSIC_LAST) { y = a * _BRAHMANDA_SERSIC_SMALL - 1.0; }
+    var h: f64 = _brahmanda_horner(table + size * piece, _BRAHMANDA_SERSIC_TERMS, y);
+    var minus: f64 = -_BRAHMANDA_LN_2;
+    var b: f64 = _brahmanda_exp(minus / a + h);
+    return b;
+}
+
+# I(R)/I_e = exp(−b_n ((R/R_e)^(1/n) − 1)), Sersic (1963), for R ≥ 0 and R_e and n positive.
+fn brahmanda_sersic_profile(out, r: f64, r_e: f64, n: f64, err: *BrahmandaError): i64 {
+    var context = "sersic_profile";
+    var e = brahmanda_require_finite(r, context, err);
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(r_e, context, err); }
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(n, context, err); }
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (r_e <= 0.0 || n <= 0.0) { return _brahmanda_invalid_galaxy(err, "sersic_profile: r_e and n must be positive"); }
+    if (r < 0.0) { return _brahmanda_invalid_galaxy(err, "sersic_profile: r must be non-negative"); }
+    var b_n: f64 = _brahmanda_sersic_b(n);
+    var ratio: f64 = _brahmanda_powf(r / r_e, 1.0 / n);
+    var minus: f64 = -b_n;
+    var i: f64 = _brahmanda_exp(minus * (ratio - 1.0));
+    return brahmanda_ensure_finite(out, i, context, err);
+}
+
+# ── the scaling relations ───────────────────────────────────────────────────────────────────────────────────────────
+
+# L/L_ref = (σ/σ_ref)⁴, Faber & Jackson (1976).
+fn brahmanda_faber_jackson_ratio(out, sigma: f64, sigma_ref: f64, err: *BrahmandaError): i64 {
+    var context = "faber_jackson_ratio";
+    var e = brahmanda_require_finite(sigma, context, err);
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(sigma_ref, context, err); }
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (sigma <= 0.0 || sigma_ref <= 0.0) {
+        return _brahmanda_invalid_galaxy(err, "faber_jackson_ratio: dispersions must be positive");
+    }
+    var l: f64 = _brahmanda_powi(sigma / sigma_ref, 4);
+    return brahmanda_ensure_finite(out, l, context, err);
+}
+
+# L/L_ref = (v/v_ref)^α, Tully & Fisher (1977).
+fn brahmanda_tully_fisher_ratio(out, v_rot: f64, v_ref: f64, alpha: f64, err: *BrahmandaError): i64 {
+    var context = "tully_fisher_ratio";
+    var e = brahmanda_require_finite(v_rot, context, err);
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(v_ref, context, err); }
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(alpha, context, err); }
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (v_rot <= 0.0 || v_ref <= 0.0) {
+        return _brahmanda_invalid_galaxy(err, "tully_fisher_ratio: velocities must be positive");
+    }
+    var l: f64 = _brahmanda_powf(v_rot / v_ref, alpha);
+    return brahmanda_ensure_finite(out, l, context, err);
+}
+
+# 12 + log₁₀(O/H) of a galaxy of log₁₀ M*/M_sun = `log_m` today, Tremonti et al. (2004): −1.492 + 1.847x − 0.08026x².
+fn brahmanda_mass_metallicity_tremonti(out, log_m: f64, err: *BrahmandaError): i64 {
+    var context = "mass_metallicity_tremonti";
+    var e = brahmanda_require_finite(log_m, context, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var oh: f64 = -1.492 + 1.847 * log_m - 0.08026 * log_m * log_m;
+    return brahmanda_ensure_finite(out, oh, context, err);
+}
+
+# The same at z ≥ 0, 0.3 dex lower for each unit of z.
+fn brahmanda_mass_metallicity_z(out, log_m: f64, z: f64, err: *BrahmandaError): i64 {
+    var context = "mass_metallicity_z";
+    var e = brahmanda_require_finite(z, context, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (z < 0.0) { return _brahmanda_invalid_galaxy(err, "mass_metallicity_z: z must be non-negative"); }
+    var today: f64 = 0.0;    # lit: the out-pointer's start
+    e = brahmanda_mass_metallicity_tremonti(&today, log_m, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    return brahmanda_ensure_finite(out, today - 0.3 * z, context, err);
+}
+
+# ── star formation ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+# ψ(z) in M_sun/yr/Mpc³, Madau & Dickinson (2014) Eq. 15: 0.015 (1 + z)^2.7/(1 + ((1 + z)/2.9)^5.6).
+fn brahmanda_sfr_density_madau_dickinson(out, z: f64, err: *BrahmandaError): i64 {
+    var context = "sfr_density_madau_dickinson";
+    var e = brahmanda_require_finite(z, context, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (z < 0.0) { return _brahmanda_invalid_galaxy(err, "sfr_density_madau_dickinson: z must be non-negative"); }
+    var opz: f64 = 1.0 + z;
+    var up: f64 = _brahmanda_powf(opz, 2.7);
+    var down: f64 = _brahmanda_powf(opz / 2.9, 5.6);
+    return brahmanda_ensure_finite(out, 0.015 * up / (1.0 + down), context, err);
+}
+
+# ψ(z′)/(H₀ E(z′)) at u = ln((1 + z′)/(1 + z)), a failure kept in the context.
+#must_use
+fn _brahmanda_star_history_f(p: *BrahmandaStarHistory, u: f64): f64 {
+    if (p.code != BRAHMANDA_ERR_NONE) { return 0.0; }
+    var grow: f64 = _brahmanda_expm1(u);
+    var zz: f64 = p.z + (1.0 + p.z) * grow;
+    var sfr: f64 = 0.0;
+    p.code = brahmanda_sfr_density_madau_dickinson(&sfr, zz, p.err);
+    if (p.code != BRAHMANDA_ERR_NONE) { return 0.0; }
+    var hz: f64 = 0.0;
+    p.code = brahmanda_hubble_parameter_ratio(&hz, zz, p.c, p.err);
+    if (p.code != BRAHMANDA_ERR_NONE) { return 0.0; }
+    return sfr / (p.h0 * hz);
+}
+
+# ρ*(z) in M_sun/Mpc³: the stars formed from z = 10 to z, ∫ ψ(z′)/((1 + z′) H(z′)) dz′, with none returned to the gas; 0
+# from z = 10 on. By hisab's rule over u = ln((1 + z′)/(1 + z)) (R10), which is 0 at z itself.
+fn brahmanda_stellar_mass_density(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_span(SK_TRACE, "brahmanda::morphology::stellar_mass_density");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "stellar_mass_density";
+    var e = brahmanda_require_finite(z, context, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (z < 0.0) { return _brahmanda_invalid_galaxy(err, "stellar_mass_density: z must be non-negative"); }
+    var z_max: f64 = 10.0;
+    if (z >= z_max) {
+        store64(out, 0);
+        return BRAHMANDA_ERR_NONE;
+    }
+    var p: BrahmandaStarHistory;
+    p.z = z;
+    p.h0 = c.h0_si * 31557600.0;
+    p.c = c;
+    p.err = err;
+    p.code = BRAHMANDA_ERR_NONE;
+    var width: f64 = _brahmanda_log1p((z_max - z) / (1.0 + z));
+    var panels = _brahmanda_panels(width, _BRAHMANDA_SMD_WIDTH);
+    var total: f64 = _brahmanda_gl(&_brahmanda_star_history_f, &p, 0.0, width, panels);
+    if (p.code != BRAHMANDA_ERR_NONE) { return p.code; }
+    return brahmanda_ensure_finite(out, total, context, err);
+}

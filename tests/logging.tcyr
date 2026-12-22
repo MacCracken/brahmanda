@@ -29,6 +29,9 @@ include "src/halo_data.cyr"
 include "src/halo.cyr"
 include "src/mass_function.cyr"
 include "src/sham.cyr"
+include "src/cosmic_web.cyr"
+include "src/morphology_data.cyr"
+include "src/morphology.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
@@ -306,6 +309,34 @@ fn mass_function_spans() {
     return 0;
 }
 
+# The void abundance's and the stellar mass density's spans, at trace alone; and an integrand that fails is one event,
+# however many evaluations are left.
+fn web_spans() {
+    test_group("the web's and galaxies' spans");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var x: f64 = 0.0;
+    forget(SK_TRACE);
+    e = brahmanda_void_abundance_svdw(&x, 10.0, 0.0, &c, 0);
+    var want = "10:brahmanda::cosmic_web::void_abundance_svdw 11:brahmanda::cosmic_web::void_abundance_svdw ";
+    assert_streq(&trail, want, "void_abundance_svdw");
+    forget(SK_TRACE);
+    e = brahmanda_stellar_mass_density(&x, 0.0, &c, 0);
+    want = "10:brahmanda::morphology::stellar_mass_density 11:brahmanda::morphology::stellar_mass_density ";
+    assert_streq(&trail, want, "stellar_mass_density");
+    forget(SK_DEBUG);
+    e = brahmanda_void_abundance_svdw(&x, 10.0, 0.0, &c, 0);
+    e = e | brahmanda_stellar_mass_density(&x, 0.0, &c, 0);
+    assert_eq(seen, 0, "none at debug");
+    e = brahmanda_cosmology_new(&c, 0.7, 0.3, 0.04, -5.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7, 0);
+    forget(SK_DEBUG);
+    e = brahmanda_stellar_mass_density(&x, 0.0, &c, 0);
+    assert_eq(e, BRAHMANDA_ERR_COMPUTATION, "a cosmology whose E² turns negative is refused");
+    assert_eq(seen, 1, "... by one event");
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    return 0;
+}
+
 # Many more calls than sakshi's stack has places leave it empty, whatever the level.
 fn spans_balance() {
     test_group("spans over many calls");
@@ -438,6 +469,7 @@ fn main(): i64 {
     background_spans();
     amplitude_events();
     mass_function_spans();
+    web_spans();
     events();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");

@@ -31,7 +31,8 @@ import rustsrc as R  # noqa: E402
 LEDGER = Path("docs/development/rust-test-ledger.md")
 RECORD = Path("docs/benchmarks-rust-v-cyrius.md")
 BENCHES = "benches/benchmarks.rs"
-NOT_CARRIED = {("src/power_spectrum.rs", "test_simpson_helper_exact_for_cubics"): "ADR 007: the Simpson helper is not ported"}
+NOT_CARRIED = {("src/power_spectrum.rs", "test_simpson_helper_exact_for_cubics"): "ADR 007: the Simpson helper is not ported",
+               ("src/morphology.rs", "test_ln_gamma_reference"): "ADR 003 row 40: b_n needs no ln Γ, so 1.0.1's Lanczos one is not ported"}
 MARK = re.compile(r"^\s*# rust (\S+): (.+)$")
 
 

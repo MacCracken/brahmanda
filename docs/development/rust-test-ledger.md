@@ -5,55 +5,55 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**125 of 343 tests, 17 of 25 benches, 0 of 1 examples accounted for**.
+**182 of 343 tests, 22 of 25 benches, 0 of 1 examples accounted for**, 1 of them as not carried, by an ADR row.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
 | M2 | 56 of 56 | 6 of 6 |  |
 | M3 | 32 of 32 | 5 of 5 |  |
 | M4 | 37 of 37 | 6 of 6 |  |
-| M5 | 0 of 57 | 0 of 5 |  |
+| M5 | 57 of 57 | 5 of 5 |  |
 | M6 | 0 of 16 | 0 of 3 |  |
 | M7 | 0 of 145 |  | 0 of 1 |
 
 | File | Name | Milestone | Ported by |
 |---|---|---|---|
-| `src/cosmic_web.rs` | `test_classify_node` | M5 | — |
-| `src/cosmic_web.rs` | `test_classify_filament` | M5 | — |
-| `src/cosmic_web.rs` | `test_classify_sheet` | M5 | — |
-| `src/cosmic_web.rs` | `test_classify_void` | M5 | — |
-| `src/cosmic_web.rs` | `test_density_contrast_overdense` | M5 | — |
-| `src/cosmic_web.rs` | `test_density_contrast_void` | M5 | — |
-| `src/cosmic_web.rs` | `test_correlation_decreases_with_distance` | M5 | — |
-| `src/cosmic_web.rs` | `test_correlation_at_r0` | M5 | — |
-| `src/cosmic_web.rs` | `test_void_radius` | M5 | — |
-| `src/cosmic_web.rs` | `test_hsw_center_underdense` | M5 | — |
-| `src/cosmic_web.rs` | `test_hsw_far_field_approaches_zero` | M5 | — |
-| `src/cosmic_web.rs` | `test_hsw_compensation_ridge` | M5 | — |
-| `src/cosmic_web.rs` | `test_hsw_invalid_inputs` | M5 | — |
-| `src/cosmic_web.rs` | `test_void_abundance_positive` | M5 | — |
-| `src/cosmic_web.rs` | `test_void_abundance_decreases_with_size` | M5 | — |
-| `src/cosmic_web.rs` | `test_void_abundance_invalid` | M5 | — |
-| `src/cosmic_web.rs` | `test_hessian_blob` | M5 | — |
-| `src/cosmic_web.rs` | `test_hessian_filament` | M5 | — |
-| `src/cosmic_web.rs` | `test_hessian_wall` | M5 | — |
-| `src/cosmic_web.rs` | `test_hessian_background` | M5 | — |
-| `src/cosmic_web.rs` | `test_hessian_invalid` | M5 | — |
-| `src/cosmic_web.rs` | `test_filamentarity_strong` | M5 | — |
-| `src/cosmic_web.rs` | `test_filamentarity_isotropic` | M5 | — |
-| `src/cosmic_web.rs` | `test_filamentarity_sheet` | M5 | — |
-| `src/cosmic_web.rs` | `test_minkowski_v0_at_zero` | M5 | — |
-| `src/cosmic_web.rs` | `test_minkowski_v0_monotonic` | M5 | — |
-| `src/cosmic_web.rs` | `test_minkowski_v3_genus` | M5 | — |
-| `src/cosmic_web.rs` | `test_minkowski_invalid` | M5 | — |
-| `src/cosmic_web.rs` | `test_void_abundance_reference` | M5 | — |
-| `src/cosmic_web.rs` | `test_svdw_first_crossing_branches_agree` | M5 | — |
-| `src/cosmic_web.rs` | `test_hessian_small_eigenvalue_sign_ignored` | M5 | — |
-| `src/cosmic_web.rs` | `test_hessian_large_positive_is_background` | M5 | — |
-| `src/cosmic_web.rs` | `test_hessian_order_independent` | M5 | — |
-| `src/cosmic_web.rs` | `test_minkowski_reference` | M5 | — |
-| `src/cosmic_web.rs` | `test_minkowski_genus_matches_hgw86` | M5 | — |
-| `src/cosmic_web.rs` | `test_erfc_reference` | M5 | — |
+| `src/cosmic_web.rs` | `test_classify_node` | M5 | `tests/cosmic_web.tcyr:100` |
+| `src/cosmic_web.rs` | `test_classify_filament` | M5 | `tests/cosmic_web.tcyr:100` |
+| `src/cosmic_web.rs` | `test_classify_sheet` | M5 | `tests/cosmic_web.tcyr:100` |
+| `src/cosmic_web.rs` | `test_classify_void` | M5 | `tests/cosmic_web.tcyr:100` |
+| `src/cosmic_web.rs` | `test_density_contrast_overdense` | M5 | `tests/cosmic_web.tcyr:110` |
+| `src/cosmic_web.rs` | `test_density_contrast_void` | M5 | `tests/cosmic_web.tcyr:110` |
+| `src/cosmic_web.rs` | `test_correlation_decreases_with_distance` | M5 | `tests/cosmic_web.tcyr:111` |
+| `src/cosmic_web.rs` | `test_correlation_at_r0` | M5 | `tests/cosmic_web.tcyr:111` |
+| `src/cosmic_web.rs` | `test_void_radius` | M5 | `tests/cosmic_web.tcyr:111` |
+| `src/cosmic_web.rs` | `test_hsw_center_underdense` | M5 | `tests/cosmic_web.tcyr:128` |
+| `src/cosmic_web.rs` | `test_hsw_far_field_approaches_zero` | M5 | `tests/cosmic_web.tcyr:128` |
+| `src/cosmic_web.rs` | `test_hsw_compensation_ridge` | M5 | `tests/cosmic_web.tcyr:129` |
+| `src/cosmic_web.rs` | `test_hsw_invalid_inputs` | M5 | `tests/cosmic_web.tcyr:129` |
+| `src/cosmic_web.rs` | `test_void_abundance_positive` | M5 | `tests/cosmic_web.tcyr:150` |
+| `src/cosmic_web.rs` | `test_void_abundance_decreases_with_size` | M5 | `tests/cosmic_web.tcyr:150` |
+| `src/cosmic_web.rs` | `test_void_abundance_invalid` | M5 | `tests/cosmic_web.tcyr:151` |
+| `src/cosmic_web.rs` | `test_hessian_blob` | M5 | `tests/cosmic_web.tcyr:187` |
+| `src/cosmic_web.rs` | `test_hessian_filament` | M5 | `tests/cosmic_web.tcyr:187` |
+| `src/cosmic_web.rs` | `test_hessian_wall` | M5 | `tests/cosmic_web.tcyr:187` |
+| `src/cosmic_web.rs` | `test_hessian_background` | M5 | `tests/cosmic_web.tcyr:187` |
+| `src/cosmic_web.rs` | `test_hessian_invalid` | M5 | `tests/cosmic_web.tcyr:188` |
+| `src/cosmic_web.rs` | `test_filamentarity_strong` | M5 | `tests/cosmic_web.tcyr:215` |
+| `src/cosmic_web.rs` | `test_filamentarity_isotropic` | M5 | `tests/cosmic_web.tcyr:215` |
+| `src/cosmic_web.rs` | `test_filamentarity_sheet` | M5 | `tests/cosmic_web.tcyr:215` |
+| `src/cosmic_web.rs` | `test_minkowski_v0_at_zero` | M5 | `tests/cosmic_web.tcyr:227` |
+| `src/cosmic_web.rs` | `test_minkowski_v0_monotonic` | M5 | `tests/cosmic_web.tcyr:227` |
+| `src/cosmic_web.rs` | `test_minkowski_v3_genus` | M5 | `tests/cosmic_web.tcyr:227` |
+| `src/cosmic_web.rs` | `test_minkowski_invalid` | M5 | `tests/cosmic_web.tcyr:228` |
+| `src/cosmic_web.rs` | `test_void_abundance_reference` | M5 | `tests/cosmic_web.tcyr:151` |
+| `src/cosmic_web.rs` | `test_svdw_first_crossing_branches_agree` | M5 | `tests/cosmic_web.tcyr:175` |
+| `src/cosmic_web.rs` | `test_hessian_small_eigenvalue_sign_ignored` | M5 | `tests/cosmic_web.tcyr:188` |
+| `src/cosmic_web.rs` | `test_hessian_large_positive_is_background` | M5 | `tests/cosmic_web.tcyr:189` |
+| `src/cosmic_web.rs` | `test_hessian_order_independent` | M5 | `tests/cosmic_web.tcyr:189` |
+| `src/cosmic_web.rs` | `test_minkowski_reference` | M5 | `tests/cosmic_web.tcyr:228` |
+| `src/cosmic_web.rs` | `test_minkowski_genus_matches_hgw86` | M5 | `tests/cosmic_web.tcyr:258` |
+| `src/cosmic_web.rs` | `test_erfc_reference` | M5 | `tests/cosmic_web.tcyr:283` |
 | `src/cosmology.rs` | `test_planck2018_preset` | M2 | `tests/cosmology.tcyr:30` |
 | `src/cosmology.rs` | `test_wmap9_preset` | M2 | `tests/cosmology.tcyr:44` |
 | `src/cosmology.rs` | `test_invalid_h` | M2 | `tests/cosmology.tcyr:55` |
@@ -108,27 +108,27 @@
 | `src/halo.rs` | `test_sham_stellar_mass_reasonable` | M4 | `tests/sham.tcyr:65` |
 | `src/halo.rs` | `test_sham_increases_with_halo_mass` | M4 | `tests/sham.tcyr:65` |
 | `src/halo.rs` | `test_sham_invalid` | M4 | `tests/sham.tcyr:78` |
-| `src/morphology.rs` | `test_sersic_at_effective_radius` | M5 | — |
-| `src/morphology.rs` | `test_sersic_decreases_outward` | M5 | — |
-| `src/morphology.rs` | `test_faber_jackson_scaling` | M5 | — |
-| `src/morphology.rs` | `test_tully_fisher_scaling` | M5 | — |
-| `src/morphology.rs` | `test_invalid_inputs_rejected` | M5 | — |
-| `src/morphology.rs` | `test_mzr_increases_with_mass` | M5 | — |
-| `src/morphology.rs` | `test_mzr_solar_neighborhood` | M5 | — |
-| `src/morphology.rs` | `test_mzr_z_evolution` | M5 | — |
-| `src/morphology.rs` | `test_mzr_invalid` | M5 | — |
-| `src/morphology.rs` | `test_sfr_peaks_around_z2` | M5 | — |
-| `src/morphology.rs` | `test_sfr_z0_value` | M5 | — |
-| `src/morphology.rs` | `test_sfr_positive` | M5 | — |
-| `src/morphology.rs` | `test_sfr_invalid` | M5 | — |
-| `src/morphology.rs` | `test_stellar_mass_density_decreases_with_z` | M5 | — |
-| `src/morphology.rs` | `test_stellar_mass_density_positive` | M5 | — |
-| `src/morphology.rs` | `test_stellar_mass_density_invalid` | M5 | — |
-| `src/morphology.rs` | `test_sersic_b_reference` | M5 | — |
-| `src/morphology.rs` | `test_sersic_b_positive_and_monotonic` | M5 | — |
-| `src/morphology.rs` | `test_ln_gamma_reference` | M5 | — |
-| `src/morphology.rs` | `test_sersic_half_light_at_re` | M5 | — |
-| `src/morphology.rs` | `test_sersic_negative_radius_rejected` | M5 | — |
+| `src/morphology.rs` | `test_sersic_at_effective_radius` | M5 | `tests/morphology.tcyr:63` |
+| `src/morphology.rs` | `test_sersic_decreases_outward` | M5 | `tests/morphology.tcyr:63` |
+| `src/morphology.rs` | `test_faber_jackson_scaling` | M5 | `tests/morphology.tcyr:141` |
+| `src/morphology.rs` | `test_tully_fisher_scaling` | M5 | `tests/morphology.tcyr:141` |
+| `src/morphology.rs` | `test_invalid_inputs_rejected` | M5 | `tests/morphology.tcyr:141` |
+| `src/morphology.rs` | `test_mzr_increases_with_mass` | M5 | `tests/morphology.tcyr:158` |
+| `src/morphology.rs` | `test_mzr_solar_neighborhood` | M5 | `tests/morphology.tcyr:158` |
+| `src/morphology.rs` | `test_mzr_z_evolution` | M5 | `tests/morphology.tcyr:158` |
+| `src/morphology.rs` | `test_mzr_invalid` | M5 | `tests/morphology.tcyr:159` |
+| `src/morphology.rs` | `test_sfr_peaks_around_z2` | M5 | `tests/morphology.tcyr:179` |
+| `src/morphology.rs` | `test_sfr_z0_value` | M5 | `tests/morphology.tcyr:179` |
+| `src/morphology.rs` | `test_sfr_positive` | M5 | `tests/morphology.tcyr:179` |
+| `src/morphology.rs` | `test_sfr_invalid` | M5 | `tests/morphology.tcyr:179` |
+| `src/morphology.rs` | `test_stellar_mass_density_decreases_with_z` | M5 | `tests/morphology.tcyr:199` |
+| `src/morphology.rs` | `test_stellar_mass_density_positive` | M5 | `tests/morphology.tcyr:199` |
+| `src/morphology.rs` | `test_stellar_mass_density_invalid` | M5 | `tests/morphology.tcyr:200` |
+| `src/morphology.rs` | `test_sersic_b_reference` | M5 | `tests/morphology.tcyr:79` |
+| `src/morphology.rs` | `test_sersic_b_positive_and_monotonic` | M5 | `tests/morphology.tcyr:119` |
+| `src/morphology.rs` | `test_ln_gamma_reference` | M5 | not carried: ADR 003 row 40: b_n needs no ln Γ, so 1.0.1's Lanczos one is not ported |
+| `src/morphology.rs` | `test_sersic_half_light_at_re` | M5 | `tests/morphology.tcyr:63` |
+| `src/morphology.rs` | `test_sersic_negative_radius_rejected` | M5 | `tests/morphology.tcyr:64` |
 | `src/power_spectrum.rs` | `test_transfer_function_small_k` | M3 | `tests/transfer.tcyr:46` |
 | `src/power_spectrum.rs` | `test_transfer_function_large_k` | M3 | `tests/transfer.tcyr:46` |
 | `src/power_spectrum.rs` | `test_growth_factor_z0` | M2 | `tests/background.tcyr:50` |
@@ -362,19 +362,19 @@
 | `src/power_spectrum.rs` | `doc 1331` | M7 | — |
 | `src/power_spectrum.rs` | `doc 1353` | M7 | — |
 | `benches/benchmarks.rs` | `nfw_density` | M4 | `tests/halo.bcyr:4` |
-| `benches/benchmarks.rs` | `sersic_profile` | M5 | — |
+| `benches/benchmarks.rs` | `sersic_profile` | M5 | `tests/web.bcyr:4` |
 | `benches/benchmarks.rs` | `growth_factor` | M2 | `tests/background.bcyr:4` |
 | `benches/benchmarks.rs` | `growth_factor_w` | M2 | `tests/background.bcyr:4` |
 | `benches/benchmarks.rs` | `growth_rate` | M2 | `tests/background.bcyr:4` |
 | `benches/benchmarks.rs` | `transfer_function_eh` | M3 | `tests/transfer.bcyr:4` |
 | `benches/benchmarks.rs` | `transfer_function_eh_wiggle` | M3 | `tests/transfer.bcyr:4` |
 | `benches/benchmarks.rs` | `HaloProperties::from_mass` | M4 | `tests/halo.bcyr:4` |
-| `benches/benchmarks.rs` | `classify_hessian_morphology` | M5 | — |
-| `benches/benchmarks.rs` | `minkowski_functionals` | M5 | — |
+| `benches/benchmarks.rs` | `classify_hessian_morphology` | M5 | `tests/web.bcyr:4` |
+| `benches/benchmarks.rs` | `minkowski_functionals` | M5 | `tests/web.bcyr:4` |
 | `benches/benchmarks.rs` | `comoving_distance` | M2 | `tests/background.bcyr:4` |
 | `benches/benchmarks.rs` | `lookback_time` | M2 | `tests/background.bcyr:4` |
 | `benches/benchmarks.rs` | `age_of_universe` | M2 | `tests/background.bcyr:5` |
-| `benches/benchmarks.rs` | `stellar_mass_density` | M5 | — |
+| `benches/benchmarks.rs` | `stellar_mass_density` | M5 | `tests/web.bcyr:4` |
 | `benches/benchmarks.rs` | `Cosmology::power_spectrum_amplitude (cold)` | M3 | `tests/power.bcyr:4` |
 | `benches/benchmarks.rs` | `linear_power_spectrum` | M3 | `tests/power.bcyr:4` |
 | `benches/benchmarks.rs` | `sigma_r` | M3 | `tests/power.bcyr:4` |
@@ -384,6 +384,6 @@
 | `benches/benchmarks.rs` | `slow/press_schechter_dndlnm` | M4 | `tests/halo.bcyr:4` |
 | `benches/benchmarks.rs` | `slow/tinker08_dndlnm` | M4 | `tests/halo.bcyr:5` |
 | `benches/benchmarks.rs` | `slow/bias_tinker10` | M4 | `tests/halo.bcyr:5` |
-| `benches/benchmarks.rs` | `slow/void_abundance_svdw` | M5 | — |
+| `benches/benchmarks.rs` | `slow/void_abundance_svdw` | M5 | `tests/web.bcyr:5` |
 | `benches/benchmarks.rs` | `slow/sham_stellar_mass` | M4 | `tests/halo.bcyr:5` |
 | `examples/basic.rs` | `main` | M7 | — |

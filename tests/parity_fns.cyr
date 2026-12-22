@@ -303,5 +303,82 @@ fn _par_fn(p, n, err: *BrahmandaError, text: *BrahmandaBuf): i64 {
         var code = brahmanda_sham_stellar_mass(&out, x0, x1, x2, x3, x4, &c5, err);
         return 1 + _par_got_code(code, &out, "f", err, text);
     }
+    if (_par_eq(p, n, "cosmic_web::classify_web_environment") == 1) {
+        var code = brahmanda_classify_web_environment(&out, in_at + 0, x3, err);
+        return 1 + _par_got_code(code, &out, "i", err, text);
+    }
+    if (_par_eq(p, n, "cosmic_web::classify_hessian_morphology") == 1) {
+        var code = brahmanda_classify_hessian_morphology(&out, in_at + 0, x3, err);
+        return 1 + _par_got_code(code, &out, "i", err, text);
+    }
+    if (_par_eq(p, n, "cosmic_web::filamentarity") == 1) {
+        var code = brahmanda_filamentarity(&out, in_at + 0, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmic_web::void_radius_mpc") == 1) {
+        var code = brahmanda_void_radius_mpc(&out, x0, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmic_web::density_contrast") == 1) {
+        var code = brahmanda_density_contrast(&out, x0, x1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmic_web::two_point_correlation_power_law") == 1) {
+        var code = brahmanda_two_point_correlation_power_law(&out, x0, x1, x2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmic_web::void_density_profile_hsw") == 1) {
+        var code = brahmanda_void_density_profile_hsw(&out, x0, x1, x2, x3, x4, x5, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmic_web::svdw_first_crossing") == 1) {
+        return 1 + _par_got_f(_brahmanda_svdw_first_crossing(x0));
+    }
+    if (_par_eq(p, n, "cosmic_web::void_abundance_svdw") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_void_abundance_svdw(&out, x0, x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmic_web::minkowski_functionals") == 1) {
+        var code = brahmanda_minkowski_functionals(&out, x0, x1, x2, err);
+        return 1 + _par_got_code(code, &out, "ffff", err, text);
+    }
+    if (_par_eq(p, n, "morphology::sersic_b") == 1) {
+        return 1 + _par_got_f(_brahmanda_sersic_b(x0));
+    }
+    if (_par_eq(p, n, "morphology::sersic_profile") == 1) {
+        var code = brahmanda_sersic_profile(&out, x0, x1, x2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "morphology::faber_jackson_ratio") == 1) {
+        var code = brahmanda_faber_jackson_ratio(&out, x0, x1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "morphology::tully_fisher_ratio") == 1) {
+        var code = brahmanda_tully_fisher_ratio(&out, x0, x1, x2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "morphology::mass_metallicity_tremonti") == 1) {
+        var code = brahmanda_mass_metallicity_tremonti(&out, x0, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "morphology::mass_metallicity_z") == 1) {
+        var code = brahmanda_mass_metallicity_z(&out, x0, x1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "morphology::sfr_density_madau_dickinson") == 1) {
+        var code = brahmanda_sfr_density_madau_dickinson(&out, x0, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "morphology::stellar_mass_density") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_stellar_mass_density(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "morphology::GalaxyProperties::eq") == 1) {
+        return 1 + _par_got(105, brahmanda_galaxy_properties_eq(in_at + 0, in_at + 40));
+    }
     return 0;
 }

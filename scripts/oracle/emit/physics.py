@@ -11,6 +11,7 @@ been held to the exact value on arguments like it; and `EDGES`, the branch point
 (falak 2.0.1's emit/physics.py.)
 """
 import functools
+import itertools
 import math
 import random
 from typing import Callable, NamedTuple
@@ -21,6 +22,7 @@ from model import background as MB
 from model import cosmology as MC
 from model import halo as MH
 from model import power as MP
+from model import web as MW
 from model.num import BrahmandaError
 from truth import cases as T
 
@@ -88,10 +90,31 @@ FNS = [
     Fn("halo::schechter_cumulative", "brahmanda_schechter_cumulative", "sham", "ffff", "!f", "Q", MH.schechter_cumulative),
     Fn("halo::halo_abundance", "_brahmanda_halo_abundance", "sham", "ffC", "!f", "Q", lambda *a: MH.halo_abundance(*a)),
     Fn("halo::sham_stellar_mass", "brahmanda_sham_stellar_mass", "sham", "fffffC", "!f", "D", MH.sham_stellar_mass),
+    Fn("cosmic_web::classify_web_environment", "brahmanda_classify_web_environment", "cosmic_web", "Vf", "!i", "A", MW.classify_web_environment),
+    Fn("cosmic_web::classify_hessian_morphology", "brahmanda_classify_hessian_morphology", "cosmic_web", "Vf", "!i", "A",
+       MW.classify_hessian_morphology),
+    Fn("cosmic_web::filamentarity", "brahmanda_filamentarity", "cosmic_web", "V", "!f", "B", MW.filamentarity),
+    Fn("cosmic_web::void_radius_mpc", "brahmanda_void_radius_mpc", "cosmic_web", "f", "!f", "C", MW.void_radius_mpc),
+    Fn("cosmic_web::density_contrast", "brahmanda_density_contrast", "cosmic_web", "ff", "!f", "B", MW.density_contrast),
+    Fn("cosmic_web::two_point_correlation_power_law", "brahmanda_two_point_correlation_power_law", "cosmic_web", "fff", "!f", "C",
+       MW.two_point_correlation_power_law),
+    Fn("cosmic_web::void_density_profile_hsw", "brahmanda_void_density_profile_hsw", "cosmic_web", "ffffff", "!f", "C",
+       MW.void_density_profile_hsw),
+    Fn("cosmic_web::svdw_first_crossing", "_brahmanda_svdw_first_crossing", "cosmic_web", "f", "f", "C", MW.svdw_first_crossing),
+    Fn("cosmic_web::void_abundance_svdw", "brahmanda_void_abundance_svdw", "cosmic_web", "ffC", "!f", "Q", MW.void_abundance_svdw),
+    Fn("cosmic_web::minkowski_functionals", "brahmanda_minkowski_functionals", "cosmic_web", "fff", "!ffff", "C", MW.minkowski_functionals),
+    Fn("morphology::sersic_b", "_brahmanda_sersic_b", "morphology", "f", "f", "C", MW.sersic_b),
+    *(Fn(f"morphology::{name}", f"brahmanda_{name}", "morphology", ins, "!f", cls, getattr(MW, name)) for name, ins, cls in (
+        ("sersic_profile", "fff", "C"), ("faber_jackson_ratio", "ff", "C"), ("tully_fisher_ratio", "fff", "C"),
+        ("mass_metallicity_tremonti", "f", "B"), ("mass_metallicity_z", "ff", "B"), ("sfr_density_madau_dickinson", "f", "C"),
+        ("stellar_mass_density", "fC", "Q"))),
+    Fn("morphology::GalaxyProperties::eq", "brahmanda_galaxy_properties_eq", "morphology", "GG", "i", "A",
+       lambda a, b: int(all(x == y for x, y in zip(a, b)))),
 ]
-# A record argument: its cells, and the model's type. A cosmology becomes a record with an empty cache; another record's cells are
-# its fields as they lie.
-RECORDS = {"C": (13, MC.Cosmology), "H": (4, lambda *f: f)}
+# A record argument: its cells, and the model's type. A cosmology becomes a record with an empty cache; the others' cells are their
+# fields as they lie: H a HaloProperties, V three f64s, and G a GalaxyProperties, an integer before its four.
+RECORDS = {"C": (13, MC.Cosmology), "H": (4, lambda *f: f), "V": (3, lambda *f: f), "G": (5, lambda *f: f)}
+CELLS = {"C": "f" * 13, "H": "ffff", "V": "fff", "G": "iffff"}
 
 
 # ── arguments ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -311,6 +334,56 @@ def sham_edges():
     return out + [(m_, 0.0, *usual, *c) for m_ in (0.0, -1.0, 1e16, 1e17)]
 
 
+def eigen_edges(threshold):
+    """Three eigenvalues in every order, equal, zeros of both signs, tiny on both sides of 1e-30, huge, and wild; with a threshold where
+    the function takes one, at, below and above its range, and at an eigenvalue's own size."""
+    triples = [p for t in ((-10.0, -8.0, 0.1), (-10.0, -9.0, -8.0), (-10.0, -0.1, -0.1), (1.0, 0.5, -0.3), (-1.0, 0.0, -0.0), (0.0, -0.0, 0.0),
+                           (2.0, -1.0, -0.5)) for p in itertools.permutations(t)]
+    triples += [(-5.0, -5.0, -5.0), (-1e-30, 0.0, 0.0), (-9.9e-31, 0.0, 0.0), (1e-30, 0.0, 0.0), (-5e-324, 0.0, 0.0), (1e300, -1e300, 1.0),
+                (1.7976931348623157e308, -1.7976931348623157e308, 0.0), (-1.7976931348623157e308, -1.0, 0.0)]
+    triples += each((-10.0, -8.0, 0.1), (NAN, INF, -INF))
+    if not threshold:
+        return triples
+    out = [(*t, 0.5) for t in triples] + [(*t, 0.0) for t in triples[:12]]
+    return out + [(-10.0, -8.0, 0.1, t) for t in (*about(0.8), *about(0.01), *about(1.0), *about(0.0), -10.0, 0.1, -8.0, NAN, INF)]
+
+
+def sersic_ns():
+    """Sersic's n where b_n changes piece, on both sides, and at the extremes."""
+    return [x for k in range(-7, 1) for x in about(2.0 ** k)] + [4.0, 10.0, 1e3, 1e8, 1e300, 1.7976931348623157e308, 1e-3, 5e-4, 1e-5, 1e-300, 5e-324]
+
+
+def web_edges():
+    w = (NAN, INF, -INF, 0.0, -0.0, -1.0, 5e-324, 1e300, 1.7976931348623157e308)
+    sw = 0.276 * abs(MW.DELTA_V) / (abs(MW.DELTA_V) / (MW.DELTA_C + abs(MW.DELTA_V)))        # the σ at which the fit changes form
+    planck = tuple(MC.planck2018())
+    return {
+        "cosmic_web::classify_web_environment": eigen_edges(True),
+        "cosmic_web::classify_hessian_morphology": eigen_edges(True),
+        "cosmic_web::filamentarity": eigen_edges(False),
+        "cosmic_web::void_radius_mpc": [(x,) for x in (*w, 1000.0)],
+        "cosmic_web::density_contrast": [(2.0, 1.0), *each((2.0, 1.0), w)],
+        "cosmic_web::two_point_correlation_power_law": [(5.0, 5.0, 1.8), *each((10.0, 5.0, 1.8), w)],
+        "cosmic_web::void_density_profile_hsw": [(0.0, 20.0, -0.8, 2.0, 8.0, 18.0), *each((10.0, 20.0, -0.8, 2.0, 8.0, 18.0), w)],
+        "cosmic_web::svdw_first_crossing": [(x,) for x in (*about(sw), 1e-3, 1e-300, 1e-160, 0.0, 1e3, 1e300, NAN)],
+        "cosmic_web::void_abundance_svdw": [(r, 0.0, *planck) for r in (*w, 5.0, 10.0, 20.0, 30.0, 0.5)] + [
+            (10.0, z, *planck) for z in (NAN, -1.0, 1.0)] + [(10.0, 0.0, *cosmology(n_s=5.0)), (10.0, 0.0, *cosmology(sigma_8=1e-300)),
+                                                              (10.0, 0.0, *cosmology(omega_m=0.0, omega_b=0.0))],
+        "cosmic_web::minkowski_functionals": [(nu, 1.0, 0.5) for nu in (-1.0, 0.0, 1.0, 2.0, 40.0, -40.0)] + each((1.0, 1.0, 0.5), w) + [
+            (0.5, 1e-200, 1e200), (0.0, 1e-110, 1.0), (1.0, 1e-160, 1.0)],
+        "morphology::sersic_b": [(n,) for n in sersic_ns()],
+        "morphology::sersic_profile": [(r, 1.0, n) for n in sersic_ns() for r in (0.0, 0.5, 3.0)] + each((3.0, 1.0, 4.0), w),
+        "morphology::faber_jackson_ratio": each((400.0, 200.0), w),
+        "morphology::tully_fisher_ratio": each((300.0, 150.0, 4.0), w),
+        "morphology::mass_metallicity_tremonti": [(x,) for x in (*w, 8.0, 10.5)],
+        "morphology::mass_metallicity_z": each((10.0, 1.0), w),
+        "morphology::sfr_density_madau_dickinson": [(x,) for x in (*w, 1.0, 2.0, 1e60)],
+        "morphology::stellar_mass_density": [(z, *planck) for z in (*w, 1.0, 5.0, *about(10.0), 9.999)] + [
+            (0.0, *c) for c in (cosmology(omega_m=2.0, omega_b=0.05), cosmology(omega_m=0.3, omega_k=-0.9, omega_b=0.04), cosmology(h=1e-310))],
+        "morphology::GalaxyProperties::eq": [(1, 0.0, 1.0, 2.0, 3.0, 1, -0.0, 1.0, 2.0, 3.0)],
+    }
+
+
 def accretion_edges(base):
     return [base, *each(base, (NAN, INF, -INF, 0.0, -0.0, 5e-324, -1.0, 1e300))]
 
@@ -330,6 +403,7 @@ EDGES = {
                                                   "HaloProperties::from_mass")},
     **{f"halo::{n}": halo_edges(True) for n in ("peak_height", "press_schechter_dndlnm", "bias_mo_white", "sheth_tormen_dndlnm",
                                                  "bias_sheth_tormen", "tinker08_dndlnm", "bias_tinker10")},
+    **web_edges(),
     "halo::schechter_smf": schechter_edges(False),
     "halo::schechter_cumulative": schechter_edges(True),
     "halo::halo_abundance": [(m, z, *c) for m, z, c in halo_counts()],
@@ -412,6 +486,39 @@ def sigma_draws(rust):
     return pool
 
 
+WEB = {f"cosmic_web::{c.name.removeprefix('web.')}": c for c in T.CASES if c.name.startswith("web.")}
+WEB |= {f"morphology::{c.name.removeprefix('galaxy.')}": c for c in T.CASES if c.name.startswith("galaxy.")}
+
+
+def web_draws(fn):
+    """A web or galaxy function's arguments: the truth gate's sampler, σ's shared cosmologies under the void abundance, and draws of its
+    own for the classifications."""
+    rng = random.Random(fn.rust)
+    if fn.rust == "cosmic_web::void_abundance_svdw":
+        rows = sigma_draws("power_spectrum::sigma_r")
+        return [(rng.choice((10.0, T.lg(rng, 1.0, 100.0))), *row[1:]) for row in rows[:60]]
+    if fn.rust == "cosmic_web::svdw_first_crossing":
+        return [(T.lg(rng, 0.05, 5.0),) for _ in range(150)]
+    if fn.ins in ("Vf", "V"):
+        out = []
+        for _ in range(150):
+            ev = [rng.choice((rng.uniform(-5.0, 5.0), -T.lg(rng, 0.01, 10.0), T.lg(rng, 0.01, 1.0))) for _ in range(3)]
+            if rng.random() < 0.2:
+                ev[rng.randrange(3)] = ev[rng.randrange(3)]
+            out.append((*ev, rng.choice((0.0, 0.5, rng.uniform(0.0, 1.0))))[:3 + (fn.ins == "Vf")])
+        return out
+    if fn.ins == "GG":
+        out = []
+        for _ in range(100):
+            a = [rng.randrange(5), T.lg(rng, 1e7, 1e12), T.lg(rng, 0.1, 50.0), rng.uniform(0.5, 8.0), rng.uniform(30.0, 400.0)]
+            b, k = list(a), rng.randrange(6)
+            if k < 5:
+                b[k] = rng.randrange(5) if k == 0 else rng.choice((math.nextafter(a[k], INF), -a[k], NAN))
+            out.append((*a, *b))
+        return out
+    return [WEB[fn.rust].sample(rng) for _ in range(60 if "C" in fn.ins else 150)]
+
+
 HALO = {f"halo::{c.name.removeprefix('halo.')}": c for c in T.halo_cases()}
 
 
@@ -445,6 +552,8 @@ def draws(fn):
     """The function's sampled arguments: 150 sets drawn as the truth gate draws them, one for a function of none."""
     if fn.rust.startswith("halo::"):
         return halo_draws(fn)
+    if fn.rust.startswith(("cosmic_web::", "morphology::")):
+        return web_draws(fn)
     if fn.ins == "":
         return [()]
     if fn.rust in POWER:
@@ -487,7 +596,7 @@ def module(name):
     """The golden module of one Cyrius file."""
     m = G.Module(name)
     for fn in (f for f in FNS if f.module == name):
-        kinds = "".join("f" * RECORDS[k][0] if k in RECORDS else k for k in fn.ins)
+        kinds = "".join(CELLS.get(k, k) for k in fn.ins)
         outs = fn.outs.lstrip("!>")
         for flat in [*EDGES.get(fn.rust, ()), *draws(fn)]:
             ins = [token(k, x) for k, x in zip(kinds, flat, strict=True)]

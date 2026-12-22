@@ -1,0 +1,350 @@
+# cosmic_web.tcyr — cosmic_web.rs's own tests, ported (port plan §6), and the text of its two enums. Each test keeps
+# its scenario. The void abundances' reference values take the truth gate's (MPFR) at the port's Planck 2018 and δ_v:
+# 1.0.1's are up to 1.2e-2 off them (ADR 003 rows 17 to 23, 30, 31). The golden rows of `cosmic_web` hold every function
+# to the model bit for bit; these hold the port to 1.0.1's claims.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+include "src/halo_data.cyr"
+include "src/halo.cyr"
+include "src/mass_function.cyr"
+include "src/sham.cyr"
+include "src/cosmic_web.cyr"
+include "src/morphology_data.cyr"
+include "src/morphology.cyr"
+
+# Three f64s at `v`.
+fn three(v, a: f64, b: f64, c: f64): i64 {
+    store64(v, load64(&a));
+    store64(v + 8, load64(&b));
+    store64(v + 16, load64(&c));
+    return v;
+}
+
+# The environment of three eigenvalues at the threshold 0, or −1 where it is refused.
+#must_use
+fn web(a: f64, b: f64, c: f64): i64 {
+    var v: f64[3];
+    var kind = -1;
+    var e = brahmanda_classify_web_environment(&kind, three(&v, a, b, c), 0.0, 0);
+    if (e != BRAHMANDA_ERR_NONE) { return -1; }
+    return kind;
+}
+
+# The morphology of three eigenvalues at the ridge threshold `t`, or minus the code of its refusal.
+#must_use
+fn ridge(a: f64, b: f64, c: f64, t: f64): i64 {
+    var v: f64[3];
+    var kind = -1;
+    var e = brahmanda_classify_hessian_morphology(&kind, three(&v, a, b, c), t, 0);
+    if (e != BRAHMANDA_ERR_NONE) { return -e; }
+    return kind;
+}
+
+# The filamentarity of three eigenvalues, or a NaN where it is refused, so that a check on it fails.
+#must_use
+fn filament(a: f64, b: f64, c: f64): f64 {
+    var v: f64[3];
+    var x: f64 = 0.0;
+    if (brahmanda_filamentarity(&x, three(&v, a, b, c), 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# δ(r) of 1.0.1's tests' void, r_v = 20, δ_c = −0.8, α = 2, β = 8 and r_s = 18, the same way.
+#must_use
+fn hsw(r: f64): f64 {
+    var x: f64 = 0.0;
+    var e = brahmanda_void_density_profile_hsw(&x, r, 20.0, -0.8, 2.0, 8.0, 18.0, 0);
+    if (e != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# dn/d ln r of voids at z = 0, the same way.
+#must_use
+fn voids(r: f64, c: *BrahmandaCosmology): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_void_abundance_svdw(&x, r, 0.0, c, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# V_k of 1.0.1's tests' field, σ₀ = 1 and σ₁ = 0.5, the same way.
+#must_use
+fn functional(nu: f64, k): f64 {
+    var v: f64[4];
+    if (brahmanda_minkowski_functionals(&v, nu, 1.0, 0.5, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return v[k];
+}
+
+# |got/want − 1| < tol.
+#must_use
+fn near(got: f64, want: f64, tol: f64): i64 {
+    var rel: f64 = f64_abs(got / want - 1.0);
+    return rel < tol;
+}
+
+# rust src/cosmic_web.rs: test_classify_node, test_classify_filament, test_classify_sheet, test_classify_void
+fn test_classify() {
+    test_group("the web's environments");
+    assert_eq(web(1.0, 0.5, 0.3), BRAHMANDA_WEB_ENVIRONMENT_NODE, "three above the threshold");
+    assert_eq(web(1.0, 0.5, -0.3), BRAHMANDA_WEB_ENVIRONMENT_FILAMENT, "two");
+    assert_eq(web(1.0, -0.5, -0.3), BRAHMANDA_WEB_ENVIRONMENT_SHEET, "one");
+    assert_eq(web(-0.1, -0.5, -0.8), BRAHMANDA_WEB_ENVIRONMENT_VOID, "none");
+    return 0;
+}
+
+# rust src/cosmic_web.rs: test_density_contrast_overdense, test_density_contrast_void
+# rust src/cosmic_web.rs: test_correlation_decreases_with_distance, test_correlation_at_r0, test_void_radius
+fn test_densities() {
+    test_group("densities and correlations");
+    var x: f64 = 0.0;
+    var y: f64 = 0.0;
+    var e = brahmanda_density_contrast(&x, 2.0, 1.0, 0) | brahmanda_density_contrast(&y, 0.5, 1.0, 0);
+    assert(e == 0 && f64_abs(x - 1.0) < 0.0000000001, "twice the mean is δ = 1");
+    assert(f64_abs(y + 0.5) < 0.0000000001, "half of it is δ = −0.5");
+    e = brahmanda_two_point_correlation_power_law(&x, 5.0, 5.0, 1.8, 0);
+    e = e | brahmanda_two_point_correlation_power_law(&y, 10.0, 5.0, 1.8, 0);
+    assert(e == 0 && x > y, "ξ falls with distance");
+    assert(f64_abs(x - 1.0) < 0.0000000001, "ξ(r₀) = 1");
+    e = brahmanda_void_radius_mpc(&x, 1000.0, 0);
+    assert(e == 0 && x > 5.0 && x < 7.0, "1,000 Mpc³ is 5 to 7 Mpc in radius");
+    return 0;
+}
+
+# rust src/cosmic_web.rs: test_hsw_center_underdense, test_hsw_far_field_approaches_zero
+# rust src/cosmic_web.rs: test_hsw_compensation_ridge, test_hsw_invalid_inputs
+fn test_hsw() {
+    test_group("the void profile");
+    var centre: f64 = hsw(0.0);
+    var inner: f64 = hsw(10.0);
+    var edge: f64 = hsw(20.0);
+    var far: f64 = hsw(200.0);
+    assert(f64_abs(centre + 0.8) < 0.0000000001, "δ_c at the centre");
+    assert(f64_abs(far) < 0.01, "near 0 far away");
+    assert(inner < edge, "rising to the edge");
+    var x: f64 = 0.0;
+    var nan: f64 = 0.0 / 0.0;
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(brahmanda_void_density_profile_hsw(&x, -1.0, 20.0, -0.8, 2.0, 8.0, 18.0, 0), bad, "r < 0 is refused");
+    assert_eq(brahmanda_void_density_profile_hsw(&x, 5.0, 0.0, -0.8, 2.0, 8.0, 18.0, 0), bad, "r_v = 0");
+    assert_eq(brahmanda_void_density_profile_hsw(&x, 5.0, 20.0, -0.8, 0.0, 8.0, 18.0, 0), bad, "α = 0");
+    var e = brahmanda_void_density_profile_hsw(&x, nan, 20.0, -0.8, 2.0, 8.0, 18.0, 0);
+    assert_eq(e, BRAHMANDA_ERR_NON_FINITE, "a NaN r");
+    return 0;
+}
+
+# rust src/cosmic_web.rs: test_void_abundance_positive, test_void_abundance_decreases_with_size
+# rust src/cosmic_web.rs: test_void_abundance_invalid, test_void_abundance_reference
+fn test_void_abundance() {
+    test_group("the void abundance");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var n5: f64 = voids(5.0, &c);
+    var n10: f64 = voids(10.0, &c);
+    var n15: f64 = voids(15.0, &c);
+    var n20: f64 = voids(20.0, &c);
+    var n30: f64 = voids(30.0, &c);
+    assert(n10 > 0.0, "positive");
+    assert(n5 > n15 && n15 > n30, "larger voids are rarer");
+    assert(near(n5, 0.00131239452053, 0.00001), "r = 5 against the truth (1.0.1: 1.31427727e-3)");
+    assert(near(n10, 0.0000378882611888, 0.00001), "r = 10 (1.0.1: 3.79555742e-5)");
+    assert(near(n20, 0.0000000214613175222, 0.00001), "r = 20 (1.0.1: 2.14312314e-8)");
+    assert(near(n30, 0.000000000000975937604084, 0.00001), "r = 30 (1.0.1: 9.64564289e-13)");
+    var x: f64 = 0.0;
+    var nan: f64 = 0.0 / 0.0;
+    assert_eq(brahmanda_void_abundance_svdw(&x, 0.0, 0.0, &c, 0), BRAHMANDA_ERR_INVALID_STRUCTURE, "r = 0 is refused");
+    assert_eq(brahmanda_void_abundance_svdw(&x, -1.0, 0.0, &c, 0), BRAHMANDA_ERR_INVALID_STRUCTURE, "r < 0");
+    assert_eq(brahmanda_void_abundance_svdw(&x, nan, 0.0, &c, 0), BRAHMANDA_ERR_NON_FINITE, "a NaN r");
+    return 0;
+}
+
+# rust src/cosmic_web.rs: test_svdw_first_crossing_branches_agree
+fn test_first_crossing() {
+    test_group("the two forms of the first crossing");
+    var dv: f64 = f64_abs(BRAHMANDA_DELTA_V);
+    var d: f64 = dv / (BRAHMANDA_DELTA_C + dv);
+    var at: f64 = 0.276 * dv / d;
+    var below: f64 = _brahmanda_svdw_first_crossing(at * (1.0 - 0.000000001));
+    var above: f64 = _brahmanda_svdw_first_crossing(at * (1.0 + 0.000000001));
+    assert(near(below, above, 0.002), "they agree to 2e-3 where one takes over, x = 0.276");
+    return 0;
+}
+
+# rust src/cosmic_web.rs: test_hessian_blob, test_hessian_filament, test_hessian_wall, test_hessian_background
+# rust src/cosmic_web.rs: test_hessian_invalid, test_hessian_small_eigenvalue_sign_ignored
+# rust src/cosmic_web.rs: test_hessian_large_positive_is_background, test_hessian_order_independent
+fn test_hessian() {
+    test_group("the Hessian's morphologies");
+    var blob = BRAHMANDA_HESSIAN_MORPHOLOGY_BLOB;
+    var filament_ = BRAHMANDA_HESSIAN_MORPHOLOGY_FILAMENT;
+    var wall = BRAHMANDA_HESSIAN_MORPHOLOGY_WALL;
+    var none = BRAHMANDA_HESSIAN_MORPHOLOGY_BACKGROUND;
+    assert_eq(ridge(-10.0, -9.0, -8.0, 0.5), blob, "three large and negative");
+    assert_eq(ridge(-10.0, -8.0, -0.1, 0.5), filament_, "two");
+    assert_eq(ridge(-10.0, -0.1, -0.1, 0.5), wall, "one");
+    assert_eq(ridge(1.0, 0.5, 0.1, 0.5), none, "none negative");
+    assert_eq(ridge(-10.0, -8.0, 0.1, 0.5), filament_, "a small one's sign does not matter");
+    assert_eq(ridge(-10.0, 0.1, -0.2, 0.5), wall, "... nor two's");
+    assert_eq(ridge(0.3, -10.0, 0.2, 0.5), wall, "... wherever they are");
+    assert_eq(ridge(-10.0, 8.0, -0.1, 0.5), none, "a large positive one is a saddle");
+    assert_eq(ridge(-10.0, -9.0, 8.0, 0.5), none, "... with two negative too");
+    assert_eq(ridge(0.0, 0.0, 0.0, 0.5), none, "nothing is background");
+    assert_eq(ridge(0.1, -10.0, -8.0, 0.5), filament_, "any order");
+    assert_eq(ridge(-8.0, 0.1, -10.0, 0.5), filament_, "... is the same");
+    var nan: f64 = 0.0 / 0.0;
+    assert_eq(ridge(nan, 0.0, 0.0, 0.5), -BRAHMANDA_ERR_NON_FINITE, "a NaN is refused");
+    assert_eq(ridge(1.0, 0.0, 0.0, 0.0), -BRAHMANDA_ERR_INVALID_STRUCTURE, "a threshold of 0");
+    assert_eq(ridge(1.0, 0.0, 0.0, 1.0), -BRAHMANDA_ERR_INVALID_STRUCTURE, "... and of 1");
+    return 0;
+}
+
+# rust src/cosmic_web.rs: test_filamentarity_strong, test_filamentarity_isotropic, test_filamentarity_sheet
+fn test_filamentarity() {
+    test_group("filamentarity");
+    var strong: f64 = filament(-10.0, -9.0, -0.1);
+    var same: f64 = filament(-5.0, -5.0, -5.0);
+    var sheet: f64 = filament(-10.0, -0.1, -0.1);
+    assert(strong > 0.8, "a filament's is near 1");
+    assert(f64_abs(same) < 0.01, "an isotropic point's is 0");
+    assert(sheet < 0.02, "a sheet's is near 0");
+    return 0;
+}
+
+# rust src/cosmic_web.rs: test_minkowski_v0_at_zero, test_minkowski_v0_monotonic, test_minkowski_v3_genus
+# rust src/cosmic_web.rs: test_minkowski_invalid, test_minkowski_reference
+fn test_minkowski() {
+    test_group("the Minkowski functionals");
+    var below: f64 = functional(-1.0, 0);
+    var mean: f64 = functional(0.0, 0);
+    var above: f64 = functional(1.0, 0);
+    assert(f64_abs(mean - 0.5) < 0.01, "V₀(0) = 1/2");
+    assert(below > mean && mean > above, "V₀ falls with ν");
+    var v3_0: f64 = functional(0.0, 3);
+    var v3_1: f64 = functional(1.0, 3);
+    var v3_2: f64 = functional(2.0, 3);
+    assert(v3_0 < 0.0 && v3_2 > 0.0, "V₃ goes as ν² − 1");
+    var v1_0: f64 = functional(0.0, 1);
+    var v1_1: f64 = functional(1.0, 1);
+    var v2_1: f64 = functional(1.0, 2);
+    assert(f64_abs(above - 0.15865525393145707) < 0.000000000000001, "V₀(1)");
+    assert(near(v1_1, 0.018577659925489837, 0.00000000000001), "V₁(1), Matsubara's normalization");
+    assert(near(v2_1, 0.002139490938374942, 0.00000000000001), "V₂(1)");
+    assert(f64_abs(v3_1) < 0.000000000000000001, "V₃(1) = 0");
+    assert(near(v1_0, 0.03062938307898845, 0.00000000000001), "V₁(0)");
+    assert(near(v3_0, -0.0006093522151095339, 0.00000000000001), "V₃(0)");
+    var v: f64[4];
+    var nan: f64 = 0.0 / 0.0;
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(brahmanda_minkowski_functionals(&v, 0.0, 0.0, 0.5, 0), bad, "σ₀ = 0 is refused");
+    assert_eq(brahmanda_minkowski_functionals(&v, 0.0, 1.0, -1.0, 0), bad, "σ₁ < 0");
+    assert_eq(brahmanda_minkowski_functionals(&v, nan, 1.0, 0.5, 0), BRAHMANDA_ERR_NON_FINITE, "a NaN ν");
+    return 0;
+}
+
+# rust src/cosmic_web.rs: test_minkowski_genus_matches_hgw86
+fn test_genus() {
+    test_group("V₃ is minus Hamilton, Gott & Weinberg's genus");
+    var nus: f64[5];
+    nus[0] = -2.0;
+    nus[1] = -0.5;
+    nus[2] = 0.0;
+    nus[3] = 1.5;
+    nus[4] = 3.0;
+    var k = 0;
+    while (k < 5) {
+        var nu: f64 = nus[k];
+        var v: f64[4];
+        var e = brahmanda_minkowski_functionals(&v, nu, 2.0, 0.7, 0);
+        var k2: f64 = (0.7 / 2.0) * (0.7 / 2.0);
+        var p: f64 = _brahmanda_powf(k2 / 3.0, 1.5);
+        var minus: f64 = -nu;
+        var fall: f64 = _brahmanda_exp(minus * nu / 2.0);
+        var g: f64 = p / (4.0 * _BRAHMANDA_PI * _BRAHMANDA_PI) * (1.0 - nu * nu) * fall;
+        assert(e == BRAHMANDA_ERR_NONE && f64_abs(v[3] + g) < 0.000000000000001, "to 1e-15");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# rust src/cosmic_web.rs: test_erfc_reference
+fn test_erfc() {
+    test_group("erfc");
+    var xs: f64[5];
+    var want: f64[5];
+    xs[0] = 0.0;
+    want[0] = 1.0;
+    xs[1] = 0.7071067811865476;
+    want[1] = 0.31731050786291415;
+    xs[2] = 5.0;
+    want[2] = 0.000000000001537459794428035;
+    xs[3] = -1.0;
+    want[3] = 1.842700792949715;
+    xs[4] = 10.0;
+    want[4] = 0.000000000000000000000000000000000000000000002088487583762545;
+    var k = 0;
+    while (k < 5) {
+        var got: f64 = _brahmanda_erfc(xs[k]);
+        assert(near(got, want[k], 0.00000000000001), "to 1e-14");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# The names 1.0.1's Display writes, and the refusal of a number that is no variant, which leaves the text as it was.
+fn test_display() {
+    test_group("Display");
+    var out: BrahmandaBuf;
+    brahmanda_buf_init(&out, 0);
+    var e = 0;
+    var k = 0;
+    while (k < 4) {
+        e = e | brahmanda_web_environment_display(k, &out) | _brahmanda_buf_cstr(&out, " ");
+        e = e | brahmanda_hessian_morphology_display(k, &out) | _brahmanda_buf_cstr(&out, " ");
+        k = k + 1;
+    }
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(brahmanda_web_environment_display(4, &out), bad, "a number that is no environment");
+    assert_eq(brahmanda_hessian_morphology_display(-1, &out), bad, "... and no morphology");
+    assert_eq(brahmanda_web_environment_to_json(4, &out), bad, "... in JSON too");
+    assert_eq(brahmanda_hessian_morphology_to_json(4, &out), bad, "... both");
+    e = e | _brahmanda_buf_append(&out, &k + 7, 1, 1);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "the names fit");
+    assert_streq(out.ptr, "Node Blob Filament Filament Sheet Wall Void Background ", "each name, and nothing more");
+    brahmanda_buf_drop(&out);
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    test_classify();
+    test_densities();
+    test_hsw();
+    test_void_abundance();
+    test_first_crossing();
+    test_hessian();
+    test_filamentarity();
+    test_minkowski();
+    test_genus();
+    test_erfc();
+    test_display();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

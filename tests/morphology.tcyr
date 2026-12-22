@@ -1,0 +1,276 @@
+# morphology.tcyr — morphology.rs's own tests, ported (port plan §6), and the text of its enum and record. Each test
+# keeps its scenario and its values; Sersic's b_n meets the ones 1.0.1 had to loosen for n ≥ 1 to 1e-12 too (R13).
+# test_ln_gamma_reference has no counterpart: the port's b_n needs no ln Γ (ADR 003 row 40). The golden rows of
+# `morphology` hold every function to the model bit for bit; these hold the port to 1.0.1's claims.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+include "src/halo_data.cyr"
+include "src/halo.cyr"
+include "src/mass_function.cyr"
+include "src/sham.cyr"
+include "src/cosmic_web.cyr"
+include "src/morphology_data.cyr"
+include "src/morphology.cyr"
+
+# I(r)/I_e for R_e = 1, or a NaN where it is refused, so that a check on it fails.
+#must_use
+fn sersic(r: f64, n: f64): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_sersic_profile(&x, r, 1.0, n, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# The value of `f`, a function of one number, the same way.
+#must_use
+fn at(f, a: f64): f64 {
+    var x: f64 = 0.0;
+    if (fncall3(f, &x, a, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# The metallicity of a galaxy of log M* = 10 at z, the same way.
+#must_use
+fn metallicity(z: f64): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_mass_metallicity_z(&x, 10.0, z, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# ρ*(z), the same way.
+#must_use
+fn stars(z: f64, c: *BrahmandaCosmology): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_stellar_mass_density(&x, z, c, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# rust src/morphology.rs: test_sersic_at_effective_radius, test_sersic_decreases_outward, test_sersic_half_light_at_re
+# rust src/morphology.rs: test_sersic_negative_radius_rejected
+fn test_sersic() {
+    test_group("Sersic's profile");
+    var i1: f64 = sersic(1.0, 4.0);
+    var i3: f64 = sersic(3.0, 4.0);
+    var i0: f64 = sersic(0.0, 0.5);
+    assert(f64_abs(i1 - 1.0) < 0.01, "I(R_e) = I_e");
+    assert(i3 < i1, "falling outward");
+    assert(f64_abs(i0 - 2.0) < 0.002, "a Gaussian's centre, n = 1/2, is twice I_e");
+    var x: f64 = 0.0;
+    var e = brahmanda_sersic_profile(&x, -1.0, 1.0, 4.0, 0);
+    assert_eq(e, BRAHMANDA_ERR_INVALID_GALAXY, "r < 0 is refused");
+    return 0;
+}
+
+# rust src/morphology.rs: test_sersic_b_reference
+fn test_sersic_b() {
+    test_group("b_n");
+    var ns: f64[13];
+    var want: f64[13];
+    ns[0] = 0.02;
+    want[0] = 0.000000017281646839426342;
+    ns[1] = 0.05;
+    want[1] = 0.0005933911044602232;
+    ns[2] = 0.1;
+    want[2] = 0.020746339192824793;
+    ns[3] = 0.2;
+    want[3] = 0.14507814164343535;
+    ns[4] = 0.3;
+    want[4] = 0.315702017016108;
+    ns[5] = 0.36;
+    want[5] = 0.42606216678673714;
+    ns[6] = 0.5;
+    want[6] = 0.6931471805599453;
+    ns[7] = 0.75;
+    want[7] = 1.1829869421876689;
+    ns[8] = 0.99;
+    want[8] = 1.6584826090812075;
+    ns[9] = 1.0;
+    want[9] = 1.678346990017;
+    ns[10] = 2.0;
+    want[10] = 3.672060748851;
+    ns[11] = 4.0;
+    want[11] = 7.669249442501;
+    ns[12] = 8.0;
+    want[12] = 15.667929544317;
+    var k = 0;
+    while (k < 13) {
+        var b: f64 = _brahmanda_sersic_b(ns[k]);
+        assert(f64_abs(b / want[k] - 1.0) < 0.000000000001, "within 1e-12 (1.0.1: 2e-7 to 2e-6 for n ≥ 1)");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# rust src/morphology.rs: test_sersic_b_positive_and_monotonic
+fn test_sersic_b_rises() {
+    test_group("b_n rises with n");
+    var last: f64 = 0.0;
+    var held = 1;
+    var i = 1;
+    while (i <= 300) {
+        var b: f64 = _brahmanda_sersic_b(f64_from(i) * 0.01);
+        if (b <= last || b != b) { held = 0; }
+        last = b;
+        i = i + 1;
+    }
+    assert_eq(held, 1, "from 0.01 to 3, above 0");
+    var one: f64 = _brahmanda_sersic_b(1.0);
+    var under: f64 = _brahmanda_sersic_b(1.0 - 0.000000000001);
+    assert(f64_abs(one / under - 1.0) < 0.000001, "with no jump at 1.0.1's switch, n = 1");
+    var half: f64 = _brahmanda_sersic_b(0.5);
+    under = _brahmanda_sersic_b(0.5 - 0.000000000000001);
+    assert(f64_abs(half / under - 1.0) < 0.00000000000001, "nor at the port's, n = 1/2");
+    return 0;
+}
+
+# rust src/morphology.rs: test_faber_jackson_scaling, test_tully_fisher_scaling, test_invalid_inputs_rejected
+fn test_scaling() {
+    test_group("the scaling relations");
+    var x: f64 = 0.0;
+    var y: f64 = 0.0;
+    var e = brahmanda_faber_jackson_ratio(&x, 400.0, 200.0, 0) | brahmanda_tully_fisher_ratio(&y, 300.0, 150.0, 4.0, 0);
+    assert(e == 0 && f64_abs(x - 16.0) < 0.000001, "twice σ is 16 times L");
+    assert(f64_abs(y - 16.0) < 0.000001, "twice v is 16 times L at α = 4");
+    var nan: f64 = 0.0 / 0.0;
+    var bad = BRAHMANDA_ERR_INVALID_GALAXY;
+    assert_eq(brahmanda_sersic_profile(&x, 1.0, -1.0, 4.0, 0), bad, "R_e < 0 is refused");
+    assert_eq(brahmanda_sersic_profile(&x, 1.0, 1.0, 0.0, 0), bad, "n = 0");
+    assert_eq(brahmanda_faber_jackson_ratio(&x, -1.0, 200.0, 0), bad, "σ < 0");
+    assert_eq(brahmanda_tully_fisher_ratio(&x, nan, 150.0, 4.0, 0), BRAHMANDA_ERR_NON_FINITE, "a NaN v");
+    return 0;
+}
+
+# rust src/morphology.rs: test_mzr_increases_with_mass, test_mzr_solar_neighborhood, test_mzr_z_evolution
+# rust src/morphology.rs: test_mzr_invalid
+fn test_metallicity() {
+    test_group("the mass-metallicity relation");
+    var z8: f64 = at(&brahmanda_mass_metallicity_tremonti, 8.0);
+    var z10: f64 = at(&brahmanda_mass_metallicity_tremonti, 10.0);
+    var z105: f64 = at(&brahmanda_mass_metallicity_tremonti, 10.5);
+    var z11: f64 = at(&brahmanda_mass_metallicity_tremonti, 11.0);
+    assert(z10 > z8 && z11 > z8, "rising with mass");
+    assert(z105 > 8.5 && z105 < 9.3, "8.5 to 9.3 near the Sun's");
+    var a: f64 = metallicity(0.0);
+    var b: f64 = metallicity(1.0);
+    var c: f64 = metallicity(2.0);
+    assert(a > b && b > c, "falling with z");
+    var x: f64 = 0.0;
+    var nan: f64 = 0.0 / 0.0;
+    assert_eq(brahmanda_mass_metallicity_tremonti(&x, nan, 0), BRAHMANDA_ERR_NON_FINITE, "a NaN mass is refused");
+    assert_eq(brahmanda_mass_metallicity_z(&x, 10.0, -1.0, 0), BRAHMANDA_ERR_INVALID_GALAXY, "z < 0");
+    return 0;
+}
+
+# rust src/morphology.rs: test_sfr_peaks_around_z2, test_sfr_z0_value, test_sfr_positive, test_sfr_invalid
+fn test_star_formation() {
+    test_group("the star formation history");
+    var s0: f64 = at(&brahmanda_sfr_density_madau_dickinson, 0.0);
+    var s1: f64 = at(&brahmanda_sfr_density_madau_dickinson, 1.0);
+    var s2: f64 = at(&brahmanda_sfr_density_madau_dickinson, 2.0);
+    var s3: f64 = at(&brahmanda_sfr_density_madau_dickinson, 3.0);
+    var s5: f64 = at(&brahmanda_sfr_density_madau_dickinson, 5.0);
+    var s6: f64 = at(&brahmanda_sfr_density_madau_dickinson, 6.0);
+    var s10: f64 = at(&brahmanda_sfr_density_madau_dickinson, 10.0);
+    assert(s2 > s0 && s2 > s5, "highest near z = 2");
+    assert(s0 > 0.005 && s0 < 0.03, "about 0.015 M_sun/yr/Mpc³ today");
+    assert(s0 > 0.0 && s1 > 0.0 && s3 > 0.0 && s6 > 0.0 && s10 > 0.0, "positive to z = 10");
+    var x: f64 = 0.0;
+    var nan: f64 = 0.0 / 0.0;
+    assert_eq(brahmanda_sfr_density_madau_dickinson(&x, -1.0, 0), BRAHMANDA_ERR_INVALID_GALAXY, "z < 0 is refused");
+    assert_eq(brahmanda_sfr_density_madau_dickinson(&x, nan, 0), BRAHMANDA_ERR_NON_FINITE, "a NaN z");
+    return 0;
+}
+
+# rust src/morphology.rs: test_stellar_mass_density_decreases_with_z, test_stellar_mass_density_positive
+# rust src/morphology.rs: test_stellar_mass_density_invalid
+fn test_stellar_mass() {
+    test_group("the stellar mass density");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var r0: f64 = stars(0.0, &c);
+    var r1: f64 = stars(1.0, &c);
+    var r3: f64 = stars(3.0, &c);
+    assert(r0 > 0.0, "positive today");
+    assert(r0 > r1 && r1 > r3, "falling with z");
+    var x: f64 = 0.0;
+    assert_eq(brahmanda_stellar_mass_density(&x, -1.0, &c, 0), BRAHMANDA_ERR_INVALID_GALAXY, "z < 0 is refused");
+    return 0;
+}
+
+# The names 1.0.1's Display writes, a galaxy's JSON, and the refusal of a type that is none, which leaves the text as it
+# was.
+fn test_text() {
+    test_group("a galaxy's text");
+    var out: BrahmandaBuf;
+    brahmanda_buf_init(&out, 0);
+    var e = 0;
+    var k = 0;
+    while (k < 5) {
+        e = e | brahmanda_hubble_type_display(k, &out) | _brahmanda_buf_cstr(&out, ", ");
+        k = k + 1;
+    }
+    var bad = BRAHMANDA_ERR_INVALID_GALAXY;
+    assert_eq(brahmanda_hubble_type_display(5, &out), bad, "a number that is no type");
+    assert_eq(brahmanda_hubble_type_to_json(-1, &out), bad, "... in JSON too");
+    var g: BrahmandaGalaxyProperties;
+    g.hubble_type = BRAHMANDA_HUBBLE_TYPE_BARRED_SPIRAL;
+    g.stellar_mass_msun = 60000000000.0;
+    g.effective_radius_kpc = 5.5;
+    g.sersic_index = 1.0;
+    g.velocity_dispersion_km_s = 130.0;
+    e = e | brahmanda_galaxy_properties_to_json(&g, &out);
+    var same: BrahmandaGalaxyProperties;
+    memcpy(&same, &g, sizeof(BrahmandaGalaxyProperties));
+    assert_eq(brahmanda_galaxy_properties_eq(&g, &same), 1, "equal to its copy");
+    same.hubble_type = 9;
+    assert_eq(brahmanda_galaxy_properties_eq(&g, &same), 0, "not to another type's");
+    assert_eq(brahmanda_galaxy_properties_to_json(&same, &out), bad, "... whose number is none");
+    var short = "{\"hubble_type\":\"Spiral\",\"stellar_mass_msun\":1.0,"
+        + "\"effective_radius_kpc\":2.0,\"sersic_index\":3.0}";
+    memcpy(&same, &g, sizeof(BrahmandaGalaxyProperties));
+    var refused = brahmanda_galaxy_properties_from_json(&same, short, strlen(short), 0);
+    assert_eq(refused, BRAHMANDA_ERR_DESERIALIZE, "a document without the last field is refused");
+    assert_eq(brahmanda_galaxy_properties_eq(&g, &same), 1, "... and the record is as it was");
+    var nul = 0;
+    e = e | _brahmanda_buf_append(&out, &nul, 1, 1);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "the text fits");
+    var want = "Elliptical, Lenticular, Spiral, Barred Spiral, Irregular, {\"hubble_type\":\"BarredSpiral\","
+        + "\"stellar_mass_msun\":60000000000.0,\"effective_radius_kpc\":5.5,\"sersic_index\":1.0,"
+        + "\"velocity_dispersion_km_s\":130.0}";
+    assert_streq(out.ptr, want, "each name and the record, and nothing more");
+    brahmanda_buf_drop(&out);
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    test_sersic();
+    test_sersic_b();
+    test_sersic_b_rises();
+    test_scaling();
+    test_metallicity();
+    test_star_formation();
+    test_stellar_mass();
+    test_text();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);
