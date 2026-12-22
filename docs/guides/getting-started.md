@@ -49,7 +49,8 @@ radii of σ(R) and of the void abundance in Mpc/h. Each function's comment in `s
 cyrius deps                                     # resolve dependencies (vendors lib/)
 python3 -I -B scripts/oracle/gen.py --write .   # write the golden corpus the tests replay
 cyrius test                                     # run tests/*.tcyr
-bash scripts/gates.sh                           # every gate, on three targets: what CI runs
+bash scripts/gates.sh                           # every gate, on three targets: what CI runs, in six parts
+bash scripts/gates.sh suites                    # one part of it
 ```
 
 - `src/<module>.cyr`: the library's modules, in dependency order in `cyrius.cyml` `[lib]`. No `src/` file includes another. `src/main.cyr` is a

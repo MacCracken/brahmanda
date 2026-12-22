@@ -19,6 +19,7 @@ python3 -I -B scripts/oracle/constants.py --check .       # P3: every constant, 
 python3 -I -B scripts/oracle/constants.py --self-test     # one digit changed anywhere is reported (about 5 s)
 python3 -I -B scripts/oracle/truth_check.py . --rows 200  # P4 and the truth gate: every model against its exact value
 python3 -I -B scripts/oracle/truth_check.py . --old       # the same for 1.0.1's own forms, where the port's differ
+python3 -I -B scripts/oracle/truth_check.py . --engines   # truth/sigma.c against truth/power.py, integral by integral (about 20 s)
 python3 -I -B scripts/probes/p4_rules.py                  # each candidate integration rule's own error, in ulps (about 25 s)
 python3 -I -B scripts/probes/p4_sigma.py                  # σ²(R)'s rule, part by part, against the truth (about 50 s)
 python3 -I -B scripts/literals.py --check .                # every float literal in src/ has the spec's value

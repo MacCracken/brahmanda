@@ -262,7 +262,7 @@ def _shape(c):
     return c.omega_m, c.omega_b, c.h, c.t_cmb, c.n_s
 
 
-ENGINE = "c" if CS.available() else "python"     # truth/sigma.c, the same algorithm in C; "python" for the self-check
+ENGINE = "c" if CS.available() else "python"     # truth/sigma.c, the same algorithm in C, held to this one by truth_check.py --engines
 
 
 def sigma2_raw(r, c, filter_=0):
@@ -298,6 +298,17 @@ def _dsigma2_dlnr_raw(r, c):
     smooth = _smooth_tail(lambda x: d2(x / r) * (-9) * (2 * x * x + 3) / x ** 7)
     osc = _oscillating_tail(lambda x: d2(x / r) * 9 * ((3 - 4 * x * x) * T.cos(2 * x) + (6 * x - x ** 3) * T.sin(2 * x)) / x ** 7)
     return low + smooth + osc
+
+
+def _gaussian_moment_raw(p, r, c):
+    """S_p(R)/A_s, the whole integral, as `gaussian_moment` has it from C."""
+    return _below(lambda k: delta2(k, c) * (k * r) ** (2 * p) * T.exp(-(k * r) ** 2), T.Real(30) / r)
+
+
+def engines(kind, r, c):
+    """One integral of truth/sigma.c's six kinds by C and by this file."""
+    mine = _dsigma2_dlnr_raw(r, c) if kind == 3 else _gaussian_moment_raw(kind - 3, r, c) if kind > 3 else _sigma2_raw(r, c, kind)
+    return CS.raw(kind, r, c, MODE["tol"], MODE["stop"]), mine
 
 
 def a_s(c):

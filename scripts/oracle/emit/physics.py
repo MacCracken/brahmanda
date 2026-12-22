@@ -675,26 +675,69 @@ def token(kind, x):
     return G.i(x) if kind == "i" else G.f(x)
 
 
+def answer(fn, flat):
+    """A row's cells after its inputs: the refusal of a function that can fail, or a token a value."""
+    try:
+        got = call(fn, flat)
+    except BrahmandaError as e:
+        if fn.outs[0] != "!":
+            raise
+        return True, error.refusal(e)
+    return False, [token(k, x) for k, x in zip(fn.outs.lstrip("!>"), got, strict=True)]
+
+
+NAMES = list(dict.fromkeys(f.module for f in FNS))
+SLICES = 12                     # the shares each module's rows are worked out in, by gen.py's processes
+_rows, _answers = {}, {}
+
+
+def rows(fn):
+    """The function's rows, the edges and then the draws, as (its slice, its arguments). Functions whose draws are of the same
+    cosmologies have them in the same slices, so that what the model keeps of a cosmology serves them all."""
+    if fn.rust not in _rows:
+        _rows[fn.rust] = [(j % SLICES, flat) for part in (EDGES.get(fn.rust, ()), draws(fn)) for j, flat in enumerate(part)]
+    return _rows[fn.rust]
+
+
+def draw(fns):
+    """The rows of functions that share their draws: {function: its rows}."""
+    return {FNS[i].rust: rows(FNS[i]) for i in fns}
+
+
+def work(job):
+    """The answers to some rows, each (its function, its number, its arguments): {(function, row): its cells}."""
+    return {(FNS[i].rust, j): answer(FNS[i], flat) for i, j, flat in job}
+
+
+def share(pool):
+    """Draws every module's rows and works them out on the pool, for `module` to lay out; the last modules first, since they are the
+    dearest."""
+    together = {}
+    for i, fn in enumerate(FNS):
+        together.setdefault(POOL_OF.get(fn.rust) or (fn.module if fn.module in ("power", "halo", "mass_function", "sham") else fn.rust), []).append(i)
+    for got in pool.imap_unordered(draw, together.values()):
+        _rows.update(got)
+    jobs = {(name, k): [] for name in reversed(NAMES) for k in range(SLICES)}
+    for i, fn in enumerate(FNS):
+        for j, (k, flat) in enumerate(rows(fn)):
+            jobs[fn.module, k].append((i, j, flat))
+    for got in pool.imap_unordered(work, jobs.values()):
+        _answers.update(got)
+
+
 def module(name):
     """The golden module of one Cyrius file."""
     m = G.Module(name)
     for fn in (f for f in FNS if f.module == name):
         kinds = "".join(CELLS.get(k, k) for k in fn.ins)
-        outs = fn.outs.lstrip("!>")
-        for flat in [*EDGES.get(fn.rust, ()), *draws(fn)]:
+        for j, (_, flat) in enumerate(rows(fn)):
             ins = [token(k, x) for k, x in zip(kinds, flat, strict=True)]
-            try:
-                got = call(fn, flat)
-            except BrahmandaError as e:
-                if fn.outs[0] != "!":
-                    raise
-                m.row(fn.rust, fn.cls, ins, error.refusal(e))
-                continue
-            m.row(fn.rust, fn.cls, ins or [G.NONE], [token(k, x) for k, x in zip(outs, got, strict=True)])
+            refused, cells = _answers.get((fn.rust, j)) or answer(fn, flat)
+            m.row(fn.rust, fn.cls, ins if refused else ins or [G.NONE], cells)
     return m
 
 
-MODULES = [lambda name=name: module(name) for name in dict.fromkeys(f.module for f in FNS)]
+MODULES = [lambda name=name: module(name) for name in NAMES]
 
 
 # ── tests/parity_fns.cyr ────────────────────────────────────────────────────────────────────────────────────────────

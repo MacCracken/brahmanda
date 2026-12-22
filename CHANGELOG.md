@@ -40,12 +40,13 @@ The port of the Rust crate 1.0.1 to Cyrius ([port plan](docs/development/brahman
 
 ### Fixed
 
+- **truth gate** — on a fresh checkout, as CI's always is, its workers could break each other's compile of `truth/sigma.c`, and the run failed at random. Each compiles under a name of its own now.
 - **release workflow** — a release publishes the source tarball, the bundle with its dependency sidecar, and their checksums, in place of the scaffold binary. A tag with no section in this file is refused.
 - **power** — A_s, σ(R) and its slope for n_s below about −2 (R26): up to 3e-11 off, relative, in M3's code, near the end of the range. For n_s of −1.5 and above, no bit has moved. 1.0.1's A_s is 59% too large at n_s = −2.8 ([ADR 003](docs/adr/003-port-divergences.md) row 32).
 
 ### Changed
 
-- CI runs `scripts/gates.sh` whole, on the three targets, where it only built and ran the suites on x86_64.
+- CI runs `scripts/gates.sh` whole, on the three targets, where it only built and ran the suites on x86_64. It runs the gate's six parts at once, each on a runner of its own.
 - The Rust 1.0.1 crate moved to `rust-old/`, unchanged. It is the port's functional spec, read as text and never built.
 - `CLAUDE.md`, `CONTRIBUTING.md`, the README, the roadmap and the architecture overview describe the port.
 

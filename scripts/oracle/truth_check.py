@@ -6,6 +6,8 @@
     python3 -I -B scripts/oracle/truth_check.py . --only window    # the cases whose names hold this
     python3 -I -B scripts/oracle/truth_check.py . --worst          # each case's worst arguments too
     python3 -I -B scripts/oracle/truth_check.py . --old            # 1.0.1's own formulas, where the port's differ
+    python3 -I -B scripts/oracle/truth_check.py . --share 1/2      # the first of two halves of the cases, each case whole in one
+    python3 -I -B scripts/oracle/truth_check.py . --engines        # σ's integrals by truth/sigma.c against the same in Python
 
 A row's figure is |model − exact| / (1 ulp of the exact value + the input spread), the spread being how far the exact value
 moves when each input moves by half an ulp, summed over the inputs. ADR 004 fixes the largest figure allowed, K = 16; a row past it
@@ -26,11 +28,13 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from model.num import BrahmandaError  # noqa: E402
+from truth import background as TB  # noqa: E402
 from truth import cases as C  # noqa: E402
 from truth import power as TP  # noqa: E402
 from truth import real as T  # noqa: E402
 
 K = 16.0                        # fixed by P4 on 2026-12-21 (ADR 004): the worst figure over the library is 11.6
+ENGINES = 1e-60                 # the two engines' largest difference: both carry 256 bits, 77 digits
 CASES = {c.name: c for c in C.CASES}
 
 
@@ -122,6 +126,36 @@ def job(name, seed, n, old):
     return name, [r[0] for r in out], out[:3], {k: (len(v), v[0]) for k, v in refused.items()}, time.process_time() - began
 
 
+def engine(kind, r, n_s):
+    """How far truth/sigma.c is from truth/power.py on one integral, relative, for Planck's cosmology with this n_s."""
+    values = [n_s if f == "n_s" else v for f, v in zip(TB.FIELDS, C.PLANCK)]
+    with T.wide_range():
+        c, python = TP.engines(kind, T.Real(r), TB.Cosmo([T.Real(v) for v in values]))
+        return kind, r, n_s, float(abs(c - python) / abs(python))
+
+
+def engines(workers):
+    """Each of sigma.c's six kinds at three radii and slopes: a mild spectrum, a steep one, and one nearly as steep as σ allows."""
+    jobs = [(kind, r, n_s) for r, n_s in ((8.0, 0.965), (0.3, -1.6), (40.0, -2.5)) for kind in (0, 3, 1, 4, 5, 2)]
+    with ProcessPoolExecutor(workers) as pool:
+        got = list(pool.map(engine, *zip(*jobs)))
+    bad = [g for g in got if not g[3] <= ENGINES]
+    for g in bad:
+        print(f"  kind {g[0]} at R = {g[1]}, n_s = {g[2]}: {g[3]:.2e}")
+    print(f"truth_check --engines: {len(got)} integrals, {max(g[3] for g in got):.1e} apart at worst, {len(bad)} past {ENGINES}")
+    return 1 if bad else 0
+
+
+def shares(names, rows, floor, n):
+    """`names` in n shares of about equal work, each case whole in one: the dearest first, each to the share with the least so far."""
+    out, load = [[] for _ in range(n)], [0] * n
+    for name in sorted(names, key=lambda c: -max(floor, rows // CASES[c].cost) * CASES[c].cost):
+        k = load.index(min(load))
+        out[k].append(name)
+        load[k] += max(floor, rows // CASES[name].cost) * CASES[name].cost
+    return out
+
+
 def main(argv):
     p = argparse.ArgumentParser(prog="truth_check.py")
     p.add_argument("root")
@@ -131,14 +165,23 @@ def main(argv):
     p.add_argument("--worst", action="store_true")
     p.add_argument("--old", action="store_true")
     p.add_argument("--times", action="store_true")
+    p.add_argument("--share", default="1/1", help="k/n: the k-th of n shares of the cases, for n runs that make a whole one between them")
+    p.add_argument("--engines", action="store_true")
     p.add_argument("--workers", type=int, default=max(2, (os.cpu_count() or 4) // 2))
     a = p.parse_args(argv[1:])
+    if a.engines:
+        return engines(a.workers)
     names = [c.name for c in C.CASES if a.only in c.name and (not a.old or c.old)]
+    k, n = map(int, a.share.split("/"))
+    if not 1 <= k <= n:
+        p.error(f"there is no share {a.share}")
+    mine = set(shares(names, a.rows, a.floor, n)[k - 1])
+    names = [name for name in names if name in mine]
     jobs = []
     for name in names:
         n = max(a.floor, a.rows // CASES[name].cost)
         parts = max(1, min(12, n * CASES[name].cost // 250))
-        jobs += [(name, s, n // parts, a.old) for s in range(parts)]
+        jobs += [(name, s, n // parts + (s < n % parts), a.old) for s in range(parts)]
     jobs.sort(key=lambda j: -CASES[j[0]].cost)
     got, spent = {n: ([], [], {}) for n in names}, dict.fromkeys(names, 0.0)
     with ProcessPoolExecutor(a.workers) as pool:

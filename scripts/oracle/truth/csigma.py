@@ -1,8 +1,9 @@
-"""The σ²(R) truth's integrals by truth/sigma.c: the same algorithm as truth/power.py, in C and MPFR at 256 bits, a hundred times
+"""The σ²(R) truth's integrals by truth/sigma.c: the same algorithm as truth/power.py, in C and MPFR at 256 bits, about ten times
 faster. It is compiled once into build/oracle/ (by the hash of its source) and run as one process per Python process, a request a
-line. `p4_sigma_engines` in the self-check compares the two on drawn rows (truth_check.py --self-check).
+line. `truth_check.py --engines` compares the two, and the gate runs it.
 """
 import hashlib
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -23,7 +24,7 @@ def _binary():
     exe = BUILD / f"sigma-{digest}"
     if not exe.exists():
         BUILD.mkdir(parents=True, exist_ok=True)
-        tmp = exe.with_suffix(".tmp")
+        tmp = exe.with_suffix(f".{os.getpid()}.tmp")     # its own: the workers of a fresh checkout all come here at once
         subprocess.run(["gcc", "-O2", "-o", str(tmp), str(SOURCE), "-lmpfr", "-lgmp"], check=True)
         tmp.rename(exe)
     return exe

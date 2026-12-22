@@ -428,14 +428,11 @@ def committed():
     return {path: make() for path, make in COMMITTED.items()}
 
 
-def _make(k):
-    return MODULES[k]()
-
-
 def corpus():
-    """Every golden module, made four at a time, the last first: those on σ are the slowest, half a minute each."""
+    """Every golden module. The numeric functions' rows are drawn and worked out by four processes, a slice of a module at a time."""
     with multiprocessing.get_context("fork").Pool(4) as pool:
-        made = pool.map(_make, reversed(range(len(MODULES))), chunksize=1)[::-1]
+        physics.share(pool)
+    made = [make() for make in MODULES]
     files = {f"tests/golden/{m.name}.tsv": m.render() for m in made}
     return {**files, "tests/golden/modules.txt": "".join(f"{m.name}\n" for m in made)}
 
@@ -480,7 +477,8 @@ def main(argv):
         return compare(root, files, what) or (1 if stray else 0)
     for p, text in files.items():
         (root / p).parent.mkdir(parents=True, exist_ok=True)
-        (root / p).write_text(text, encoding="utf-8")
+        if not (root / p).is_file() or (root / p).read_text(encoding="utf-8") != text:     # a build may be reading a current one
+            (root / p).write_text(text, encoding="utf-8")
     rows = sum(t.count("\n") - 4 for p, t in files.items() if p.startswith("tests/golden/"))
     print(f"gen --write: {len(files)} files, {rows} golden rows")
     return 0

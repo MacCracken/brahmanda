@@ -38,6 +38,23 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
 
+### The gate in six parts, 2026-12-22
+
+- **Why**: CI's first whole gate took 24 min 8 s on a runner's four CPUs, and its log said nothing for 13 of them: on so few cores the truth gate
+  held the one place for side steps, and a step was printed only when it had ended.
+- **Now** `scripts/gates.sh` has six parts, which CI runs at once, each on a runner of its own: `reference`, `truth-1`, `truth-2`, `suites`, `foreign`
+  and `last`. With no argument it is the whole run, as before. `reference` fails if ci.yml does not name every part. A step says when it starts,
+  and one that takes more than 25 minutes is ended and named.
+- **Times**, in a copy of the runner (Ubuntu 26.04, its qemu, wine and MPFR, four CPUs): 229 to 337 s a part on a busy host, where the old gate took
+  1,391 s. GitHub has not run it yet.
+- **Found**: on a fresh checkout the truth gate's workers compiled `truth/sigma.c` into one file, and could break each other's. Started together they
+  did in 12 of 12 tries, and in one run of the gate; with a name each, in none of 40.
+- **New checks**: `truth_check.py --engines` holds `truth/sigma.c` to the Python it was written from, on 18 integrals: 1.7e-67 apart at worst. The two
+  Limber cases get the 8 rows the gate asks for, where they had 6: 7,778 rows in all.
+- **The corpus** is drawn and worked out in even shares: 86 s where it took 125, on four full cores. Every file is the same to the byte.
+- **The gate**: every gate passed, 61 steps in 860 s on eight cores of a busy host, with nothing skipped. The parts have the same steps between
+  them, the truth gate's in two halves.
+
 ### M7, 2026-12-22: the release
 
 - **The tests**: 1.0.1's 74 integration tests and 71 doc tests, in five suites on the bundle as a consumer takes it: `tests/adversarial.tcyr` (262
@@ -51,7 +68,7 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
   port or in `scripts/literals.py`'s table of the 71 replaced, each with its reason. A missing example, guide checker or bundle fails, where
   it was skipped while the port was under way.
 - **The workflows**: CI runs `scripts/gates.sh` whole. A release publishes the source, the bundle with its sidecar, and their checksums, and is
-  refused without a CHANGELOG section. Neither has run on GitHub yet.
+  refused without a CHANGELOG section. CI's first whole run on GitHub passed (`403f7b8`); no release has run yet.
 - **The gate**: every gate passed, 60 steps in 674 s, and in 1,281 s on four cores, as a GitHub runner has, with nothing skipped: the 21 suites on ELF, with bounds, on aarch64 under qemu and as PE
   under wine, and with logging; the truth gate's 7,774 rows in 76 cases within K = 16; and coverage 97 of 97.
 

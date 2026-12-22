@@ -456,3 +456,5 @@ code, took 22.
   ledger, the surface parity and the literals are checked for completeness in every gate run now, and CI runs the whole gate.
 - **2026-12-22**: the maintainer committed M7 (`493998f`) and gave the word for the version ("Committed, set 2.0.0"). `VERSION`, the bundle and the
   CHANGELOG's section are 2.0.0's. **The port is complete**; what follows is in §11.
+- **2026-12-22**: the maintainer committed that (`403f7b8`). CI's first whole gate passed there in 24 minutes, 13 of them silent, and the
+  maintainer asked for better. The gate has six parts now, which CI runs at once, and says what it is doing.

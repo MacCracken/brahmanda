@@ -10,19 +10,25 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels its older run; a run on main always finishes.
+# A newer push to a pull request cancels its older run. Each commit on main has a group of its own, so its run neither waits for an
+# earlier one nor is dropped for a later one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# CI is the gate: it runs scripts/gates.sh whole, on the three targets, as the maintainer does. Three things need what a runner
+# CI is the gate: it runs scripts/gates.sh whole, on the three targets, as the maintainer does, in its six parts, each on a runner of
+# its own. The gate's `reference` part fails if the list below is not every part it has. Three things need what a runner
 # has not, and the log names each: the checks against the published sources (fetched once by hand), src/special*.cyr against a
 # checkout of pramana, and the upstream ledger's look into ../cyrius and ../ganita.
 jobs:
   gates:
-    name: Gates (scripts/gates.sh)
+    name: Gates, ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false   # one part's failure does not hide another's
+      matrix:
+        part: [reference, truth-1, truth-2, suites, foreign, last]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (pinned, as falak's)
 
@@ -56,17 +62,18 @@ jobs:
             CYRIUS_VERSION="$CYRIUS_VERSION" sh
           echo "$HOME/.cyrius/bin" >> "$GITHUB_PATH"
 
-      - name: Gates
+      - name: Gates, ${{ matrix.part }}
+        # ">>>" says when a step starts, "===" gives its verdict.
         run: |
           set -o pipefail
           mkdir -p build
-          bash scripts/gates.sh 2>&1 | tee build/gates.log
+          bash scripts/gates.sh ${{ matrix.part }} 2>&1 | tee build/gates.log
 
       - name: The gate's logs, on failure or a timeout
         if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (pinned)
         with:
-          name: gates-logs
+          name: gates-logs-${{ matrix.part }}
           path: |
             build/gates.log
             build/gates/steps/
