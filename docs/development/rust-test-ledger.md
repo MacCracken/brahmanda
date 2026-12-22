@@ -5,13 +5,13 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**118 of 343 tests, 16 of 25 benches, 0 of 1 examples accounted for**.
+**125 of 343 tests, 17 of 25 benches, 0 of 1 examples accounted for**.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
 | M2 | 56 of 56 | 6 of 6 |  |
 | M3 | 32 of 32 | 5 of 5 |  |
-| M4 | 30 of 37 | 5 of 6 |  |
+| M4 | 37 of 37 | 6 of 6 |  |
 | M5 | 0 of 57 | 0 of 5 |  |
 | M6 | 0 of 16 | 0 of 3 |  |
 | M7 | 0 of 145 |  | 0 of 1 |
@@ -98,16 +98,16 @@
 | `src/halo.rs` | `test_accretion_rate_from_concentration` | M4 | `tests/halo.tcyr:242` |
 | `src/halo.rs` | `test_tinker10_reference` | M4 | `tests/halo.tcyr:181` |
 | `src/halo.rs` | `test_tinker08_alpha_reference` | M4 | `tests/halo.tcyr:181` |
-| `src/halo.rs` | `test_sham_out_of_range` | M4 | — |
+| `src/halo.rs` | `test_sham_out_of_range` | M4 | `tests/sham.tcyr:78` |
 | `src/halo.rs` | `test_mcbride_z0_equals_m0` | M4 | `tests/halo.tcyr:223` |
 | `src/halo.rs` | `test_mcbride_decreases_with_z` | M4 | `tests/halo.tcyr:223` |
 | `src/halo.rs` | `test_mah_invalid_inputs` | M4 | `tests/halo.tcyr:242` |
-| `src/halo.rs` | `test_schechter_smf_positive` | M4 | — |
-| `src/halo.rs` | `test_schechter_smf_cutoff` | M4 | — |
-| `src/halo.rs` | `test_schechter_cumulative_monotonic` | M4 | — |
-| `src/halo.rs` | `test_sham_stellar_mass_reasonable` | M4 | — |
-| `src/halo.rs` | `test_sham_increases_with_halo_mass` | M4 | — |
-| `src/halo.rs` | `test_sham_invalid` | M4 | — |
+| `src/halo.rs` | `test_schechter_smf_positive` | M4 | `tests/sham.tcyr:51` |
+| `src/halo.rs` | `test_schechter_smf_cutoff` | M4 | `tests/sham.tcyr:51` |
+| `src/halo.rs` | `test_schechter_cumulative_monotonic` | M4 | `tests/sham.tcyr:51` |
+| `src/halo.rs` | `test_sham_stellar_mass_reasonable` | M4 | `tests/sham.tcyr:65` |
+| `src/halo.rs` | `test_sham_increases_with_halo_mass` | M4 | `tests/sham.tcyr:65` |
+| `src/halo.rs` | `test_sham_invalid` | M4 | `tests/sham.tcyr:78` |
 | `src/morphology.rs` | `test_sersic_at_effective_radius` | M5 | — |
 | `src/morphology.rs` | `test_sersic_decreases_outward` | M5 | — |
 | `src/morphology.rs` | `test_faber_jackson_scaling` | M5 | — |
@@ -212,9 +212,9 @@
 | `src/power_spectrum.rs` | `test_limber_matches_direct_quadrature` | M6 | — |
 | `src/power_spectrum.rs` | `test_simpson_helper_exact_for_cubics` | M2 | `tests/background.tcyr:396` |
 | `src/power_spectrum.rs` | `test_integrate_lnk_rejects_non_finite` | M3 | `tests/power.tcyr:167` |
-| `src/power_spectrum.rs` | `test_sigma_quadrature_converged` | M3 | `tests/power.tcyr:235` |
+| `src/power_spectrum.rs` | `test_sigma_quadrature_converged` | M3 | `tests/power.tcyr:237` |
 | `src/power_spectrum.rs` | `test_tophat_window_deriv` | M3 | `tests/transfer.tcyr:199` |
-| `src/power_spectrum.rs` | `test_sigma_log_slope` | M3 | `tests/power.tcyr:260` |
+| `src/power_spectrum.rs` | `test_sigma_log_slope` | M3 | `tests/power.tcyr:262` |
 | `src/power_spectrum.rs` | `test_age_infinite_for_pure_lambda` | M2 | `tests/background.tcyr:405` |
 | `tests/adversarial.rs` | `sersic_nan_inf` | M7 | — |
 | `tests/adversarial.rs` | `sersic_zero_and_negative` | M7 | — |
@@ -385,5 +385,5 @@
 | `benches/benchmarks.rs` | `slow/tinker08_dndlnm` | M4 | `tests/halo.bcyr:5` |
 | `benches/benchmarks.rs` | `slow/bias_tinker10` | M4 | `tests/halo.bcyr:5` |
 | `benches/benchmarks.rs` | `slow/void_abundance_svdw` | M5 | — |
-| `benches/benchmarks.rs` | `slow/sham_stellar_mass` | M4 | — |
+| `benches/benchmarks.rs` | `slow/sham_stellar_mass` | M4 | `tests/halo.bcyr:5` |
 | `examples/basic.rs` | `main` | M7 | — |

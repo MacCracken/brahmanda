@@ -219,15 +219,26 @@ def power_data():
              "# The top hat's n_s range, (LOW, HIGH], the maintainer's decision of 2026-12-21 (ADR 003 row 35); any filter's integral",
              "# needs n_s above LOW.",
              f"const _BRAHMANDA_N_S_LOW = {positional(repr(lo))};",
-             f"const _BRAHMANDA_N_S_HIGH = {positional(repr(hi))};"]
+             f"const _BRAHMANDA_N_S_HIGH = {positional(repr(hi))};",
+             "# No range that has a value takes a third of these panels.",
+             f"const _BRAHMANDA_MOST_PANELS = {positional(repr(MP.MOST_PANELS))};"]
     return "\n".join(lines) + "\n"
 
 
 def halo_data():
-    lines = [MARK, "#", "# The NFW mass's series near the centre (scripts/oracle/model/halo.py, probe P4).", "",
+    lines = [MARK, "#", "# The NFW mass's series near the centre, and the meshes of SHAM's two counts (scripts/oracle/model/halo.py).", "",
              "# R1: the series below x = r/r_s = this, the closed form from it.",
              f"const _BRAHMANDA_NFW_SERIES_BELOW = {positional(repr(MH.NFW_SERIES_BELOW))};",
-             f"const _BRAHMANDA_NFW_TERMS = {MH.NFW_TERMS};", ""]
+             f"const _BRAHMANDA_NFW_TERMS = {MH.NFW_TERMS};", "",
+             "# R11: Schechter's count over u = ln x below x = 1, in panels no wider than WIDTH, and over x above, no wider than",
+             "# X_WIDTH, to NATS past max(x_min, 1, α + 1).",
+             f"const _BRAHMANDA_SCHECHTER_WIDTH = {positional(repr(MH.SCHECHTER_WIDTH))};",
+             f"const _BRAHMANDA_SCHECHTER_X_WIDTH = {positional(repr(MH.SCHECHTER_X_WIDTH))};",
+             f"const _BRAHMANDA_SCHECHTER_NATS = {positional(repr(MH.SCHECHTER_NATS))};", "",
+             "# R24: a panel of a halo abundance's march is FOLDS e-folds of the mass function's decay, and at most CAP in ln M",
+             "# (scripts/probes/m4_sham.py).",
+             f"const _BRAHMANDA_SHAM_FOLDS = {positional(repr(MH.SHAM_FOLDS))};",
+             f"const _BRAHMANDA_SHAM_CAP = {positional(repr(MH.SHAM_CAP))};", ""]
     return "\n".join(lines + table_lines("halo.rs")).rstrip("\n") + "\n"
 
 
@@ -378,9 +389,9 @@ def _make(k):
 
 
 def corpus():
-    """Every golden module, made four at a time: the slowest, σ's, take half a minute each."""
+    """Every golden module, made four at a time, the last first: those on σ are the slowest, half a minute each."""
     with multiprocessing.get_context("fork").Pool(4) as pool:
-        made = pool.map(_make, range(len(MODULES)), chunksize=1)
+        made = pool.map(_make, reversed(range(len(MODULES))), chunksize=1)[::-1]
     files = {f"tests/golden/{m.name}.tsv": m.render() for m in made}
     return {**files, "tests/golden/modules.txt": "".join(f"{m.name}\n" for m in made)}
 

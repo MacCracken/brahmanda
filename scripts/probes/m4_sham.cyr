@@ -1,0 +1,100 @@
+# M4's probe of SHAM's halo abundance n(>M) = ∫ (dn/d ln M) dt over t = ln(M/M_h) (port plan §3, ADR 007): the march's
+# rule at several settings against a much finer march, at the port's speed. scripts/probes/m4_sham.py writes the cases,
+# runs this and reads its lines: a case, a setting, the mass functions it took, and the bits of the result and of the
+# integrand's rate of decay where the march starts.
+
+struct Slot { z: f64; m: f64; c; code; calls; first: f64; }
+
+# press_schechter_dndlnm(M_h e^t, z), a failure kept in the context.
+#must_use
+fn integrand(p: *Slot, t: f64): f64 {
+    if (p.code != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    var e: f64 = _brahmanda_exp(t);
+    var x: f64 = 0.0;
+    p.calls = p.calls + 1;
+    p.code = brahmanda_press_schechter_dndlnm(&x, p.m * e, p.z, p.c, 0);
+    return x;
+}
+
+# The march from t = 0: each panel `folds` e-folds of the integrand's own decay, no wider than `cap`, to the first that
+# adds less than `least` of the sum.
+fn march(out, p: *Slot, folds: f64, cap: f64, least: f64): i64 {
+    var t: f64 = 0.0;
+    var total: f64 = 0.0;
+    var panels = 0;
+    p.code = BRAHMANDA_ERR_NONE;
+    p.calls = 0;
+    while (panels < 2000) {
+        var two: f64[2];
+        var up: f64 = _brahmanda_exp(t);
+        var m: f64 = p.m * up;
+        p.calls = p.calls + 1;
+        var e = _brahmanda_mass_function(&two, m, p.z, p.c, 0);
+        if (e != BRAHMANDA_ERR_NONE) { return e; }
+        var rho: f64 = _brahmanda_mean_matter_density_h2(p.c);
+        var third: f64 = two[0] * m / rho;
+        var nu: f64 = two[1];
+        var lam: f64 = 1.0 + third * (nu * nu - 1.0);
+        if (panels == 0) { p.first = lam; }
+        var width: f64 = _brahmanda_min(folds / lam, cap);
+        var piece: f64 = _brahmanda_gl(&integrand, p, t, t + width, 1);
+        if (p.code != BRAHMANDA_ERR_NONE) { return p.code; }
+        total = total + piece;
+        t = t + width;
+        panels = panels + 1;
+        if (piece <= total * least) {
+            store64(out, load64(&total));
+            return BRAHMANDA_ERR_NONE;
+        }
+    }
+    return BRAHMANDA_ERR_CONVERGENCE_FAILED;
+}
+
+# One line of output.
+fn line(k, s, e, calls, x: f64, first: f64): i64 {
+    print_num(k);
+    print(" ", 1);
+    print_num(s);
+    print(" ", 1);
+    print_num(e);
+    print(" ", 1);
+    print_num(calls);
+    print(" ", 1);
+    fmt_hex(load64(&x));
+    print(" ", 1);
+    fmt_hex(load64(&first));
+    println("");
+    return 0;
+}
+
+# Each case, M_h then z then the ten primaries, at each setting, folds then cap then least; the last setting is the
+# reference.
+fn main(): i64 {
+    alloc_init();
+    var k = 0;
+    while (k < CASES) {
+        var v = &case_cells + 96 * k;
+        var c: BrahmandaCosmology;
+        var e = _brahmanda_cosmology_fill(&c, v + 16);
+        var p: Slot;
+        p.z = load64(v + 8);
+        p.c = &c;
+        p.m = load64(v);
+        var s = 0;
+        while (s < SETTINGS) {
+            var w = &setting_cells + 24 * s;
+            var folds: f64 = load64(w);
+            var cap: f64 = load64(w + 8);
+            var least: f64 = load64(w + 16);
+            var x: f64 = 0.0;
+            e = march(&x, &p, folds, cap, least);
+            line(k, s, e, p.calls, x, p.first);
+            s = s + 1;
+        }
+        k = k + 1;
+    }
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

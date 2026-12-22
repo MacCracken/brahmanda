@@ -22,3 +22,5 @@ const _BRAHMANDA_SIGMA_GAUSSIAN_X = 6.5;
 # needs n_s above LOW.
 const _BRAHMANDA_N_S_LOW = -3.0;
 const _BRAHMANDA_N_S_HIGH = 4.0;
+# No range that has a value takes a third of these panels.
+const _BRAHMANDA_MOST_PANELS = 4096.0;

@@ -29,11 +29,36 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M2 part 2: E(z), dark energy, growth, distances and times; M2's close | done 2026-12-21 (`223f559`). **M2 is complete** |
 | M3 part 1: Eisenstein & Hu's transfer functions and the primordial power | done 2026-12-21 (`c8c3567`) |
 | M3 part 2: σ(R) and its slope, A_s and its cache, P(k); M3's close | done 2026-12-21 (`8fb7559`, `0e0707a`). **M3 is complete** |
-| M4 part 1: the NFW profile, virial relations, `HaloProperties`, mass functions, biases, accretion | done 2026-12-21, awaiting the maintainer's commit |
-| M4 part 2: the Schechter function and SHAM; M4's close | next |
-| M5–M7 | — |
+| M4 part 1: the NFW profile, virial relations, `HaloProperties`, mass functions, biases, accretion | done 2026-12-21 (`b0d1eb3`) |
+| M4 part 2: the Schechter function and SHAM; M4's close | done 2026-12-21, awaiting the maintainer's commit. **M4 is complete** |
+| M5 Web and galaxies: classification, voids, Minkowski functionals; Sersic, scaling relations, star formation | next |
+| M6–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M4 part 2, 2026-12-21: M4 is complete
+
+- **`src/sham.cyr`**: `brahmanda_schechter_smf` and `_schechter_cumulative`, with R11's whole integral; `brahmanda_sham_stellar_mass`,
+  1.0.1's 60 halvings on them; and `_brahmanda_halo_abundance`, the count of halos above a mass.
+- **SHAM's rule, which P4 left to M4 (R24)**: the halo count is whole, over ln(M/M_h), in panels that march up with the mass function's
+  own decay. 1.0.1's stops at 10¹⁶ M☉, so its count tends to 0 as M_h nears it; with its other cuts, log M* is up to 9e-3 dex off. The
+  probe is `scripts/probes/m4_sham.py`, and its record is in [port-parity.md](port-parity.md).
+- **The truth gate** has SHAM's rows, the last function P4 had left out: 0.76 at worst, of K = 16.
+- **A range of more than 4,096 panels** gets one, and an error (ADR 003 row 48): a Schechter slope of a million asked for as many.
+- **The golden replay** is at 24,075 rows on the three targets, with 418 for `sham`.
+- **halo.rs's last seven tests** are ported (`tests/sham.tcyr`, 14 assertions), and a test that the abundances of two masses differ by the
+  halos between them, on both sides of 10¹⁶ M☉.
+- **The bench twin**: 101 ms, 6.1 times 1.0.1's 16.5: about 100 mass functions of two whole integrals each, where 1.0.1 takes 201.
+- **`tests/sham.fcyr`**: 12,060 calls under the poisoned allocator, no property broken. A matched log M* has the halo's abundance within
+  1e-12 dex.
+- **Surface parity**: M4 32 of 32. The test ledger: 142 of 142 due.
+- **Planted faults**: 38 in `src/sham.cyr` and the panel count, 36 caught, six of them only once rows or tests were added: a halo whose
+  decay starts between 5 and 10, matches at log M* = 6.5 and in the flat end of a Schechter function, a φ* of 0 where the count is 0,
+  and a count of a refused SHAM's events, one as in 1.0.1. The two left give the same bits: an integral of no width at x = 1, and
+  the bracket's top, where the count has already underflowed.
+- **The gate**: every gate passed, 52 steps in 361 s: the twelve suites on ELF, with bounds, on aarch64 under qemu and as PE under
+  wine, and with logging; the truth gate's 7,630 rows within K = 16, SHAM's among them; and coverage 65 of 65. The examples and the
+  guides' code wait for M7.
 
 ### M4 part 1, 2026-12-21
 

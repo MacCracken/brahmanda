@@ -181,6 +181,8 @@ fn test_quadrature() {
     assert_eq(_brahmanda_panels(0.0, 1.0), 1, "at least one, for no range");
     assert_eq(_brahmanda_panels(-3.0, 1.0), 1, "... for one backwards");
     assert_eq(_brahmanda_panels(inf, 1.0), 1, "... and for an infinite one");
+    assert_eq(_brahmanda_panels(8192.0, 2.0), 4096, "4,096 are the most");
+    assert_eq(_brahmanda_panels(8193.0, 2.0), 1, "... and a range that takes more gets one");
     return 0;
 }
 

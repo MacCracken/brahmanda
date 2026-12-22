@@ -310,6 +310,18 @@ Choosing their counts means comparing against a reference of thousands of mass f
 and the truth nests σ in the integral. In M4 the port gives the speed, and the truth uses an interpolant of σ(R) per cosmology. Each
 mass function, and the Schechter count it is matched to, already passes the gate.
 
+**Settled in M4 (2026-12-21), R24.** `scripts/probes/m4_sham.py` holds the march to a much finer one, at the port's speed, over 200
+halos from 1e8 M☉ to 1e16 and z = 0 to 20 in cosmologies drawn as the gate draws them:
+- **The variable**: over log₁₀ M, as 1.0.1 has it, every setting is about 1e-14 off at the median, since a node near 12 is rounded to
+  2e-15 dex and the integrand falls by tens to hundreds of e-folds a dex. Over t = ln(M/M_h) it is under 1e-15, and `exp` costs a
+  quarter of `powf`.
+- **The panels**: from 6 to 18 e-folds of decay each, and up to a cap of 3, the march is within the rounding of its mass functions.
+  A cap of 3.5 is 1e4 times that off at z = 0. The port takes 10 e-folds and a cap of 2.
+- **The range**: whole. 1.0.1 stops at 10¹⁶ M☉, a guard with no source (P3), where the count of halos above it is not 0.
+- **The truth**: an exact n(>M) is some 200 exact mass functions, 20 s, so it needs no interpolant. Halving its panels moves it by
+  1.4e-30 of itself at most, over four halos to z = 12. The gate's rows are at 0.76 or less, of K = 16; 1.0.1's form reaches 3.3e12,
+  9e-3 dex in log M*.
+
 ## P5 — 1.x JSON documents read back (2026-12-21, bayan 1.11.7 in cyrius 6.7.24)
 
 `scripts/probes/p5_json.py`, with the model's serde_json text of each type (`scripts/oracle/model/jsontext.py`):

@@ -1,0 +1,142 @@
+# sham.tcyr — halo.rs's tests of the Schechter function and of subhalo abundance matching, ported (port plan §6), and
+# what the march of a halo's abundance promises (R24). The golden rows of `sham` hold every function to the model bit
+# for bit; these hold the port to 1.0.1's claims.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+include "src/halo_data.cyr"
+include "src/halo.cyr"
+include "src/mass_function.cyr"
+include "src/sham.cyr"
+
+# φ(log M*) of a Schechter function of log M*₀ = 10.65, φ* = 4.5e-3 and α = −1.2, or a NaN where it is refused.
+#must_use
+fn smf(log_m: f64): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_schechter_smf(&x, log_m, 10.65, 0.0045, -1.2, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# Its n(>M*), the same way.
+#must_use
+fn count(log_m: f64): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_schechter_cumulative(&x, log_m, 10.65, 0.0045, -1.2, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# log M* of the galaxies matched to halos of `m` at z = 0 in it, the same way.
+#must_use
+fn matched(m: f64, c: *BrahmandaCosmology): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_sham_stellar_mass(&x, m, 0.0, 10.65, 0.0045, -1.2, c, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# rust src/halo.rs: test_schechter_smf_positive, test_schechter_smf_cutoff, test_schechter_cumulative_monotonic
+fn test_schechter() {
+    test_group("the Schechter function");
+    var p10: f64 = smf(10.0);
+    var p12: f64 = smf(12.0);
+    assert(p10 > 0.0, "φ(10) > 0");
+    assert(p10 > p12, "it is cut off above log M*₀");
+    var n9: f64 = count(9.0);
+    var n10: f64 = count(10.0);
+    var n11: f64 = count(11.0);
+    assert(n9 > n10 && n10 > n11, "n(>M*) falls with M*");
+    return 0;
+}
+
+# rust src/halo.rs: test_sham_stellar_mass_reasonable, test_sham_increases_with_halo_mass
+fn test_sham() {
+    test_group("abundance matching");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var ms1: f64 = matched(100000000000.0, &c);
+    var ms2: f64 = matched(1000000000000.0, &c);
+    var ms3: f64 = matched(10000000000000.0, &c);
+    assert(ms2 > 9.0 && ms2 < 12.0, "the Milky Way's halo holds 1e9 to 1e12 M_sun of stars");
+    assert(ms3 > ms2 && ms2 > ms1, "a more massive halo holds more");
+    return 0;
+}
+
+# rust src/halo.rs: test_sham_out_of_range, test_sham_invalid
+fn test_sham_refusals() {
+    test_group("what abundance matching refuses");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var x: f64 = 0.0;
+    var nan: f64 = 0.0 / 0.0;
+    var m: f64 = 1000000000000.0;
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    e = brahmanda_sham_stellar_mass(&x, 100000000000000000.0, 0.0, 10.65, 0.0045, -1.2, &c, 0);
+    assert_eq(e, bad, "a halo of 1e17 M_sun");
+    e = brahmanda_sham_stellar_mass(&x, m, 0.0, nan, 0.0045, -1.2, &c, 0);
+    assert_eq(e, BRAHMANDA_ERR_NON_FINITE, "a NaN log M*₀");
+    e = brahmanda_sham_stellar_mass(&x, 10000000000.0, 0.0, 10.65, 0.000000000001, -1.2, &c, 0);
+    assert_eq(e, BRAHMANDA_ERR_COMPUTATION, "halos more common than any galaxy above 1e6 M_sun");
+    e = brahmanda_sham_stellar_mass(&x, 0.0, 0.0, 10.65, 0.0045, -1.2, &c, 0);
+    assert_eq(e, bad, "M = 0");
+    e = brahmanda_sham_stellar_mass(&x, nan, 0.0, 10.65, 0.0045, -1.2, &c, 0);
+    assert_eq(e, BRAHMANDA_ERR_NON_FINITE, "a NaN M");
+    return 0;
+}
+
+# n(>M) is whole (R24): between two masses it changes by the integral between them, on both sides of 1.0.1's cut at 1e16
+# M_sun too, and there it is not 0.
+fn test_abundance() {
+    test_group("a halo's abundance");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var z: f64 = 0.0;
+    var m: f64 = 1000000000000000.0;
+    var k = 0;
+    while (k < 2) {
+        var above: f64 = 0.0;
+        var further: f64 = 0.0;
+        e = _brahmanda_halo_abundance(&above, m, z, &c, 0);
+        e = e | _brahmanda_halo_abundance(&further, m * 2.0, z, &c, 0);
+        assert(e == BRAHMANDA_ERR_NONE && further > 0.0, "above M and 2M");
+        var p: BrahmandaHaloCount;
+        p.z = z;
+        p.m = m;
+        p.c = &c;
+        p.err = 0;
+        p.code = BRAHMANDA_ERR_NONE;
+        var between: f64 = _brahmanda_gl(&_brahmanda_halo_count_f, &p, 0.0, _brahmanda_ln(2.0), 4);
+        var off: f64 = f64_abs((above - further) / between - 1.0);
+        assert(off < 0.0000000000001, "... they differ by the halos between, to 1e-13");
+        m = m * 10.0;
+        k = k + 1;
+    }
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    test_schechter();
+    test_sham();
+    test_sham_refusals();
+    test_abundance();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

@@ -56,6 +56,7 @@ modules = [
     "src/halo_data.cyr",
     "src/halo.cyr",
     "src/mass_function.cyr",
+    "src/sham.cyr",
 ]
 
 # [features]: none. The Rust crate's `std` and `full` have no meaning here, and `logging` is -D BRAHMANDA_LOGGING (D6).

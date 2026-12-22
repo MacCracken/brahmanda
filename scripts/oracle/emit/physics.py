@@ -29,6 +29,8 @@ from truth import cases as T
 # and cosmologies, and each integral is a thousand transcendentals in MPFR.
 MP.sigma2_unnormalized = functools.lru_cache(2048)(MP.sigma2_unnormalized)
 MP.dsigma2_dlnr_unnormalized = functools.lru_cache(2048)(MP.dsigma2_dlnr_unnormalized)
+# And a halo's abundance, a hundred mass functions, for each Schechter function it is matched to.
+MH.halo_abundance = functools.lru_cache(64)(MH.halo_abundance)
 
 
 class Fn(NamedTuple):
@@ -82,6 +84,10 @@ FNS = [
         "press_schechter_dndlnm", "bias_mo_white", "sheth_tormen_dndlnm", "bias_sheth_tormen", "tinker08_dndlnm", "bias_tinker10")),
     Fn("halo::tinker08_alpha", "_brahmanda_tinker08_alpha", "mass_function", "f", "f", "C", MH.tinker08_alpha),
     Fn("halo::tinker10_bias_nu", "_brahmanda_tinker10_bias_nu", "mass_function", "ff", "f", "C", MH.tinker10_bias_nu),
+    Fn("halo::schechter_smf", "brahmanda_schechter_smf", "sham", "ffff", "!f", "C", MH.schechter_smf),
+    Fn("halo::schechter_cumulative", "brahmanda_schechter_cumulative", "sham", "ffff", "!f", "Q", MH.schechter_cumulative),
+    Fn("halo::halo_abundance", "_brahmanda_halo_abundance", "sham", "ffC", "!f", "Q", lambda *a: MH.halo_abundance(*a)),
+    Fn("halo::sham_stellar_mass", "brahmanda_sham_stellar_mass", "sham", "fffffC", "!f", "D", MH.sham_stellar_mass),
 ]
 # A record argument: its cells, and the model's type. A cosmology becomes a record with an empty cache; another record's cells are
 # its fields as they lie.
@@ -267,6 +273,44 @@ def halo_edges(two):
     return out if two else [(row[0], *row[2:]) for row in out]
 
 
+def schechter_edges(cumulative):
+    """Each argument wild and on both sides of 0; for the count, log M* on both sides of log M*₀ + 4, where it is 0, and of log M*₀, where
+    the integral loses its first part; so far below that x is 0; and slopes whose integral overflows, on both sides of the panels it
+    may take."""
+    base = (10.0, 10.65, 4.5e-3, -1.2)
+    out = each(base, (NAN, INF, -INF, 0.0, -0.0, -1.0, 5e-324, 1e300))
+    if cumulative:
+        out += [(m, 10.65, 4.5e-3, -1.2) for m in (*about(10.65 + 4.0), *about(10.65), 6.0, 13.0, -290.0, -400.0)]
+        out += [(-400.0, 10.65, 4.5e-3, 0.5), (-1e300, 10.65, 4.5e-3, 0.5), (10.0, 10.65, 4.5e-3, 0.5), (10.0, 10.65, 4.5e-3, 80.0),
+                (10.65 + 4.0, 10.65, 0.0, -1.2), (10.0, 10.65, 4.5e-3, 200.0), (10.0, 10.65, 4.5e-3, 1e5), (10.0, 10.65, 4.5e-3, 1e300), (14.0, 10.65, 4.5e-3, 1000.0)]
+    return out
+
+
+def halo_counts():
+    """(M, z, cosmology) of the abundances that are worked out: 1.0.1's tests' halo; one near 1e16, where 1.0.1's cut took much of the
+    count, and whose decay starts between SHAM_FOLDS/SHAM_CAP and SHAM_FOLDS; a steep one, whose panels are far narrower than the cap, in a cosmology of low n_s; and three that end at once: an
+    abundance of 0, a σ of 0, whose mass function is refused inside a panel, and a z that is refused."""
+    planck = tuple(MC.planck2018())
+    low = cosmology(omega_m=0.4, omega_b=0.05, n_s=0.75, w0=-0.9, wa=0.2)
+    return [(1e12, 0.0, planck), (5e15, 0.0, planck), (2e13, 6.5, low), (1e15, 60.0, planck), (1e13, 0.0, cosmology(sigma_8=1e-300)),
+            (1e13, -1.0, planck)]
+
+
+def sham_edges():
+    """Each abundance matched to a Schechter function; and at the first, those that have no match, are refused, or turn the bracket
+    round, and each argument wild; the halo's mass on both sides of 1e16. Two φ* are chosen for the first abundance: one whose match
+    is log M* = 6.5, near the bracket's end, and one whose match is 8 where α = 0.5 makes the count so flat that many log M* have
+    the same, the halo's."""
+    first, *rest = halo_counts()
+    m, z, c = first
+    usual = (10.65, 4.5e-3, -1.2)
+    out = [(m_, z_, *usual, *c_) for m_, z_, c_ in halo_counts()] + [(m, z, *s, *c) for s in (
+        (11.0, 1e-2, -0.5), (10.65, 1e-12, -1.2), (10.65, 0.0, -1.2), (10.65, 4.5e-3, 1e6), (1.0, 4.5e-3, -1.2), (2.5, 4.5e-3, -1.2),
+        (300.0, 4.5e-3, -1.2), (10.65, 0.0003285439075563489, -1.2), (10.65, 0.010374964010217178, 0.5))]
+    out += [(*row, *c) for row in each((m, z, *usual), (NAN, INF))]
+    return out + [(m_, 0.0, *usual, *c) for m_ in (0.0, -1.0, 1e16, 1e17)]
+
+
 def accretion_edges(base):
     return [base, *each(base, (NAN, INF, -INF, 0.0, -0.0, 5e-324, -1.0, 1e300))]
 
@@ -286,6 +330,10 @@ EDGES = {
                                                   "HaloProperties::from_mass")},
     **{f"halo::{n}": halo_edges(True) for n in ("peak_height", "press_schechter_dndlnm", "bias_mo_white", "sheth_tormen_dndlnm",
                                                  "bias_sheth_tormen", "tinker08_dndlnm", "bias_tinker10")},
+    "halo::schechter_smf": schechter_edges(False),
+    "halo::schechter_cumulative": schechter_edges(True),
+    "halo::halo_abundance": [(m, z, *c) for m, z, c in halo_counts()],
+    "halo::sham_stellar_mass": sham_edges(),
     "halo::mass_accretion_wechsler": accretion_edges((1e12, 1.0, 1.0)),
     "halo::accretion_rate_from_concentration": accretion_edges((8.0,)),
     "halo::mass_accretion_mcbride": accretion_edges((1e12, 1.0, 0.1, 0.8)),
@@ -381,6 +429,8 @@ def halo_draws(fn):
                 b[k] = rng.choice((math.nextafter(a[k], INF), -a[k], NAN, 0.0))
             out.append((*a, *b))
         return out
+    if fn.rust in ("halo::halo_abundance", "halo::sham_stellar_mass"):
+        return []                                             # a row takes the model seconds: the edges hold what they need
     if fn.rust == "halo::tinker08_alpha":
         return [(rng.choice((200.0, T.lg(rng, 76.0, 3200.0))),) for _ in range(150)]
     if fn.rust == "halo::tinker10_bias_nu":

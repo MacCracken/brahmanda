@@ -329,6 +329,16 @@ def halo_cases():
     out.append(Case("halo.schechter_cumulative", smf, MH.schechter_cumulative, TH.schechter_cumulative,
                     old=lambda *a: MH.schechter_cumulative(*a, old=True),
                     edges=[(lm, 10.65, 4.5e-3, -1.2) for lm in (6.0, 10.0, 12.0, 13.0, 14.0, 14.6)]))
+
+    def sham_args(r):
+        """Halos rare enough to match a galaxy above 1e6 M_sun, up to the 1e16 that SHAM refuses."""
+        z = r.choice((0.0, r.uniform(0.0, 2.0), r.uniform(2.0, 8.0)))
+        _, log_m0, phi, alpha = smf(r)
+        return (r.choice((1e12, lg(r, 3e11, 9.9e15), lg(r, 1e15, 9.9e15))), z, log_m0, phi, max(alpha, -1.7), *cosmo_matter(r, z))
+    # An exact n(>M) is two hundred mass functions, so a row moves the inputs that need no other one: M and the Schechter ones.
+    out.append(Case("halo.sham_stellar_mass", sham_args, lambda m, z, a, b, g, *f: MH.sham_stellar_mass(m, z, a, b, g, MC.Cosmology(*f)),
+                    lambda m, z, a, b, g, *f: TH.sham_stellar_mass(m, z, a, b, g, TB.Cosmo(f)), cost=250, moved=(0, 2, 3, 4),
+                    old=lambda m, z, a, b, g, *f: MH.sham_stellar_mass(m, z, a, b, g, MC.Cosmology(*f), True)))
     return out
 
 

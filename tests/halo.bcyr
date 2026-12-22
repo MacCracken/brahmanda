@@ -1,8 +1,8 @@
 # halo.bcyr — the twins of 1.0.1's criterion benches of the halos (port plan §8), each called as criterion called it: at
 # Planck 2018 with A_s already kept, z = 0. docs/benchmarks-rust-v-cyrius.md reads them against a floor, the same loop
-# with no call. SHAM's comes with M4 part 2.
+# with no call.
 # rust benches/benchmarks.rs: nfw_density, HaloProperties::from_mass, slow/press_schechter_dndlnm
-# rust benches/benchmarks.rs: slow/tinker08_dndlnm, slow/bias_tinker10
+# rust benches/benchmarks.rs: slow/tinker08_dndlnm, slow/bias_tinker10, slow/sham_stellar_mass
 
 include "src/constants.cyr"
 include "src/special_data.cyr"
@@ -24,13 +24,15 @@ include "src/power.cyr"
 include "src/halo_data.cyr"
 include "src/halo.cyr"
 include "src/mass_function.cyr"
+include "src/sham.cyr"
 
 const WINDOWS = 15;       # the least of these is the figure to read on a busy host
 
 var sink = 0;
 var args: f64[3];         # the arguments, read from memory as black_box makes criterion's
 
-# One call of bench `which`: 0 the floor, 1 the density, 2 HaloProperties, and otherwise `f` of a mass and a redshift.
+# One call of bench `which`: 0 the floor, 1 the density, 2 HaloProperties, 4 SHAM with criterion's Schechter function,
+# and otherwise `f` of a mass and a redshift.
 fn call(which, f, c: *BrahmandaCosmology): i64 {
     var x: f64 = 0.0;
     if (which == 0) { return load64(&x); }
@@ -38,6 +40,9 @@ fn call(which, f, c: *BrahmandaCosmology): i64 {
     if (which == 2) {
         var h: BrahmandaHaloProperties;
         return brahmanda_halo_properties_from_mass(&h, args[0], c, 0) ^ load64(&h);
+    }
+    if (which == 4) {
+        return brahmanda_sham_stellar_mass(&x, args[0], args[1], 10.65, 0.0045, -1.2, c, 0) ^ load64(&x);
     }
     return fncall5(f, &x, args[0], args[1], c, 0) ^ load64(&x);
 }
@@ -76,6 +81,7 @@ fn main(): i64 {
     measure("slow/press_schechter_dndlnm", 3, &brahmanda_press_schechter_dndlnm, m, 0.0, 0.0, &c, 32);
     measure("slow/tinker08_dndlnm", 3, &brahmanda_tinker08_dndlnm, m, 0.0, 0.0, &c, 32);
     measure("slow/bias_tinker10", 3, &brahmanda_bias_tinker10, m, 0.0, 0.0, &c, 64);
+    measure("slow/sham_stellar_mass", 4, 0, 1000000000000.0, 0.0, 0.0, &c, 1);
     return e ^ (a_s != a_s);
 }
 

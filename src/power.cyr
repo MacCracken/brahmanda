@@ -136,13 +136,15 @@ fn _brahmanda_sigma_osc_f(p: *BrahmandaSigmaParts, x: f64): f64 {
 # ── σ² and its slope, whole (R5, R6) ────────────────────────────────────────────────────────────────────────────────
 
 # Panels no wider than `width` over `needed`, at least one. A range that is not finite, an end of it having overflowed
-# (R below about 2e-308), gets one panel, over which the rule gives a NaN.
+# (R below about 2e-308), or that would take more than _BRAHMANDA_MOST_PANELS (a Schechter slope in the tens of
+# thousands, whose integral overflows), gets one panel, over which the rule gives a NaN or an infinity.
 #must_use
 fn _brahmanda_panels(needed: f64, width: f64): i64 {
-    if (_brahmanda_is_finite(needed) == 0) { return 1; }
-    var n = f64_to(f64_ceil(needed / width));
-    if (n < 1) { return 1; }
-    return n;
+    if (needed <= _BRAHMANDA_MOST_PANELS * width) {
+        var n = f64_to(f64_ceil(needed / width));
+        if (n >= 1) { return n; }
+    }
+    return 1;
 }
 
 # The part from 0 to X1/R: the leading term below k_lo, whose weight goes as x^power, then the rule over ln k.

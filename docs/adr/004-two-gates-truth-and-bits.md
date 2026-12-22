@@ -39,7 +39,7 @@ everything else.
 
 ## K, as P4 fixed it (2026-12-21)
 
-**K = 16**, falak's value. P4 ran the truth gate over every numeric function but SHAM (port plan §5, [port-parity.md](../development/port-parity.md)),
+**K = 16**, falak's value. P4 ran the truth gate over every numeric function but SHAM, which M4 added (port plan §5, [port-parity.md](../development/port-parity.md)),
 with the repairs in. The worst figures over the library:
 
 | Function | Worst | Why it is not lower |

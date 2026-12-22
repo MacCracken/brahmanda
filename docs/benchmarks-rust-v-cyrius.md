@@ -36,7 +36,7 @@ Figures are ns per call. "—" is a twin not yet landed. `slow/` is the name of 
 | `slow/tinker08_dndlnm` | 80,797 | 847,460 |
 | `slow/bias_tinker10` | 38,983 | 404,643 |
 | `slow/void_abundance_svdw` | 76,662 | — |
-| `slow/sham_stellar_mass` | 16,538,000 | — |
+| `slow/sham_stellar_mass` | 16,538,000 | 101,190,000 |
 
 ## The twins, by milestone
 
@@ -73,3 +73,8 @@ floor is 3 ns.
 - `HaloProperties::from_mass`, 7.4 times, is P6's 221 ns of `powf`, `cbrt` and `log10` and about 80 ns more.
 - `slow/press_schechter_dndlnm` and `slow/tinker08_dndlnm`, 10.2 and 10.5 times, are σ² and its slope's integral, two of
   `sigma_r`'s; `slow/bias_tinker10`, 10.4 times, is one.
+
+**M4 part 2, SHAM** (`tests/halo.bcyr`, 2026-12-21, cyrius 6.7.24): on core 2 with the load average at 1.05.
+
+- `slow/sham_stellar_mass`, 6.1 times Rust's time, is about 100 mass functions of two whole integrals each, where 1.0.1 takes 201 of
+  its cut ones, and 61 counts of the Schechter function. P6's floor on the provisional rule, 256 mass functions, was 121.9 ms.

@@ -152,9 +152,10 @@ on 2026-12-21 with hisab's own rule for R5, R6 and R8 to R10 (§5, step 0); R11 
 | R20 | `growth_factor`, `growth_factor_w`, and so P(k), σ(R) and A_s (found by P4) | CPT92's denominator as written, x^(4/7) − y + (1 + x/2)(1 + y/70), which with x + y = 1 is 1/70 at x = 0 from terms near 1 | up to 34 ulp where Ω_m(z) is small | x^(4/7) + 1.5x + y(2 + x)/140: no term cancels for 0 ≤ x ≤ 1. **Settled by P4 4a**: 2.9 |
 | R22 | `transfer_function_eh_wiggle` (found by P4) | Eisenstein & Hu's G(y), Eq. 15, as written: its two terms cancel to leading order, about 150× at y ≈ 3 | 59–72 ulp, its 99th percentile 19 | with u = 1/√(1 + y), 8y Σ_{n≥1} n u^(2n+1)/((2n+1)(2n+3)), all terms positive, from y = 0.5. **Settled by P4 4b**: 4.6 |
 | R23 | `halofit_nl` (found by P4) | the Gaussian moments tabulated once by its own 5-point rule over 1e-5 to 1e4 h/Mpc; R_nl's search stopped at \|ln σ²\| < 1e-12 | 4.5e7 in K's units, with A_s's error | the whole moments by hisab's rule, and one Newton step more. **Settled by P4 4c**: 2.6 |
+| R24 | `sham_stellar_mass` (found by M4) | the halo count cut at 10¹⁶ M☉, by Simpson over log₁₀ M | up to 9e-3 dex in log M*, 3.3e12 in K's units | the whole count, by panels that march with the mass function's decay. **Settled by M4**: 0.76 |
 
-**Integrals and roots.** P4's part 4c settled R4, R10, R12, R13, R14 and R19, found R23, and fixed K = 16 (ADR 004); SHAM's rule is
-chosen in M4. Part 4b settled R1, R5, R6, R7 and R11 (σ(R) as the whole integral, about 1,200 evaluations for σ² and as
+**Integrals and roots.** P4's part 4c settled R4, R10, R12, R13, R14 and R19, found R23, and fixed K = 16 (ADR 004); M4 chose
+SHAM's rule (R24). Part 4b settled R1, R5, R6, R7 and R11 (σ(R) as the whole integral, about 1,200 evaluations for σ² and as
 many for its slope; the rules in ADR 007), and part 4a settled R2, R3, R8 and R9, with the figures in [port-parity.md](port-parity.md) and the
 panels in [ADR 007](../adr/007-quadrature-by-hisabs-rule.md). R8 needs max(8, ⌈ln(1 + z)/0.75⌉) panels, and R9 a graded mesh of 912
 evaluations, not the 256 below: no uniform mesh holds the age within an ulp for every cosmology.
@@ -197,7 +198,7 @@ on 2026-12-21: ADR 003 rows 14–23
   range decides. **Decided 2026-12-21**: the top hat refuses n_s outside (−3, 4] (sound to about 4.4), the Gaussian and sharp k refuse
   n_s ≤ −3, and A_s is NaN there (ADR 003 row 35).
 - `sham_stellar_mass`'s halo abundance: its integrand falls by hundreds of orders of magnitude at high z, so its panels must follow the
-  cutoff. Moved from 4b to 4c.
+  cutoff. Moved from 4b to 4c, and to M4, which settled it (R24).
 
 **Measured and found good** (the worst K): E(z) 1.6, dark energy density 2.2, the no-wiggle transfer function 1.6 and the wiggle one 11.5,
 `growth_factor` 8.5, `growth_factor_w` 5.6, `schechter_smf` 1.1, the HSW void profile 1.3, Tinker's bias 1.9,
@@ -377,7 +378,7 @@ code, took 22.
 | No K bound can be met for some integral at extreme arguments | §3.1: the documented range, and the rest measured |
 | A fit is evaluated far outside its calibration | ported as it is; the documentation keeps its stated domain |
 | A later hisab release changes the rule's last bits | the dependency is pinned to 3.6.0 by tag and lock, hisab documents the order of operations as part of its contract, and the bits gate shows any change. A new tag is taken on purpose, with step 0's checks and the golden corpus |
-| SHAM becomes slow | P6: a floor of 0.12 s on the provisional rule, 7.4 times Rust's; M4 chooses the rule, and a better one needs fewer mass functions |
+| SHAM becomes slow | P6: a floor of 0.12 s on the provisional rule, 7.4 times Rust's. **Settled by M4**: a march of about 100 mass functions, where 1.0.1 took 201; 0.10 s, 6.1 times Rust's |
 
 ---
 
@@ -434,3 +435,6 @@ code, took 22.
   surface is complete (10 of 10), and its 32 tests and 5 bench twins are ported.
 - **2026-12-21**: the maintainer committed M3 ("Committed, go on"). M4 is in two parts, as planned: **1**, the profiles, virial relations,
   mass functions, biases and accretion; **2**, the Schechter function and SHAM. Part 1 is done.
+- **2026-12-21**: the maintainer committed M4 part 1 ("Committed, go on"). Part 2 is done, and with it **M4**: its surface is complete
+  (32 of 32), with its 37 tests and 6 bench twins. SHAM's halo count, which P4 left to M4, is whole (R24): under D4, 1.0.1's cut at
+  10¹⁶ M☉ goes, and its refusal of halos of 10¹⁶ M☉ and more stays.

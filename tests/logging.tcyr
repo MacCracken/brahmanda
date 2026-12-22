@@ -28,6 +28,7 @@ include "src/power.cyr"
 include "src/halo_data.cyr"
 include "src/halo.cyr"
 include "src/mass_function.cyr"
+include "src/sham.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
@@ -282,6 +283,25 @@ fn mass_function_spans() {
         assert_eq(seen, 3, "... and around a refusal and its event");
         k = k + 1;
     }
+    forget(SK_DEBUG);
+    e = brahmanda_sham_stellar_mass(&x, 9000000000000000.0, 0.0, 10.65, 0.0045, -1.2, &c, 0);
+    var sham = "10:brahmanda::halo::sham_stellar_mass 11:brahmanda::halo::sham_stellar_mass ";
+    assert_streq(&trail, sham, "sham_stellar_mass's span is at debug, its mass functions' at trace");
+    forget(SK_INFO);
+    e = brahmanda_sham_stellar_mass(&x, 9000000000000000.0, 0.0, 10.65, 0.0045, -1.2, &c, 0);
+    assert_eq(seen, 0, "... and none at info");
+    var once = "10:brahmanda::halo::sham_stellar_mass "
+        + "2:brahmanda::error: invalid structure parameter reason=\"sigma_r: z must be > -1\" "
+        + "11:brahmanda::halo::sham_stellar_mass ";
+    forget(SK_DEBUG);
+    e = brahmanda_sham_stellar_mass(&x, 9000000000000000.0, -1.0, 10.65, 0.0045, -1.2, &c, 0);
+    assert_streq(&trail, once, "a refusal before the first panel is one event");
+    var tiny: f64 = 1.0 / 1000000000000000000.0;
+    tiny = tiny * tiny * tiny * tiny * tiny * tiny * tiny * tiny * tiny * tiny;
+    e = brahmanda_cosmology_new(&c, 0.7, 0.3, 0.04, 0.0, 0.0, 0.96, tiny, -1.0, 0.0, 2.7, 0);
+    forget(SK_DEBUG);
+    e = brahmanda_sham_stellar_mass(&x, 9000000000000000.0, 0.0, 10.65, 0.0045, -1.2, &c, 0);
+    assert_eq(seen, 3, "... and so is one inside it, as 1.0.1 stops at the first");
     assert_eq(sakshi_span_depth(), 0, "every span was closed");
     return 0;
 }

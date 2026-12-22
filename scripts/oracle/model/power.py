@@ -28,6 +28,7 @@ X1 = 4.0                        # where the top-hat tail is split (P4)
 K_LO_Q = 1e-7                   # k_lo = min(K_LO_Q, K_LO_X / R) h/Mpc (P4)
 K_LO_X = 1e-6
 LOW_WIDTH = 1.0                 # the widest ln k panel below X1 (P4)
+MOST_PANELS = 4096.0            # no range that has a value takes a third of this
 K_TURN = 1.0                    # h/Mpc, past the transfer function's turnover
 SMOOTH_NATS = 45.0              # N's tail stops where the integrand has fallen this many e-folds (P4)
 SMOOTH_WIDTH = 1.0
@@ -189,8 +190,9 @@ def delta2_raw(u, n_s, tf):
 
 def _panels(width_needed, width):
     """Panels no wider than `width` over `width_needed`, at least one. A range that is not finite, an end of it having
-    overflowed (R below about 2e-308), gets one panel, over which the rule gives a NaN."""
-    if not math.isfinite(width_needed):
+    overflowed (R below about 2e-308), or that would take more than MOST_PANELS (a Schechter slope in the tens of thousands, whose
+    integral overflows), gets one panel, over which the rule gives a NaN or an infinity."""
+    if not width_needed <= MOST_PANELS * width:
         return 1
     return max(1, int(N.ceil(width_needed / width)))
 

@@ -36,7 +36,7 @@ fails the surface gate. `docs/guides/migration-2.0.md` (M7) is written from this
 | 45 | `BRAHMANDA_LOG` and the default are tracing-subscriber's EnvFilter: a level for each target, span and field | one level for the whole library: a list of levels and `brahmanda` items. Any other item in `BRAHMANDA_LOG` (a module's, a span's, another library's) refuses the list with a warning, and the default applies; in a default it is passed over, and a default with nothing left is ERROR. Rust gives off where a default's items are all another target's (`"verbose"` names a target), so 2.0.0 then logs its five ERROR events where 1.0.1 logs none | the golden `logging` module |
 | 46 | an event after tracing's prefix (time, level, thread, target), once a subscriber is installed | after sakshi's (its clock and level): `<target>: <message>` and the fields as tracing writes them, a `&str` in quotes, a `%` field bare, an f64 as `{:?}`; and only once `brahmanda_log_init` or `_with_level` has been called. The spans follow sakshi's level, which starts at info, above them | each event's text, `tests/logging.tcyr` |
 | 47 | `require_all_finite(&[f64], …)` | a pointer and a count; a negative count is `InvalidStructure` (row 4) | class A |
-| 48 | σ(R) for an R so small that the end of its range in k overflows (below about 2e-308 in the port): an infinite width, which `as usize` makes 2⁶⁴ − 1 panels | one panel, whose NaN is refused as a `Computation` error, so the call returns (M3) | class Q |
+| 48 | σ(R) for an R so small that the end of its range in k overflows (below about 2e-308 in the port): an infinite width, which `as usize` makes 2⁶⁴ − 1 panels | one panel, whose NaN is refused as a `Computation` error, so the call returns (M3). So for any range of more than 4,096 panels, which only a Schechter slope of tens of thousands asks for (M4) | class Q |
 
 ### Accuracy
 
@@ -93,6 +93,12 @@ P4's part 4c confirmed R4, R10, R12, R13 and R14, and found R23 (2026-12-21). R1
 | 39 | R13 | `sersic_profile`, n ≥ 1: b_n from Ciotti & Bertin's series to n⁻² | b_n solved: Newton in ln b on P(2n, b) = 1/2 | 1.6e10 → 1.6 (b_n); 2.3e10 → 3.7 (the profile) |
 | 40 | R14 | `sersic_profile`, n < 1: Newton on a series, with a Lanczos ln Γ | the same solver as R13 | within R13's figures |
 | 41 | R23 | `halofit_nl`: the Gaussian moments by a 5-point table over a cut range; R_nl's search stopped at 1e-12 | the whole moments by hisab's rule; one Newton step more | 4.5e7 → 2.6 |
+
+M4 settled SHAM, which P4 left to it, and found R24 (2026-12-21).
+
+| # | R | Rust 1.0.1 | Cyrius 2.0.0 | Worst figure, 1.0.1 → 2.0.0 |
+|---|---|---|---|---|
+| 49 | R24 | `sham_stellar_mass`: the halos above M counted by 100 Simpson panels over log₁₀ M, up to 10¹⁶ M☉, so that the count tends to 0 as M does to 10¹⁶; and R5's and R11's cuts in both counts | the whole count, over ln M in panels of hisab's rule that march up with the mass function's own decay; 10¹⁶ M☉ and above still refused | 3.3e12 → 0.76: up to 9e-3 dex in log M* |
 
 Kept as published, by the same decision, with their documentation corrected where they are ported: `VOID_EXPANSION` 1.7 (Jennings, Li &
 Hu's Eq. 14; 1.0.1's derivation gave 1.710), `DELTA_C` 1.686 (the value the fits were calibrated with), and `mass_metallicity_z`'s

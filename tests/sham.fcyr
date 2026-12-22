@@ -1,0 +1,152 @@
+# sham.fcyr — the Schechter function, its count and abundance matching on random arguments, under `cyrius fuzz
+# --poison=ab --bounds`: the usual ranges, with random bits in one argument in eight.
+#
+# Whatever the arguments, a function returns, and either succeeds with a finite value, or refuses with a code it can
+# give and leaves `out` as it was. A φ and a count are not negative, and a matched log M* is in the range that is
+# searched and has the halo's abundance, to 1e-12 dex. Half the calls take an error record.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+include "src/halo_data.cyr"
+include "src/halo.cyr"
+include "src/mass_function.cyr"
+include "src/sham.cyr"
+
+const ROUNDS = 6000;
+const MATCHES = 60;       # abundance matchings, a hundred mass functions each
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var calls = 0;
+var refused = 0;
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn roll(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# A uniform f64 in [lo, hi), or one time in eight an f64 of random bits.
+#must_use
+fn draw(lo: f64, hi: f64): f64 {
+    var top = roll() >> 11;
+    var u: f64 = f64_from(top) / 9007199254740992.0;
+    var bits = roll();
+    if ((bits & 7) != 0) { return lo + (hi - lo) * u; }
+    bits = roll();
+    return load64(&bits);
+}
+
+# Counts a property that does not hold, and names it and its first argument.
+fn want(ok, what: cstring, x: f64): i64 {
+    if (ok == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 20) {
+        print(what, strlen(what));
+        print(" at ", 4);
+        fmt_hex(load64(&x));
+        println("");
+    }
+    return 0;
+}
+
+# The properties of one call that gave `e` and wrote `x` where 7.0 was; `at` is its first argument.
+fn judge(e, x: f64, at: f64, err: *BrahmandaError): i64 {
+    calls = calls + 1;
+    if (e == BRAHMANDA_ERR_NONE) {
+        want(_brahmanda_is_finite(x), "a success is finite", at);
+        return 0;
+    }
+    refused = refused + 1;
+    want(load64(&x) == 0x401C000000000000, "a refusal leaves out as it was", at);
+    var known = e == BRAHMANDA_ERR_NON_FINITE || e == BRAHMANDA_ERR_INVALID_STRUCTURE || e == BRAHMANDA_ERR_COMPUTATION;
+    want(known, "a refusal's code is one the function gives", at);
+    if (err != 0) { want(err.code == e, "the error record has the code", at); }
+    return 0;
+}
+
+# One Schechter function and its count.
+fn schechter(err: *BrahmandaError): i64 {
+    var log_m: f64 = draw(5.0, 15.0);
+    var log_m0: f64 = draw(9.5, 11.5);
+    var phi: f64 = draw(0.0001, 0.01);
+    var alpha: f64 = draw(-1.9, 1.0);
+    var x: f64 = 7.0;
+    var e = brahmanda_schechter_smf(&x, log_m, log_m0, phi, alpha, err);
+    judge(e, x, log_m, err);
+    if (e == BRAHMANDA_ERR_NONE) { want(x >= 0.0, "φ is not negative", log_m); }
+    x = 7.0;
+    e = brahmanda_schechter_cumulative(&x, log_m, log_m0, phi, alpha, err);
+    judge(e, x, log_m, err);
+    if (e == BRAHMANDA_ERR_NONE) { want(x >= 0.0, "a count is not negative", log_m); }
+    return 0;
+}
+
+# One matching, and its abundance found again.
+fn matching(c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    var lm: f64 = draw(26.0, 36.8);
+    var m: f64 = _brahmanda_exp(lm);
+    var z: f64 = draw(0.0, 8.0);
+    var log_m0: f64 = draw(9.5, 11.5);
+    var phi: f64 = draw(0.0001, 0.01);
+    var alpha: f64 = draw(-1.6, 0.5);
+    var x: f64 = 7.0;
+    var e = brahmanda_sham_stellar_mass(&x, m, z, log_m0, phi, alpha, c, err);
+    judge(e, x, m, err);
+    if (e != BRAHMANDA_ERR_NONE) { return 0; }
+    want(x >= 6.0 && x <= log_m0 + 3.0, "it is in the range searched", m);
+    var n: f64 = 0.0;
+    var low: f64 = 0.0;
+    var high: f64 = 0.0;
+    e = _brahmanda_halo_abundance(&n, m, z, c, 0);
+    e = e | brahmanda_schechter_cumulative(&low, x + 0.000000000001, log_m0, phi, alpha, 0);
+    e = e | brahmanda_schechter_cumulative(&high, x - 0.000000000001, log_m0, phi, alpha, 0);
+    want(e == BRAHMANDA_ERR_NONE && low <= n && n <= high, "within 1e-12 dex the counts cross", m);
+    return 0;
+}
+
+# Runs the rounds; a property that failed fails the harness.
+fn main(): i64 {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var k = 0;
+    while (k < ROUNDS) {
+        var err: BrahmandaError;
+        brahmanda_error_init(&err, 0);
+        var at = 0;
+        if ((k & 1) == 1) { at = &err; }
+        schechter(at);
+        if (k < MATCHES) { matching(&c, at); }
+        brahmanda_error_drop(&err);
+        k = k + 1;
+    }
+    print("fuzz: ", 6);
+    print_num(calls);
+    print(" calls, ", 8);
+    print_num(refused);
+    print(" refused, ", 10);
+    print_num(bad);
+    println(" properties broken");
+    return (bad > 0) | e;
+}
+
+var r = main();
+sys_exit_group(r);

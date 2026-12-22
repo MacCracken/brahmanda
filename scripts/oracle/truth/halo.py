@@ -160,15 +160,35 @@ def schechter_cumulative(log_min, log_m0, phi_star, alpha):
     return phi_star * upper_gamma(T.Real(alpha) + 1, T.power(T.Real(10), T.Real(log_min) - log_m0))
 
 
-def n_halo(log_m_h, z, c):
-    """∫ dn/d ln M ln 10 d log M from log M_h to 16, by Gauss-Legendre checked against its halves."""
-    f = lambda lm: press_schechter(T.power(T.Real(10), lm), z, c) * T.log(T.Real(10))  # noqa: E731
-    return TP._gl_adaptive(f, log_m_h, T.Real(16))
+_N_HALO = {}
+
+
+def n_halo(m, z, c, shrink=1):
+    """n(>M) = ∫₀^∞ dn/d ln M (M e^t) dt, whole (R24), by 24-point Gauss-Legendre with σ² to 2^-80: panels of 10/`shrink` e-folds of
+    the integrand's decay, no wider than 2/`shrink`, until one adds less than 2^-90 of the sum. With `shrink` 2 the value moves by
+    less than 2e-30 of itself (four halos, to z = 12). For an M moved by half an ulp, the first order from the M it was: −(dn/d ln M) δ ln M."""
+    at = T.Real(float(m))
+    key = (float(m), float(z), shrink, tuple(float(getattr(c, f)) for f in TB.FIELDS))
+    with TP.loose():
+        if key not in _N_HALO:
+            total, t = T.Real(0), T.Real(0)
+            while True:
+                here = at * T.exp(t)
+                r = lagrangian_radius(here, c)
+                rate = 1 + abs(slope(r, c)) / 3 * (peak_height(here, z, c) ** 2 - 1)
+                width = T.Real(min(2.0, 10.0 / float(rate))) / shrink
+                piece = TP._gl(lambda s: press_schechter(at * T.exp(s), z, c), t, t + width)
+                total, t = total + piece, t + width
+                if piece < total * T.Real(Fraction(1, 2 ** 90)):
+                    break
+            _N_HALO[key] = total
+        moved = m - at
+        return _N_HALO[key] if moved == 0 else _N_HALO[key] - press_schechter(at, z, c) * moved / at
 
 
 def sham_stellar_mass(m_halo, z, log_m0, phi_star, alpha, c):
     """The log M* whose Schechter abundance n(>M*) equals the halos' above M_h: Newton on the exact n, from a bisection start."""
-    target = n_halo(T.log10(m_halo), z, c)
+    target = n_halo(m_halo, z, c)
     lo, hi = T.Real(6), log_m0 + 3
     g = lambda lm: schechter_cumulative(lm, log_m0, phi_star, alpha) - target  # noqa: E731
     x = T.bisect(g, lo, hi, steps=40)

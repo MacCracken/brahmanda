@@ -12,7 +12,7 @@ least of 7 processes on one pinned core, each the least of 51 rounds that altern
 prediction is counts × cost: arithmetic, calls and branches come on top, so a twin cannot beat it without fewer calls. The run
 prints the host's load before and after, and says so when the host was not quiet. (falak 2.0.1's script, re-pointed.)
 
-SHAM's halo abundance is on the model's provisional rule (`SHAM_PANELS`), which M4 settles: its row is an order.
+SHAM's halo abundance was on a provisional rule when this ran, 16 panels over log M; M4 settled it (R24), at under half the mass functions.
 """
 import array
 import os

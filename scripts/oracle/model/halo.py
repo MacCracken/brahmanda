@@ -4,7 +4,7 @@
   underflows where the result does not (4d);
 - R11: schechter_cumulative is the whole integral, φ* ∫ x^α e^(−x) dx from x_min, by hisab's rule over u = ln x;
 - R18: Sheth & Tormen's A is the normalisation P3 computed;
-- SHAM's halo abundance by hisab's rule (P4).
+- SHAM's halo abundance is the whole n(>M), by a march of hisab's rule over t = ln(M′/M) (R24, M4).
 `old=True` keeps 1.0.1's forms where the port's differ. A division by a computed value is N.div, binary64's infinity or NaN where
 Python's `/` raises.
 """
@@ -27,7 +27,8 @@ NFW_TERMS = 34                  # y < 1/3 there: (1/3)^34/36 < 2^-55
 SCHECHTER_WIDTH = 0.75          # R11: the widest panel over u = ln x below x = 1 (P4)
 SCHECHTER_X_WIDTH = 3.0         # and over x itself above (P4)
 SCHECHTER_NATS = 50.0           # x runs this far past max(x_min, 1, α + 1) (P4)
-SHAM_PANELS = 16                # the halo abundance over log M (P4)
+SHAM_FOLDS = 10.0               # R24: a panel of n(>M)'s march is this many e-folds of the mass function's own decay, (M4,
+SHAM_CAP = 2.0                  # and no wider than this in ln M                       scripts/probes/m4_sham.py)
 
 _NFW_C = [P3.M.round_exact(P3.Q(1, n)) for n in range(2, 2 + NFW_TERMS)]
 
@@ -271,20 +272,41 @@ def schechter_cumulative(log_min, log_m0, phi_star, alpha, old=False):
     if x_min < 1.0:
         u_lo = N.ln(x_min)
         total = gauss_legendre(lambda u: N.powf(N.exp(u), alpha + 1.0) * N.exp(-N.exp(u)), u_lo, 0.0,
-                               max(1, int(N.ceil(-u_lo / SCHECHTER_WIDTH))))
+                               MP._panels(-u_lo, SCHECHTER_WIDTH))
     x_lo = N.max_(x_min, 1.0)
     x_hi = N.max_(x_lo, alpha + 1.0) + SCHECHTER_NATS
-    total += gauss_legendre(lambda x: N.powf(x, alpha) * N.exp(-x), x_lo, x_hi, max(1, int(N.ceil((x_hi - x_lo) / SCHECHTER_X_WIDTH))))
+    total += gauss_legendre(lambda x: N.powf(x, alpha) * N.exp(-x), x_lo, x_hi, MP._panels(x_hi - x_lo, SCHECHTER_X_WIDTH))
     return N.ensure_finite(phi_star * total, "schechter_cumulative")
 
 
-def _n_halo(log_m_h, z, c, old):
-    def f(log_m):
-        return press_schechter_dndlnm(N.powf(10.0, log_m), z, c, old) * LN_10
-    if old:
-        from .background import simpson
-        return simpson(f, log_m_h, LOG_M_HALO_MAX, 100)
-    return gauss_legendre(f, log_m_h, LOG_M_HALO_MAX, SHAM_PANELS)
+def n_halo_101(log_m_h, z, c):
+    """1.0.1's halo abundance: 100 Simpson panels over log₁₀ M, cut at 10¹⁶ M☉."""
+    from .background import simpson
+    return simpson(lambda log_m: press_schechter_dndlnm(N.powf(10.0, log_m), z, c, True) * LN_10, log_m_h, LOG_M_HALO_MAX, 100)
+
+
+def halo_decay(m, z, c):
+    """The rate at which Press & Schechter's dn/d ln M falls with ln M, but for the slope's own change: 1 + (|d ln σ/d ln R|/3)(ν² − 1)."""
+    sigma, slope = MP.sigma_and_log_slope(lagrangian_radius(m, c), z, c)
+    nu = N.div(DELTA_C, sigma)
+    return 1.0 + abs(slope) / 3.0 * (nu * nu - 1.0)
+
+
+def halo_abundance(m, z, c):
+    """R24: n(>M) = ∫₀^∞ dn/d ln M (M e^t) dt, the whole integral. The mass function falls faster and faster, so the panels march up from
+    t = 0, each SHAM_FOLDS e-folds of its decay where the panel starts and no wider than SHAM_CAP, until one no longer changes the
+    sum. In t, not log₁₀ M, a node's rounding is of a number near 0, and M itself is exact. A rate that is not finite is left to the
+    mass function to refuse."""
+    def f(t):
+        return press_schechter_dndlnm(m * N.exp(t), z, c)
+    total = t = 0.0
+    while True:
+        rate = halo_decay(m * N.exp(t), z, c)
+        width = N.div(SHAM_FOLDS, rate) if math.isfinite(rate) and rate * SHAM_CAP > SHAM_FOLDS else SHAM_CAP
+        new = total + gauss_legendre(f, t, t + width, 1)
+        if new == total:
+            return new
+        total, t = new, t + width
 
 
 def sham_stellar_mass(m_halo, z, log_m0, phi_star, alpha, c, old=False):
@@ -295,7 +317,7 @@ def sham_stellar_mass(m_halo, z, log_m0, phi_star, alpha, c, old=False):
     log_m_h = N.log10(m_halo)
     if log_m_h >= LOG_M_HALO_MAX:
         raise N.invalid_structure("sham_stellar_mass: halo mass must be below 1e16 M_sun")
-    n_halo = _n_halo(log_m_h, z, c, old)
+    n_halo = n_halo_101(log_m_h, z, c) if old else halo_abundance(m_halo, z, c)
     if n_halo <= 0.0:
         raise N.computation("sham_stellar_mass", "cumulative halo density is not positive")
     lo, hi = 6.0, log_m0 + 3.0
