@@ -283,8 +283,8 @@ ledgers.
    register; **004** the two gates and K; **005** correct rounding; **006** JSON; **007** quadrature by hisab's rule, which supersedes 001.
    `VERSION` stays 1.0.1 until M7.
 3. **The oracle**: falak's core re-pointed, `spec_facts.txt`, `truth/`, `model/`, the published sources at pinned hashes, `gates.sh`. The core
-   and the facts are **done 2026-12-21**, and the sources with P3 the same day (`published.py`, `published.txt`); `truth/`, the rest of
-   `model/` and `gates.sh` come with P4.
+   and the facts are **done 2026-12-21**, and the sources with P3 the same day (`published.py`, `published.txt`); `truth/` and the rest
+   of `model/` with P4 (4a–4c); `gates.sh`, the ledgers and the `__float128` reference (`ref128.c`) in 4d, the same day.
 4. **Probes**, each a script with its result in `docs/development/port-parity.md`:
 
    | # | Question |
@@ -293,8 +293,8 @@ ledgers.
    | P2 | The math functions over brahmanda's arguments, against MPFR: ganita's, `erfc`, the incomplete gamma. **Done 2026-12-21**: 3.0 million arguments a target; all correctly rounded, the gamma within 0.67 ulp |
    | P3 | Every constant, preset and fit coefficient against its published source, ending in a list for the maintainer. **Done 2026-12-21**: 582 literals accounted for; all 276 fit coefficients are their papers'; 17 constants and preset values are not, R15–R19, all accepted |
    | P4 | **The conflict sweep** over every function and its edges. Fixes K, settles R1–R14 and chooses each integral's panels and splits for hisab's 16-point rule. In three parts, done 2026-12-21: **K = 16**; **4a** (the background and the windows: R2, R3, R8, R9 settled, R20 found); **4b** (linear power and halos: R1, R5, R6, R7, R11 settled, R22 found); **4c** (the web, galaxies, Halofit and the angular functions: R4, R10, R12, R13, R14, R19 settled, R23 found; SHAM's rule left to M4) |
-   | P5 | Do 1.x JSON documents read back and write the same bytes? |
-   | P6 | What will it cost? Primitive calls per function, timed alone on the host |
+   | P5 | Do 1.x JSON documents read back and write the same bytes? **Done 2026-12-21**: yes, 260 documents of 8 types and 40,027 values on three targets; a 1.x `Cosmology` read by the port changes only `h0_si` and `rho_crit` (R15) |
+   | P6 | What will it cost? Primitive calls per function, timed alone on the host. **Done 2026-12-21**: most benches no faster than 1.1 to 8.4 times Rust; Sersic (1,646×), Halofit (110×), Limber (332×) and ISW (148×) carry their repairs' cost |
    | P7 | Is the text of an f64 in a message Rust's? **Done 2026-12-21**: yes, on 23,773 values in 8 forms. 1.0.1 only ever prints a NaN or an infinity in one |
 
 **P3 and P4 report before any module is written.**
@@ -348,12 +348,14 @@ code, took 22.
 ## 8. Performance expectations
 
 - falak's twins run at 2.0 to 13.5 times Rust's time, because correctly rounded functions dominate. brahmanda calls `pow`, `exp` and
-  `ln` far more than trigonometry, so it should land in the same range. P6 gives figures before any module is written.
+  `ln` far more than trigonometry, so it should land in the same range. P6 gives floors of 1.1 to 8.4 times Rust's time for most
+  benches, from the primitives' cost alone (port-parity.md).
 - **D4 changes the count of evaluations**: distances take 128 to z = 402 and 496 at z = 1e10 (1.0.1: 401), the age 912 (801), and the
   stellar mass density about a sixth of 1.0.1's (P4 4c settles it).
   σ(R) stays about the same.
 - **The watch list**: `sham_stellar_mass` (16.5 ms in Rust, 201 mass functions of two integrals each, then up to 61 number densities),
-  the mass functions (81 µs) and Halofit (48 µs).
+  the mass functions (81 µs) and Halofit (48 µs). P6 adds `sersic_profile` (six incomplete gammas, 36 µs), Limber (912 distance
+  integrals, 3.6 ms) and Halofit's moments (three integrals over the same nodes, 5.3 ms): M5 and M6 weigh each.
 
 ---
 
@@ -375,7 +377,7 @@ code, took 22.
 | No K bound can be met for some integral at extreme arguments | §3.1: the documented range, and the rest measured |
 | A fit is evaluated far outside its calibration | ported as it is; the documentation keeps its stated domain |
 | A later hisab release changes the rule's last bits | the dependency is pinned to 3.6.0 by tag and lock, hisab documents the order of operations as part of its contract, and the bits gate shows any change. A new tag is taken on purpose, with step 0's checks and the golden corpus |
-| SHAM becomes slow | measured in P6; a better outer rule needs fewer mass functions |
+| SHAM becomes slow | P6: a floor of 0.12 s on the provisional rule, 7.4 times Rust's; M4 chooses the rule, and a better one needs fewer mass functions |
 
 ---
 
@@ -413,3 +415,7 @@ code, took 22.
 - **2026-12-21**: the maintainer accepted the n_s proposal ("Accept the proposal"): the top hat refuses n_s outside (−3, 4].
 - **2026-12-21**: the maintainer committed the n_s decision. 4c is done: P4 over the web, galaxies, Halofit and the angular functions, R4,
   R10, R12, R13, R14 and R19 settled, R23 found, and **K = 16**. SHAM's halo integral is designed, and its counts are chosen in M4.
+- **2026-12-21**: the maintainer committed 4c ("Committed, go on"). 4d is done: P5 and P6, the `__float128` reference, `gates.sh` and the
+  three ledgers. The reference found that the truth gate gave its exact evaluation binary64 arguments, so a truth that did arithmetic on
+  one rounded it; the gate now passes them exactly. That exposed early underflow in NFW's mass and velocity at tiny radii, which R1's
+  series now avoids by its order of operations. **M0 is done.**

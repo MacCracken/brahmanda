@@ -213,15 +213,16 @@ faster. It agrees with the Python one to 1e-67 or better on 16 checks, and serve
 | `sigma_r_filter`, Gaussian and sharp k | 32 | 4.4 | — | R5 |
 | σ and d ln σ/d ln R, for the mass functions | 16 | 1.5 | 1.8e13 | R6 |
 | `nfw_density` | 404 | 1.0 | — | — |
-| `nfw_enclosed_mass`, `nfw_circular_velocity` | 808 | 1.7 | 1e169 | R1 |
+| `nfw_enclosed_mass`, `nfw_circular_velocity` | 3,008 | 1.8 | 3e175 | R1 |
 | `virial_radius`, `lagrangian_radius`, `concentration_dutton_maccio` | 1,200 | 2.9 | — | — |
 | `peak_height` and the three mass functions | 41 | 2.7 | — | R5–R7, R18 |
 | the three biases | 36 | 5.9 | — | R5–R7 |
 | the accretion functions | 1,200 | 0.97 | — | — |
-| `schechter_smf` | 100 | 0.29 | — | — |
-| `schechter_cumulative` | 126 | 1.5 | 1.3e11 | R11 |
+| `schechter_smf` | 1,500 | 0.70 | — | — |
+| `schechter_cumulative` | 1,506 | 2.8 | 1.3e11 | R11 |
 
-A row of σ costs some 3 s of truth, so those cases have 10 to 16 rows each. The gate draws more in 4d.
+A row of σ costs some 3 s of truth, so those cases have 10 to 16 rows each. The gate draws more in 4d. The two Schechter rows were
+run again in 4d, with the truth's inputs taken exactly (from 100 and 126 rows: 0.29 and 1.5).
 
 **What P4 settled:**
 - **R5 and R6, σ²(R) and its slope.** The model takes the truth's parts with hisab's rule, chosen by `scripts/probes/p4_sigma.py`:
@@ -233,7 +234,10 @@ A row of σ costs some 3 s of truth, so those cases have 10 to 16 rows each. The
   About 1,200 evaluations each, against 1.0.1's 1,000. The low range's few ulps come from evaluating T(k), not from the rule: writing
   k^(3+n_s) as a pow instead of 1.0.1's exp((3 + n_s) ln k) changed less than an ulp, so 1.0.1's form stays.
 - **R7, A_s.** It follows from R5. A_s is NaN where σ² diverges, so P(k) fails there instead of returning a number.
-- **R1, NFW's mass factor.** Below x = 0.5 it is Σ_{n≥2} yⁿ/n with y = x/(1 + x); above, ln_1p(x) − x/(1 + x).
+- **R1, NFW's mass factor.** Below x = 0.5 it is Σ_{n≥2} yⁿ/n with y = x/(1 + x); above, ln_1p(x) − x/(1 + x). In 4d the series
+  also stopped underflowing early: the mass takes its scale in before the series' last factor y, whose square alone is subnormal from
+  x ≈ 1e-154, and the circular velocity takes that y after its division, since the mass underflows from x ≈ 1e-160 and the speed
+  only near 1e-320. The rows of this table were run again in 4d, with the truth's inputs exact.
 - **R11, Schechter's count.** The whole integral φ* ∫ x^α e^(−x) dx, over ln x below x = 1 and over x above, 50 e-folds past the peak.
   1.0.1's mesh could not follow the cutoff: 7 % at log M* = 13, and up to 1.3e11 in K's units.
 - **R22, found by P4: Eisenstein & Hu's G(y)** (Eq. 15). Its two terms cancel to leading order, about 150× at Planck's y ≈ 3. With
@@ -301,6 +305,121 @@ where it starts. Its panels have to march up from log M_h with widths that follo
 Choosing their counts means comparing against a reference of thousands of mass functions. The Python model takes about 0.3 s for each,
 and the truth nests σ in the integral. In M4 the port gives the speed, and the truth uses an interpolant of σ(R) per cosmology. Each
 mass function, and the Schechter count it is matched to, already passes the gate.
+
+## P5 — 1.x JSON documents read back (2026-12-21, bayan 1.11.7 in cyrius 6.7.24)
+
+`scripts/probes/p5_json.py`, with the model's serde_json text of each type (`scripts/oracle/model/jsontext.py`):
+- **serde_json's own text**: the model's text agrees with all 15,046 values of bayan's recorded fixture.
+- **Round trips**: 260 documents of 8 types. The types are the three records, the four enums, and `CosmologyParams`, the ten fields
+  `Cosmology` is read through. The documents use plain, special and random values, every enum variant, and 1.0.1's two presets as it
+  writes and reads them. A Cyrius driver parses each with bayan, walks the tree in order and writes it back with serde_json's printers.
+  **0 of 260 documents and 0 of 40,027 values differ, on x86_64 ELF, aarch64 (qemu) and PE (wine).**
+- **A 1.x `Cosmology` read by the port and written again**: of 2,002 documents (the presets and 2,000 drawn cosmologies), `h0_si` and
+  `rho_crit` change in every one, and nothing else changes. They are recomputed with R15's `MPC_KM`. The ten primary fields and
+  `omega_lambda` come back as they were, as [ADR 006](../adr/006-json-byte-compatible-with-1x.md) says.
+
+The codecs themselves (missing fields, wrong types, `Cosmology`'s validation on read) are M1's and M2's.
+
+## P6 — what it will cost (2026-12-21, cyrius 6.7.24, ganita 1.5.1, pramana 2.0.2)
+
+`scripts/probes/p6_cost.py` counts the transcendentals each of the 25 benches calls, in the model's form of the port with P4's repairs.
+It then times each primitive in Cyrius on one pinned core. The load average was 2.2 before and after, above the probe's 1.5 mark, from
+long-lived processes using little CPU. The seven processes' minima spread by 0 to 2 %, and the primitives falak also measures came in 3
+to 6 % above falak's quiet-host figures. √ is an instruction and is not counted.
+
+| Primitive | ns | Primitive | ns | Primitive | ns |
+|---|---:|---|---:|---|---:|
+| `exp` | 23 | `ln` | 39 | `sin`, `cos` | 66 |
+| `exp_m1` | 28 | `ln_1p` | 59 | `sin_cos` | 86 |
+| `powf` | 94 | `log10` | 49 | `erfc` (pramana's) | 836 |
+| `powi`, n = 3 to 40 | 11 | `cbrt` | 78 | P and Q (pramana's incomplete gamma) | 5,992 |
+
+| Bench | Rust 1.0.1, ns | Calls in the port | Floor in Cyrius, ns | Floor / Rust |
+|---|---:|---|---:|---:|
+| `nfw_density` | 2.3 | none | 0 | — |
+| `sersic_profile` | 22.0 | 6 P and Q, 5 exp, 1 powf, 1 ln | 36,206 | 1,646× |
+| `growth_factor` | 32.7 | 2 powf | 189 | 5.8× |
+| `growth_factor_w` | 35.0 | 2 powf, 2 powi | 211 | 6.0× |
+| `growth_rate` | 56.0 | 2 powf | 189 | 3.4× |
+| `transfer_function_eh` | 59.3 | 4 ln, 1 powf | 252 | 4.2× |
+| `transfer_function_eh_wiggle` | 348 | 27 powf, 4 ln, 4 powi, 1 cbrt, 1 sin, 1 exp | 2,919 | 8.4× |
+| `HaloProperties::from_mass` | 40.8 | 1 powf, 1 cbrt, 1 log10 | 221 | 5.4× |
+| `classify_hessian_morphology` | 6.1 | none | 0 | — |
+| `minkowski_functionals` | 71.4 | 1 erfc, 1 exp, 1 powi | 870 | 12× |
+| `comoving_distance`, `lookback_time` | 3,262, 3,286 | 128 exp_m1, 2 ln_1p | 3,650 | 1.1× |
+| `age_of_universe` | 2,835 | none (912 √) | 0 | — |
+| `stellar_mass_density` | 12,998 | 256 powf | 24,189 | 1.9× |
+| `Cosmology::power_spectrum_amplitude (cold)`, `sigma_r` | 36,461, 36,444 | 2,882 exp, 2,183 ln, 961 powi, 778 sin_cos | 230,700 | 6.3× |
+| `linear_power_spectrum` | 106 | 4 powf, 4 ln, 2 powi | 557 | 5.3× |
+| `slow/halofit_nl` | 48,391 | 108,756 exp, 27,224 ln, 18,147 powf | 5,341,229 | 110× |
+| `slow/angular_power_spectrum_limber` | 10,693 | 116,864 exp_m1, 1,826 powf, 1,826 ln_1p, 915 ln, 914 powi | 3,550,610 | 332× |
+| `slow/integrated_sachs_wolfe` | 71.1 | 97 powf, 33 powi, 32 exp_m1, 2 ln_1p | 10,523 | 148× |
+| `slow/press_schechter_dndlnm`, `slow/tinker08_dndlnm` | 80,851, 80,797 | 5,861 exp, 4,398 ln, 1,922 powi, 1,566 sin_cos | 466,000 | 5.8× |
+| `slow/bias_tinker10` | 38,983 | 2,931 exp, 2,199 ln, 963 powi, 778 sin_cos | 233,153 | 6.0× |
+| `slow/void_abundance_svdw` | 76,662 | 5,765 exp, 4,366 ln, 1,922 powi, 1,566 sin_cos | 462,382 | 6.0× |
+| `slow/sham_stellar_mass` | 16,538,000 | 1,523,933 exp, 1,127,869 ln, 494,976 powi, 401,220 sin_cos, 21,367 powf | 121,901,905 | 7.4× |
+
+- **Most benches cannot come in under 1.1 to 8.4 times Rust's time**, the price of correct rounding (D12), as in falak. σ, A_s, the
+  mass functions, the biases and the void abundance sit at 5.8 to 6.3, and the distances at 1.1, because `exp_m1` is cheap.
+- **Four rows stand out, each because of its repair, not the language:**
+  - **`sersic_profile`, 1,646×.** R13 and R14's Newton steps call the incomplete gamma 6 times, at 6 µs each where x is near a.
+    1.0.1 used a series. A start close enough to save one step saves 2 of the 6 calls: M5 weighs it.
+  - **`halofit_nl`, 110×.** R23 takes S₀, S₁ and S₂ as three integrals over the same nodes, and each one evaluates Δ² again. Evaluating
+    Δ² once per node for all three gives the same bits for about a third of the `ln` and `powf` calls: M6.
+  - **`angular_power_spectrum_limber`, 332×.** R12 takes each of its 912 nodes' χ by R8's rule, 128 `exp_m1` each. Carrying χ across the
+    mesh, as the truth does, would cost a fraction of that, but needs the truth gate's evidence: M6.
+  - **`integrated_sachs_wolfe`, 148×.** R4 integrates where 1.0.1 subtracted two closed forms, and that subtraction was off by up to
+    1.2e12 in K's units.
+- **SHAM** is on the model's provisional rule (16 panels), which M4 replaces: its row is an order of magnitude, 0.12 s.
+- `nfw_density`, the Hessian classification and the age call no transcendental. Arithmetic decides their cost, which only the twins
+  will show.
+
+## The `__float128` reference (2026-12-21, gcc 16.2.1's libquadmath)
+
+[ADR 004](../adr/004-two-gates-truth-and-bits.md)'s third reference: `scripts/oracle/ref128.c`, driven by `ref128.py`. It computes every
+integral of the port in `__float128`, by methods the truth does not use:
+- tanh-sinh on every piece, its step halved until two levels agree to 2^-100;
+- σ²'s oscillating tail summed over half periods from past k = 1 h/Mpc, and extrapolated by Levin's u-transform;
+- Γ(α + 1, x) as its integral.
+
+It is measured, never gated. 349 rows over 14 integrals and 5 cosmologies: the presets, an open and a closed one with w₀ and w_a, and
+one with no radiation. Figures are relative differences from the reference, each the worst row.
+
+| Integral | Rows | The truth | The port's model | 1.0.1's form |
+|---|---:|---:|---:|---:|
+| σ²/A_s, top hat | 35 | 1.5e-31 | 1.4e-15 | 4.6e-5 |
+| σ²/A_s, Gaussian | 35 | 9.4e-34 | 1.4e-15 | 6.9e-7 |
+| σ²/A_s, sharp k | 35 | 1.1e-33 | 3.7e-15 | 1.2e-6 |
+| d(σ²/A_s)/d ln R | 35 | 9.0e-31 | 1.5e-15 | 7.1e-4 |
+| Halofit's S₀, S₁, S₂ | 60 | 1.3e-33 | 1.4e-15 | 1.5e-14 |
+| comoving distance, z to 1e10 | 35 | 9.1e-34 | 2.0e-16 | 7.8e-8 |
+| lookback time | 30 | 7.6e-34 | 2.1e-16 | 8.7e-9 |
+| age | 30 | 7.9e-34 | 4.4e-16 | 1.9e-11 |
+| stellar mass density | 25 | 7.1e-33 | 9.1e-16 | 2.0e-9 |
+| ISW | 20 | 7.4e-30 | 1.2e-13 | 1.8e-11 |
+| Limber's C_l | 3 | 6.2e-33 | 7.2e-16 | 2.0e-6 |
+| Schechter's n(>M) | 6 | 1.1e-32 | 2.3e-15 | 7.3e-2 |
+
+- **The truth is confirmed by a second reading of the definitions.** It agrees with the reference to 1.5e-31 or better, except ISW's
+  7.4e-30, which is the reference's own: it subtracts two closed forms in 113 bits.
+- **The port's model is within 1.5e-15, with two exceptions, both explained:**
+  - **ISW from z = 1 to 1.001: 1.2e-13.** The result is 1e-3 of its terms, and half an ulp of either redshift moves it by 1e-13. The truth
+    gate counts that input spread and puts this row at 2.8.
+  - **σ² with sharp k at R = 100: 22 to 30 ulps on every cosmology.** The integral ends at u = ln(1/R), which binary64 rounds by up to
+    4.4e-16. The integrand there carries about 4 times the whole, so the endpoint alone gives 1.8e-15. In K's units this is about 9.
+    `pow(k, 3 + n_s)` in place of `exp((3 + n_s)u)` moves it by 2 ulps either way. M3 may take the last panel over k itself, up to 1/R.
+- **1.0.1's forms**, against the same reference, show §3.3's conflicts confirmed a third way: 7.1e-4 in the slope, 4.6e-5 in σ², 2.0e-6 in
+  C_l, and 7 % in Schechter's count at log M* = 13.
+
+**What it found in the oracle.** The truth's age was off by 4e-17 to 1.6e-16 wherever 1/(1 + z) is not a binary64 number. The cause was in
+`truth_check.py`, not the truth: it handed the exact evaluation its arguments as binary64 floats. So a truth that did arithmetic on an
+argument before it became a `Real` (1 + z, α + 1, log M − log M*₀) rounded there, while every moved evaluation was exact. The gate now
+passes every float argument as an exact `Real`. The age's truth then agrees with the reference to 7.9e-34 on every row. The Schechter
+truths also take their arguments exactly by themselves.
+
+**What exact inputs then found in the model.** NFW's mass and circular velocity, which had passed at 1.7, came out at 5.7e10 and 4.4e15
+at tiny radii. The truth had squared y in binary64 too, and so underflowed exactly as the model did. The model now orders R1's series
+so that nothing underflows where the result does not (P4 4b above). Rerun on 1,504 rows each: the worst figures are 1.8 and 1.6.
 
 ## P7 — Rust's text of an f64 (2026-12-21, `float_text` and bayan in cyrius 6.7.24)
 

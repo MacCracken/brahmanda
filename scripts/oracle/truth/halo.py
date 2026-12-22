@@ -137,8 +137,9 @@ def bias_tinker10(m, z, c):
 
 
 def schechter_smf(log_m, log_m0, phi_star, alpha):
-    x = T.power(T.Real(10), log_m - log_m0)
-    return T.log(T.Real(10)) * phi_star * T.power(x, alpha + 1) * T.exp(-x)
+    """The inputs are taken exactly: log M − log M*₀ and α + 1 in Real arithmetic, never in binary64's."""
+    x = T.power(T.Real(10), T.Real(log_m) - log_m0)
+    return T.log(T.Real(10)) * phi_star * T.power(x, T.Real(alpha) + 1) * T.exp(-x)
 
 
 def upper_gamma(a, x):
@@ -156,7 +157,7 @@ def upper_gamma(a, x):
 
 def schechter_cumulative(log_min, log_m0, phi_star, alpha):
     """φ* Γ(α + 1, x_min): ∫ φ d log M from log M*_min to infinity, since d log M = dx/(x ln 10)."""
-    return phi_star * upper_gamma(alpha + 1, T.power(T.Real(10), log_min - log_m0))
+    return phi_star * upper_gamma(T.Real(alpha) + 1, T.power(T.Real(10), T.Real(log_min) - log_m0))
 
 
 def n_halo(log_m_h, z, c):

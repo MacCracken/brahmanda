@@ -21,11 +21,40 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M0 part 3: P3, every constant, preset and fit coefficient against its published source | done 2026-12-21, decisions accepted (45685f6) |
 | M0 part 4a: the truth and model machinery; P4 over the background and the windows | done 2026-12-21 |
 | M0 part 4b: P4 over linear power and halos | done 2026-12-21 (ae71a41, and the n_s decision after it) |
-| M0 part 4c: P4 over the web, galaxies, Halofit and the angular functions; K = 16 | done 2026-12-21, awaiting the maintainer's commit |
-| M0 part 4d: P5, P6, the `__float128` reference, `gates.sh` and the ledgers | next |
-| M1–M7 | — |
+| M0 part 4c: P4 over the web, galaxies, Halofit and the angular functions; K = 16 | done 2026-12-21 (4711602) |
+| M0 part 4d: P5, P6, the `__float128` reference, `gates.sh` and the ledgers | done 2026-12-21, awaiting the maintainer's commit |
+| M1 Foundation | next |
+| M2–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M0 part 4d, 2026-12-21: M0 is done
+
+The records are in [`port-parity.md`](port-parity.md) and [`rust-test-ledger.md`](rust-test-ledger.md).
+
+- **`scripts/gates.sh`**, the whole gate run each milestone ends with, from falak's. **Every gate passed**: 38 steps in 175 s. The truth
+  gate ran 63 cases and 7,623 rows (200 a case, at least 8 for the dear ones), 0 past K = 16, worst 8.9 (ψ(z)). Four steps are SKIPped by
+  name until their milestone: the bundle and its consumers (M1), `doc_code.py` (M1), coverage (M1, when `src/` has a public function)
+  and the examples (M7).
+- **The ledgers.** Surface parity: 156 public items, by milestone M1 26, M2 33, M3 10, M4 32, M5 49, M6 6, two not carried (`Debug`,
+  ADR 003 row 11; `TryFrom<CosmologyParams>`, ADR 006). The Rust test ledger: 343 tests, 25 benches and the example, each with its
+  milestone; the Simpson helper's test is not carried (ADR 007), and nothing is due before M2. The upstream ledger: L1 open, L2 closed.
+  `doc_links.py` and `hygiene.sh` are falak's, re-pointed.
+- **P5**: 260 JSON documents of 8 types and 40,027 values read back through bayan byte for byte, on three targets. A 1.x `Cosmology`
+  read by the port changes in `h0_si` and `rho_crit` only (R15), as ADR 006 says.
+- **P6**: from the primitives' cost alone, most benches cannot come in under 1.1 to 8.4 times Rust's time. Sersic (1,646×), Halofit
+  (110×), Limber (332×) and ISW (148×) carry their repairs' cost; M5 and M6 weigh each.
+- **The `__float128` reference** (`ref128.c`): every integral by tanh-sinh and Levin's u-transform, which the truth does not use. It
+  agrees with the truth to 7.4e-30 or better on 349 rows. The port's model is within 1.5e-15 but for two explained rows: an
+  ill-conditioned ISW, and sharp-k σ² at R = 100 (about 9 in K's units, from rounding ln(1/R): an M3 note).
+- **Found and fixed in the oracle**: the truth gate gave its exact evaluation binary64 arguments, so a truth that did arithmetic on one
+  (1 + z, α + 1) rounded it. Every input now reaches the truth as an exact `Real`. `schechter_cumulative`'s worst is 2.8 on 1,506 rows
+  (ADR 003 row 33).
+- **What that exposed in the model, fixed**: NFW's mass and circular velocity underflowed early at tiny radii, through y² and the mass,
+  where the results do not. R1's series now takes the scale in before its last factor y: worst 1.8 and 1.6 on 1,504 rows each (ADR 003
+  row 29). The port follows the model in M4.
+- **Not done here**: CI still runs the scaffold's build and test. `gates.sh` needs qemu, wine, MPFR and gcc on the runner, and joins CI
+  when the maintainer chooses.
 
 ### M0 part 4c, 2026-12-21
 
@@ -135,7 +164,8 @@ The probes' records are in [`port-parity.md`](port-parity.md).
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`)
-- **Reference tooling**: Python 3.14, MPFR 4.2.2 through ctypes, and gcc 16.2.1 (from part 4). No Rust.
+- **Reference tooling**: Python 3.14, MPFR 4.2.2 through ctypes, and gcc 16.2.1 with libquadmath (from part 4). No Rust.
+- **The gate run**: `bash scripts/gates.sh` needs qemu-aarch64, wine and gcc.
 
 ## Source
 
@@ -145,7 +175,8 @@ The probes' records are in [`port-parity.md`](port-parity.md).
 
 ## Tests
 
-101 assertions in 2 suites: 99 on `special`, 2 in the smoke suite. The Rust test ledger stands at 0 of 343 (198 unit, 74 integration, 71 doc).
+101 assertions in 2 suites: 99 on `special`, 2 in the smoke suite. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts
+for 1 of 343 tests (198 unit, 74 integration, 71 doc), the Simpson helper's, not carried; 0 of 25 benches; 0 of 1 example. None is due before M2.
 
 ## Dependencies
 
@@ -159,7 +190,7 @@ done (plan §11).
 
 ## Next
 
-M0 part 4d: P5 (JSON round trips), P6 (cost), the `__float128` integrations, `gates.sh` with the truth gate at K = 16, and the
-ledgers (surface parity, the Rust test ledger, the upstream ledger). Then M1.
+M1, Foundation: math, special functions, errors, JSON parts and logging, with R15 (plan §7), in two parts. Its first part adds `[lib]`,
+which turns on the bundle's gates.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

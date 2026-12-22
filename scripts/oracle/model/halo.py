@@ -1,5 +1,7 @@
 """halo.rs in binary64 (ADR 004): 1.0.1's formulas in its operation order, on P3's constants, but for the repairs P4 settled:
-- R1: the NFW mass factor ln(1 + x) − x/(1 + x) as Σ_{n≥2} yⁿ/n, y = x/(1 + x), below x = NFW_SERIES_BELOW;
+- R1: the NFW mass factor ln(1 + x) − x/(1 + x) as Σ_{n≥2} yⁿ/n, y = x/(1 + x), below x = NFW_SERIES_BELOW; there the mass takes
+  its scale in before the series' last factor y, and the circular velocity takes that y after its division, so that no product
+  underflows where the result does not (4d);
 - R11: schechter_cumulative is the whole integral, φ* ∫ x^α e^(−x) dx from x_min, by hisab's rule over u = ln x;
 - R18: Sheth & Tormen's A is the normalisation P3 computed;
 - SHAM's halo abundance by hisab's rule (P4).
@@ -48,30 +50,45 @@ def nfw_density(r, rho_s, r_s):
     return N.ensure_finite(N.div(rho_s, x * (1.0 + x) * (1.0 + x)), "nfw_density")
 
 
+def nfw_series(x):
+    """R1's series below NFW_SERIES_BELOW, where ln(1 + x) and x/(1 + x) cancel (1.8e-13 at x = 0.01, 14 % at 4e-8):
+    Σ_{n≥2} yⁿ/n with y = x/(1 + x), by Horner's rule on the rounded 1/n. It is (y Σ yⁿ⁻²/n) · y, given as its two factors."""
+    y = x / (1.0 + x)
+    acc = _NFW_C[-1]
+    for coef in reversed(_NFW_C[:-1]):
+        acc = acc * y + coef
+    return acc * y, y
+
+
 def nfw_factor(x):
-    """ln(1 + x) − x/(1 + x). R1: below NFW_SERIES_BELOW the two cancel (1.8e-13 at x = 0.01, 14 % at 4e-8), so it is
-    Σ_{n≥2} yⁿ/n with y = x/(1 + x), by Horner's rule on the rounded 1/n; above, ln_1p(x) spares the rounding of 1 + x."""
+    """ln(1 + x) − x/(1 + x): R1's series below NFW_SERIES_BELOW; above, ln_1p(x) spares the rounding of 1 + x."""
     if x < NFW_SERIES_BELOW:
-        y = x / (1.0 + x)
-        acc = _NFW_C[-1]
-        for coef in reversed(_NFW_C[:-1]):
-            acc = acc * y + coef
-        return acc * y * y
+        head, y = nfw_series(x)
+        return head * y
     return N.ln_1p(x) - x / (1.0 + x)
 
 
 def nfw_enclosed_mass(r, rho_s, r_s, old=False):
     _positive3(r, rho_s, r_s, "nfw_enclosed_mass")
     x = r / r_s
-    factor = N.ln(1.0 + x) - x / (1.0 + x) if old else nfw_factor(x)
-    return N.ensure_finite(4.0 * PI * rho_s * r_s * r_s * r_s * factor, "nfw_enclosed_mass")
+    if old:
+        return N.ensure_finite(4.0 * PI * rho_s * r_s * r_s * r_s * (N.ln(1.0 + x) - x / (1.0 + x)), "nfw_enclosed_mass")
+    scale = 4.0 * PI * rho_s * r_s * r_s * r_s
+    if x < NFW_SERIES_BELOW:
+        head, y = nfw_series(x)
+        return N.ensure_finite(scale * head * y, "nfw_enclosed_mass")     # y² alone is subnormal from x ≈ 1e-154
+    return N.ensure_finite(scale * (N.ln_1p(x) - x / (1.0 + x)), "nfw_enclosed_mass")
 
 
 def nfw_circular_velocity(r_kpc, rho_s, r_s_kpc, old=False):
-    m = nfw_enclosed_mass(r_kpc, rho_s, r_s_kpc, old)
-    m_kg = m * M_SUN
+    m = nfw_enclosed_mass(r_kpc, rho_s, r_s_kpc, old)        # its checks and errors, as 1.0.1
     r_m = r_kpc * KPC_M
-    v_ms = N.sqrt(G * m_kg / r_m)
+    x = r_kpc / r_s_kpc
+    if old or x >= NFW_SERIES_BELOW:
+        v_ms = N.sqrt(G * (m * M_SUN) / r_m)
+    else:                                                   # the mass underflows from x ≈ 1e-160, the speed only near 1e-320
+        head, y = nfw_series(x)
+        v_ms = N.sqrt(G * (4.0 * PI * rho_s * r_s_kpc * r_s_kpc * r_s_kpc * head * M_SUN) / r_m * y)
     return N.ensure_finite(v_ms / 1e3, "nfw_circular_velocity")
 
 

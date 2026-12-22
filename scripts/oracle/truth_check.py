@@ -53,7 +53,8 @@ def figure(case, args, model):
             if len(out) != len(got):
                 raise ArithmeticError(f"outputs {len(got)} and {len(out)}")
             return out
-        exact = truth(args)
+        real = tuple(T.Real(a) if isinstance(a, float) else a for a in args)    # each input exactly: no binary64 arithmetic on it
+        exact = truth(real)
         for k, kind in enumerate(kinds):
             if kind == "s" and exact[k] != got[k]:
                 return f"state {got[k]} and {exact[k]}"
@@ -71,9 +72,9 @@ def figure(case, args, model):
                 try:
                     if case.loose:
                         with TP.loose():
-                            other = truth((*args[:n], T.Real(x) + sign * half, *args[n + 1:]))
+                            other = truth((*real[:n], T.Real(x) + sign * half, *real[n + 1:]))
                     else:
-                        other = truth((*args[:n], T.Real(x) + sign * half, *args[n + 1:]))
+                        other = truth((*real[:n], T.Real(x) + sign * half, *real[n + 1:]))
                 except ArithmeticError:
                     continue
                 undone = []

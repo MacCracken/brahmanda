@@ -68,11 +68,11 @@ P4's part 4b confirmed R1, R5, R6, R7 and R11, and found R22 (2026-12-21).
 
 | # | R | Rust 1.0.1 | Cyrius 2.0.0 | Worst figure, 1.0.1 → 2.0.0 |
 |---|---|---|---|---|
-| 29 | R1 | `nfw_enclosed_mass`, `nfw_circular_velocity`: ln(1 + x) − x/(1 + x), which cancels for small x (14 % at x = 4e-8) | Σ_{n≥2} yⁿ/n, y = x/(1 + x), below x = 0.5; ln_1p(x) − x/(1 + x) above | 1e169 → 1.7 |
+| 29 | R1 | `nfw_enclosed_mass`, `nfw_circular_velocity`: ln(1 + x) − x/(1 + x), which cancels for small x (14 % at x = 4e-8) | Σ_{n≥2} yⁿ/n, y = x/(1 + x), below x = 0.5, with the mass's scale taken in before the series' last factor y and the velocity's y after its division, so that nothing underflows where the result does not; ln_1p(x) − x/(1 + x) above | 3e175 → 1.8 |
 | 30 | R5 | `sigma_r`, `sigma_r_filter`: 5-point Gauss-Legendre over ln k from 1e-4 to 200/R | the whole integral, from k = 0 to infinity: a closed leading term, ln k panels, the window's smooth tail and its oscillating tail by half periods ([ADR 007](007-quadrature-by-hisabs-rule.md)) | 3.3e9 → 1.7 |
 | 31 | R6 | d ln σ/d ln R, in the mass functions, biases and voids: the same rule and range | the whole integral, in the same parts | 1.8e13 → 1.5 |
 | 32 | R7 | A_s, and every P(k) and σ on it | from R5; NaN where σ² diverges | 2.3e9 → 2.1 |
-| 33 | R11 | `schechter_cumulative`: 200 Simpson panels over log M up to log M*₀ + 4 | the whole integral, over ln x below x = 1 and x above | 1.3e11 → 1.5 |
+| 33 | R11 | `schechter_cumulative`: 200 Simpson panels over log M up to log M*₀ + 4 | the whole integral, over ln x below x = 1 and x above | 1.3e11 → 2.8 |
 | 34 | R22 | `transfer_function_eh_wiggle`: Eisenstein & Hu's G(y) as written | its series of positive terms from y = 0.5 | 72 → 4.6 |
 | 35 | — | `sigma_r`, `sigma_r_filter`, and A_s with everything on it, for any finite n_s: a number its cut range sets, where the integral diverges | the top hat refuses n_s outside (−3, 4], the Gaussian and sharp k refuse n_s ≤ −3, with `InvalidStructure`; A_s is NaN there, so the functions that need it fail (the maintainer's decision, 2026-12-21) | tests |
 

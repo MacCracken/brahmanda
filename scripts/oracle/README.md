@@ -23,6 +23,10 @@ python3 -I -B scripts/probes/p4_rules.py                  # each candidate integ
 python3 -I -B scripts/probes/p4_sigma.py                  # σ²(R)'s rule, part by part, against the truth (about 50 s)
 python3 -I -B scripts/literals.py --check .                # every float literal in src/ has the spec's value
 bash scripts/probes/run.sh                                 # the gated probes, P1 and P7 (about 12 s)
+python3 -I -B scripts/probes/p5_json.py                    # P5: 1.x JSON documents through bayan, on three targets (about 15 s)
+python3 -I -B scripts/probes/p6_cost.py                    # P6: each bench's primitive calls and their cost (about 35 s, alone)
+python3 -I -B scripts/oracle/ref128.py                     # the __float128 integrals against the truth and the model (about 2 min)
+bash scripts/gates.sh                                      # the whole gate run, with the ledgers (logs in build/gates/)
 ```
 
 | File | What it holds |
@@ -44,9 +48,13 @@ bash scripts/probes/run.sh                                 # the gated probes, P
 | `targets.py` | builds a program and runs it on ELF, aarch64 and PE, side by side |
 | `published.py`, `published.txt` | the 20 published sources at pinned hashes, and the numbers read from them; the files themselves go to `downloads/`, never committed |
 | `constants.py` | probe P3: each constant, preset and fit coefficient of 1.0.1 against its source, and every other float literal accounted for |
+| `ref128.c`, `ref128.py` | the third reference: every integral in C `__float128`, by tanh-sinh and Levin's u-transform, which the truth does not use. Measured, never gated |
+| `model/jsontext.py` | serde_json's text of 1.0.1's serde types, from their recorded declarations: P5's documents, and the JSON golden rows from M1 |
+| `milestones.py` | which milestone carries each item, test and bench of the spec, and which have landed: the ledgers read it |
 
-K = 16 since P4 (ADR 004). To come in M0: the `__float128` integrations, `gates.sh` and the ledgers (4d). SHAM's halo integral is chosen
-in M4.
+K = 16 since P4 (ADR 004). The truth gate passes every input to a truth as an exact `Real` (4d). SHAM's halo integral is chosen in M4.
+The ledgers are `scripts/surface_parity.py`, `scripts/rust_test_ledger.py` (which writes `docs/development/rust-test-ledger.md`) and
+`scripts/upstream_ledger.py`; `scripts/gates.sh` runs them all.
 
 **To change a generated file**, change the generator: `--write`, read the diff, then `--record` and commit `digests.txt`.
 **To read something new from the spec**, add a `@fact` reader to `rustsrc.py`, then `spec_facts.py --freeze .`.
