@@ -165,20 +165,26 @@ on 2026-12-21 with hisab's own rule for R5, R6 and R8 to R10 (§5, step 0); R11 
 | R13 | `sersic_profile`, n ≥ 1 | b_n from a series: 3.8e-6 at n ≈ 1.2, so the profile is off by 3.7e-6 at 5 R_e for n = 1, and by up to 5.8e-5 farther out | b_n solved exactly for every n |
 | R14 | `sersic_profile`, n < 1 | b_n by Newton: 1.4e-14 at n = 0.058, which is 27 in K's units | the same solver on D12's functions |
 
-**Constants**
+**Constants**, confirmed by P3 against their sources at pinned hashes ([port-parity.md](port-parity.md)), and accepted by the maintainer
+on 2026-12-21: ADR 003 rows 14–23
 
 | # | Where | 1.0.1 | The cited source |
 |---|---|---|---|
 | R15 | `constants.rs` | • `M_SUN` 1.989e30, cited as "IAU 2015 nominal"<br>• `MPC_M`, `MPC_KM`, `KPC_M` cut to ten digits<br>• `HBAR` cut to ten digits, cited as exact | • GM☉ / G = 1.988410e30, which falak and tara use: 1.0.1 is **3.0e-4 high**<br>• 648000/π au: 1.0.1 is 1.6e-10 low<br>• h/2π: 1.0.1 is 6.1e-10 low |
 | R16 | `wmap9()` | n_s **0.965**, Ω_b **0.047**, Ω_m 0.286, h 0.693, σ₈ 0.82 | Hinshaw et al. (2013), Table 4, WMAP+eCMB+BAO+H₀, the column whose H₀ and σ₈ these are: n_s 0.9608, Ω_b 0.04628, Ω_m = 1 − 0.7135, H₀ 69.32, σ₈ 0.820 |
+| R17 | `T_CMB_DEFAULT`; `planck2018()`'s Ω_b; both presets' Ω_r and T₀ | • 2.725 K, with no source<br>• Ω_b 0.049<br>• Ω_r 9.14e-5 and 8.5e-5, with no source | • Fixsen (2009): 2.72548 K, which WMAP9 takes; Planck 2018 takes 2.7255 K<br>• the abstract's Ω_b h² = 0.0224 over h²: 0.04931<br>• photons and 3.046 massless neutrinos at each paper's T₀: 9.21e-5 and 8.71e-5 |
+| R18 | `ST_BIG_A` | 0.3222 | Sheth & Tormen (1999) print no A; they define it as the normalisation, 1/(1 + 2^−p Γ(1/2 − p)/√π) = 0.3221836: 1.0.1 is 5.1e-5 high |
+| R19 | `DELTA_V` | −2.717 | Jennings, Li & Hu (2013), App. A: the EdS shell crossing, which they derive and print to four digits, is −2.7171803 |
 
-**To check, in P3 or P4**
-- `planck2018()`: Ω_b 0.049, where the paper's ω_b = 0.0224 and h = 0.674 give 0.0493. Its T_CMB and Ω_r need their sources too:
-  T = 2.725 K with N_eff = 3.046 gives Ω_r = 9.20e-5, and the preset has 9.14e-5. The preset is described as a best fit, and h, Ω_m,
-  n_s and σ₈ are the abstract's central values.
-- `VOID_EXPANSION` is 1.7, documented as (1 − 0.8)^(−1/3), which is 1.710: 0.6 % in radius, 1.7 % in volume.
-- `DELTA_C` is 1.686, where the Einstein–de Sitter value is 1.68647. The mass functions and biases were published with 1.686, so the
-  proposal is to keep it and say so.
+**To check, in P3 or P4.** P3 settled the first three, with its results in [port-parity.md](port-parity.md).
+- `planck2018()`: Ω_b and Ω_r are R17. h, Ω_m, n_s and σ₈ are the abstract's values, as 1.0.1 says.
+- `VOID_EXPANSION` is 1.7, which is what the published model writes (Jennings, Li & Hu's Eq. 14, and Sheth & van de Weygaert). 1.0.1's
+  documentation derives it as (1 − 0.8)^(−1/3), which is 1.710; shell crossing gives 1.697. **Decided**: keep 1.7, and correct the
+  documentation in M5.
+- `DELTA_C` is 1.686, which the three papers that calibrate with it print; Einstein–de Sitter's value is 1.686470. **Decided**: keep it,
+  and say so in M4.
+- `mass_metallicity_z`'s −0.3 dex per unit z is cited to Zahid et al. (2014), which states no such rate. **Decided**: keep it as a
+  documented simplification, and remove the citation in M5.
 - Halofit's search for R_nl stops at 1e-12; one Newton step more would settle it.
 - σ(R) over the whole integral exists only for −3 < n_s < 5 (top-hat). 1.0.1 takes any finite n_s and returns a value that its cut
   range decides.
@@ -264,15 +270,16 @@ M0 is done in four parts, each ending with a request to commit: **1**, the scaff
    register; **004** the two gates and K; **005** correct rounding; **006** JSON; **007** quadrature by hisab's rule, which supersedes 001.
    `VERSION` stays 1.0.1 until M7.
 3. **The oracle**: falak's core re-pointed, `spec_facts.txt`, `truth/`, `model/`, the published sources at pinned hashes, `gates.sh`. The core
-   and the facts are **done 2026-12-21**; the sources come with P3, and `truth/`, the rest of `model/` and `gates.sh` with P4.
+   and the facts are **done 2026-12-21**, and the sources with P3 the same day (`published.py`, `published.txt`); `truth/`, the rest of
+   `model/` and `gates.sh` come with P4.
 4. **Probes**, each a script with its result in `docs/development/port-parity.md`:
 
    | # | Question |
    |---|---|
    | P1 | Language forms on three targets, integrands over hisab's rule, and threads racing for the cache. **Done 2026-12-21**: 42 forms and 263 integrals, 0 differ; no lock is needed |
    | P2 | The math functions over brahmanda's arguments, against MPFR: ganita's, `erfc`, the incomplete gamma. **Done 2026-12-21**: 3.0 million arguments a target; all correctly rounded, the gamma within 0.67 ulp |
-   | P3 | Every constant, preset and fit coefficient against its published source, ending in a list for the maintainer |
-   | P4 | **The conflict sweep** over every function and its edges. Fixes K, settles R1–R16 and chooses each integral's panels and splits for hisab's 16-point rule |
+   | P3 | Every constant, preset and fit coefficient against its published source, ending in a list for the maintainer. **Done 2026-12-21**: 582 literals accounted for; all 276 fit coefficients are their papers'; 17 constants and preset values are not, R15–R19, all accepted |
+   | P4 | **The conflict sweep** over every function and its edges. Fixes K, settles R1–R14 and chooses each integral's panels and splits for hisab's 16-point rule |
    | P5 | Do 1.x JSON documents read back and write the same bytes? |
    | P6 | What will it cost? Primitive calls per function, timed alone on the host |
    | P7 | Is the text of an f64 in a message Rust's? **Done 2026-12-21**: yes, on 23,773 values in 8 forms. 1.0.1 only ever prints a NaN or an infinity in one |
@@ -313,10 +320,10 @@ more, fuzzing under `--poison`, planted faults, benches, the CHANGELOG and `stat
 |---|---|---|---|
 | **M0** | §5 | finds them | 4 |
 | **M1 Foundation** | math, special functions, errors, JSON parts, logging | R15 | 2 |
-| **M2 Cosmology and background** | the parameter record, presets, filters; E(z), dark energy, growth, distances, ages | R2, R3, R8, R9, R16 | 2 |
-| **M3 Linear power** | Eisenstein-Hu, P(k), σ(R) and its slope, A_s and its cache | R5–R7 | 1 |
-| **M4 Halos** | NFW, virial relations, mass functions, biases, accretion, SHAM | R1, R11 | 2 |
-| **M5 Web and galaxies** | classification, voids, Minkowski functionals; Sersic, scaling relations, star formation | R10, R13, R14 | 1 |
+| **M2 Cosmology and background** | the parameter record, presets, filters; E(z), dark energy, growth, distances, ages | R2, R3, R8, R9, R16, R17 | 2 |
+| **M3 Linear power** | Eisenstein-Hu, P(k), σ(R) and its slope, A_s and its cache | R5–R7, R17 | 1 |
+| **M4 Halos** | NFW, virial relations, mass functions, biases, accretion, SHAM | R1, R11, R18 | 2 |
+| **M5 Web and galaxies** | classification, voids, Minkowski functionals; Sersic, scaling relations, star formation | R10, R13, R14, R19 | 1 |
 | **M6 Nonlinear and angular** | Halofit, Limber, Sachs-Wolfe | R4, R12 | 1 |
 | **M7 Release 2.0.0** | the ledger at 343 of 343, the example, 25 bench twins, the migration guide, the release workflow, `VERSION` | — | 1 |
 
@@ -381,3 +388,7 @@ code, took 22.
   all passed the same day, so the gate is open.
 - **2026-12-21**: M0 began, on the maintainer's word: "continue with M0 work". Part 1 is done: the scaffold, the documents and ADRs 002–007.
 - **2026-12-21**: M0 part 2 is done: the oracle's core, the spec's facts, P1, P2 and P7, and L1 filed with ganita.
+- **2026-12-21**: the maintainer committed part 2 ("Committed, go on"). Part 3 is done: P3, with R17–R19 added and its list of
+  proposals for the maintainer.
+- **2026-12-21**: the maintainer accepted all 11 of P3's proposals: "Accept all". R15–R19 are ADR 003 rows 14–23, and `VOID_EXPANSION`,
+  `DELTA_C` and `mass_metallicity_z`'s rate are kept with their documentation corrected.

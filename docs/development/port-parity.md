@@ -60,6 +60,76 @@ target.
   two constants act below 2^-102. The files' recorded hashes catch all 11.
 - The self-test (`--tamper`) reports a planted error and exits 1, for a rounded function and for the gamma.
 
+## P3 — constants, presets and fits against their sources (2026-12-21)
+
+`scripts/oracle/published.py` reads **20 sources at pinned sha256**: CODATA 2022 and the IAU's resolutions on the au, the parsec and
+(GM)☉, and 16 papers read from the LaTeX their authors put on arXiv, so a number is the text they typed. A reader finds each number by
+the equation as written, and raises on no match or on two different ones. `published.txt` records what each reader found, and
+`scripts/oracle/constants.py` judges 1.0.1 by that record, with neither the files nor the network. Every cited equation and table number
+was counted in the LaTeX.
+
+**All 582 float literals of the library are accounted for.** Each one is a constant, a preset value or a fit coefficient with its
+source, or else a guard, a unit, or a formula's number for P4's truth gate.
+
+**Every fit coefficient is its paper's.** 276 numbers in 19 functions, compared in the order the code writes them, with the code's
+structure between them, so a digit, a sign or a swap would show. They are Eisenstein & Hu's fits (Eqs. 2–31), CPT92's growth as Eisenstein
+& Hu write it, Smith et al.'s Eqs. C2–C18, Tinker et al. 2008 (Table 2, Eqs. 5–8) and 2010 (Table 2), Dutton & Macciò's Eq. 8, Wechsler
+et al.'s c₁, the switch in Jennings, Li & Hu's Eq. 8, Tremonti et al.'s Eq. 3, Madau & Dickinson's Eq. 15, Ciotti & Bertin's Eq. 18, and
+the top-hat window's Taylor series. **None differs.**
+
+**17 values are not their source's: 8 constants and 9 preset values.** The maintainer accepted the source's value for each (the list
+below); ADR 003 rows 14–23 hold them.
+
+| 1.0.1 | has | the source's | change | source |
+|---|---:|---:|---:|---|
+| `HBAR` | 1.054571817e-34 | 1.0545718176461565e-34 | +6.1e-10 | h/2π, CODATA, exact |
+| `MPC_M` | 3.085677581e22 | 3.085677581491367e22 | +1.6e-10 | 10⁶ × 648000/π au: IAU 2015 B2, IAU 2012 B2, exact |
+| `MPC_KM`, `KPC_M` | 3.085677581e19 | 3.085677581491367e19 | +1.6e-10 | the same, in km and in kpc |
+| `M_SUN` | 1.989e30 | 1.9884098706980507e30 | −3.0e-4 | (GM)☉/G: IAU 2015 B3, CODATA |
+| `DELTA_V` | −2.717 | −2.717180343837887 | +6.6e-5 | the EdS shell crossing that Jennings, Li & Hu derive (App. A) |
+| `ST_BIG_A` | 0.3222 | 0.3221836349595294 | −5.1e-5 | 1/(1 + 2^−p Γ(1/2 − p)/√π): Sheth & Tormen define A as the normalisation |
+| `T_CMB_DEFAULT` | 2.725 | 2.72548 | +1.8e-4 | Fixsen 2009 |
+| `planck2018` Ω_b | 0.049 | 0.04930923051184742 | +6.3e-3 | the abstract's Ω_b h² over h² |
+| `planck2018` Ω_r | 9.14e-5 | 9.209605450980756e-5 | +7.6e-3 | photons and 3.046 massless neutrinos at T₀ = 2.7255 K |
+| `planck2018` T₀ | 2.725 | 2.7255 | +1.8e-4 | the temperature the paper takes |
+| `wmap9` h | 0.693 | 0.6932 | +2.9e-4 | Hinshaw et al. 2013, Table 4, WMAP+eCMB+BAO+H₀ |
+| `wmap9` Ω_m | 0.286 | 0.2865 | +1.7e-3 | 1 − Ω_Λ of the same column |
+| `wmap9` Ω_b | 0.047 | 0.04628 | −1.5e-2 | the same column |
+| `wmap9` Ω_r | 8.5e-5 | 8.706246563004867e-5 | +2.4e-2 | photons and 3.046 massless neutrinos at T₀ = 2.72548 K |
+| `wmap9` n_s | 0.965 | 0.9608 | −4.4e-3 | the same column; 0.965 is Planck's |
+| `wmap9` T₀ | 2.725 | 2.72548 | +1.8e-4 | the temperature the paper takes |
+
+Unchanged, each with its source: `C`, `G`, `K_B`, `C_KM_S`, `GYR_S`, `DELTA_C`, `ST_A`, `ST_P`, `TINKER_DELTA`, `VOID_EXPANSION`, and the
+other eleven preset values. `G` is the same in CODATA 2018, which 1.0.1 cites, and in 2022.
+
+- **Where two sources give the same number, they are compared.** Jennings, Li & Hu's η_sc, 1 + Δ_sc, expansion and δ_v are checked against
+  their own formulas. δ_c is 1.686 in three papers, and Sheth & Tormen's 1.68647 is (3/20)(12π)^(2/3). The parsec and ħ as printed are
+  checked against their definitions, and Wechsler's c₁ against 8.2/S. They all agree.
+- **The self-test**: 505 numbers, each of 1.0.1's audited literals and each recorded source number the audit reads, had its last digit
+  changed, one at a time. The audit reported every one.
+- **Not compared, because 2.0 does not port them**: 1.0.1's own kernels and their tables. They are the Chebyshev `erfc` (D12), Simpson and
+  the 5-point Gauss-Legendre nodes (D9), and the Lanczos ln Γ (R14).
+- **The guards have no source.** These are σ(R)'s range and panels, the Halofit moments' range, `growth_rate`'s step and SHAM's 10¹⁶ M☉,
+  among others. P4 settles each (R3, R5, R6, R11, R12) or ports 1.0.1's.
+- **P4 checks the integer exponents.** 1.0.1 writes Θ⁻⁴, (ks/5.4)⁴ and (4/y)⁴ as `powi`, which have no float literal, so P4's truth gate
+  checks them against the same records.
+
+**Decided 2026-12-21**: the maintainer accepted every proposal ("Accept all").
+
+| What | What P3 found | Accepted |
+|---|---|---|
+| `M_SUN` | 1.989e30, cited as "IAU 2015 nominal", is 3.0e-4 above (GM)☉/G = 1.98841e30, which falak and tara use | (GM)☉/G (R15) |
+| `MPC_M`, `MPC_KM`, `KPC_M`, `HBAR` | each is cut after ten digits; the definitions are exact | the definitions, rounded once (R15) |
+| `T_CMB_DEFAULT` and the presets' T₀ | 1.0.1 cites no source for 2.725 K. Fixsen 2009 measures 2.72548 K, which WMAP9 takes; Planck 2018 takes 2.7255 K | Fixsen's value for the default, and each preset its paper's (R17) |
+| `planck2018()` Ω_b | 0.049, where the abstract's Ω_b h² = 0.0224 over h² = 0.674² is 0.04931 | Ω_b h²/h² (R17) |
+| Both presets' Ω_r | 9.14e-5 and 8.5e-5 have no source. Photons and 3.046 massless neutrinos at each paper's T₀ give 9.21e-5 and 8.71e-5. Planck's baseline makes one neutrino massive (0.06 eV), which E(z) has no term for | photons and N_eff = 3.046 massless species, documented as E(z)'s simplification (R17) |
+| `wmap9()` | n_s 0.965 and Ω_b 0.047 are not Table 4's; h and Ω_m are its values, cut | Table 4's column as printed (R16) |
+| `ST_BIG_A` | Sheth & Tormen print no A: they define it as the normalisation, 0.3221836. 0.3222 is that to four digits, 5.1e-5 high | the normalisation, which is what the paper states (R18) |
+| `DELTA_V` | −2.717 is the four digits Jennings, Li & Hu print of the EdS shell crossing they derive, −2.7171803. Sheth & van de Weygaert's −2.81 is the value they correct | the derived value (R19) |
+| `VOID_EXPANSION` | 1.7 is what Jennings, Li & Hu's Eq. 14 and Sheth & van de Weygaert write. 1.0.1 documents it as (1 − 0.8)^(−1/3), which is 1.710; shell crossing, which gives δ_v, gives 1.697 | keep 1.7 as published, and correct the documentation |
+| `DELTA_C` | 1.686 is the value the mass functions and biases were calibrated with (Tinker et al. 2010, Sheth & van de Weygaert, Jennings, Li & Hu); EdS's is 1.686470 | keep 1.686, and say so |
+| `mass_metallicity_z`'s −0.3 dex per unit z | It is cited to Zahid et al. 2014, but that paper (arXiv:1310.4950) states no such rate. Its only "0.3 dex" are about calibrations and stellar masses | keep it as a documented simplification, and remove the citation |
+
 ## P7 — Rust's text of an f64 (2026-12-21, `float_text` and bayan in cyrius 6.7.24)
 
 `scripts/probes/p7_text.py`: **23,773 values in 8 forms on each target, 0 differ** from `golden.py`'s exact arithmetic. `{}` and serde_json's

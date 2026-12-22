@@ -17,12 +17,27 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 |---|---|
 | M0 step 0: the start gate, hisab 3.6.0 | passed 2026-12-21 (plan §5) |
 | M0 part 1: the scaffold, the documents, ADRs 002–007 | done 2026-12-21 (b39ed14) |
-| M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`, `targets`); P1, P2, P7 | done 2026-12-21, awaiting the maintainer's commit |
-| M0 part 3: P3, every constant, preset and fit coefficient against its published source | next |
-| M0 part 4: the truth and the model, and the conflict sweep P4, which fixes K; P5, P6; `gates.sh` and the ledgers | — |
+| M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`, `targets`); P1, P2, P7 | done 2026-12-21 (aa03bc8) |
+| M0 part 3: P3, every constant, preset and fit coefficient against its published source | done 2026-12-21, decisions accepted; awaiting the maintainer's commit |
+| M0 part 4: the truth and the model, and the conflict sweep P4, which fixes K; P5, P6; `gates.sh` and the ledgers | next |
 | M1–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M0 part 3, 2026-12-21
+
+P3's record and the list for the maintainer are in [`port-parity.md`](port-parity.md).
+
+- **The sources are pinned**: 20 files at their sha256, CODATA 2022, three IAU resolutions and 16 papers' arXiv LaTeX
+  (`scripts/oracle/published.py`). They go to `scripts/oracle/downloads/`, which is never committed. `published.txt` records the numbers
+  read from them, so the audit needs neither the files nor the network.
+- **The audit** (`scripts/oracle/constants.py`) accounts for all 582 float literals of 1.0.1. All 276 fit coefficients in 19 functions are
+  their papers'. 17 values are not: 8 constants and 9 preset values (R15–R19, the last three new). Its self-test changes 505 numbers one at a
+  time, and it reports every one.
+- **Decided**: the maintainer accepted all 11 proposals ("Accept all"). R15–R19 are ADR 003 rows 14–23. `VOID_EXPANSION` 1.7,
+  `DELTA_C` 1.686 and `mass_metallicity_z`'s −0.3 dex are kept, with their documentation corrected in M4 and M5. The constants are
+  generated from the audit's values in M1.
+- **Checks**: `published.py --check`, `constants.py --check` and `--self-test`, `spec_facts.py --check`. Nothing in Cyrius changed.
 
 ### M0 part 2, 2026-12-21
 
@@ -98,7 +113,7 @@ done (plan §11).
 
 ## Next
 
-M0 part 3, probe P3: every constant, preset and fit coefficient of 1.0.1 against its published source, ending in a list for the maintainer
-to decide on (R15, R16 and the plan's §3.3 "to check").
+M0 part 4: `truth/`, the rest of `model/`, the conflict sweep P4, which fixes K and settles R1–R14, then P5, P6, `gates.sh` and the
+ledgers.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

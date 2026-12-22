@@ -16,6 +16,7 @@ The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/brahmanda
 - **special** — `erfc`, correctly rounded, and the regularized incomplete gamma, within 0.67 ulp, copied from pramana 2.0.2 by script ([ADR 005](docs/adr/005-correct-rounding-and-rust-float-semantics.md)).
 - hisab 3.6.0, the one git dependency ([ADR 007](docs/adr/007-quadrature-by-hisabs-rule.md)).
 - Probes P1, P2 and P7, with their records in `docs/development/port-parity.md`.
+- **M0 part 3, probe P3**: the published sources of 1.0.1's constants, presets and fits, pinned by hash and read from their authors' LaTeX (`scripts/oracle/published.py`), and the audit against them (`scripts/oracle/constants.py`). Every fit coefficient is its paper's; 17 constants and preset values are not, and 2.0.0 takes the sources' values ([ADR 003](docs/adr/003-port-divergences.md) rows 14–23).
 
 ### Changed
 

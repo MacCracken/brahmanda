@@ -33,9 +33,29 @@ fails the surface gate. `docs/guides/migration-2.0.md` (M7) is written from this
 
 ### Accuracy
 
-Values the port repairs (D4). The candidates are R1–R16 in the [port plan](../development/brahmanda-port-plan.md) §3.3. **A row is added
-here when probe P3 or P4 confirms its candidate**, with 1.0.1's value or formula, the accurate one and the measured difference. None is
-confirmed yet.
+Values the port repairs (D4). The candidates are R1–R19 in the [port plan](../development/brahmanda-port-plan.md) §3.3. **A row is
+added here when probe P3 or P4 confirms its candidate**, with 1.0.1's value or formula, the accurate one and the measured difference.
+
+P3 confirmed R15–R19 against their sources at pinned hashes, and the maintainer accepted them on 2026-12-21 ("Accept all"). The record is in
+[port-parity.md](../development/port-parity.md). Each 2.0.0 value is the source's exact value rounded once. Every function that uses one
+moves with it; the modules' class F reports measure by how much.
+
+| # | R | Rust 1.0.1 | Cyrius 2.0.0 | Change | Source |
+|---|---|---|---|---:|---|
+| 14 | R15 | `M_SUN` 1.989e30 | 1.9884098706980507e30, (GM)☉/G | −3.0e-4 | IAU 2015 B3; CODATA 2022 |
+| 15 | R15 | `MPC_M` 3.085677581e22; `MPC_KM`, `KPC_M` 3.085677581e19 | 3.085677581491367e22 and e19, from 648000/π au | +1.6e-10 | IAU 2015 B2; IAU 2012 B2 |
+| 16 | R15 | `HBAR` 1.054571817e-34 | 1.0545718176461565e-34, h/2π | +6.1e-10 | CODATA 2022, exact |
+| 17 | R16 | `wmap9()`: h 0.693, Ω_m 0.286, Ω_b 0.047, n_s 0.965 | 0.6932, 0.2865 (1 − Ω_Λ), 0.04628, 0.9608 | +2.9e-4, +1.7e-3, −1.5e-2, −4.4e-3 | Hinshaw et al. 2013, Table 4, WMAP+eCMB+BAO+H₀ |
+| 18 | R17 | `T_CMB_DEFAULT` 2.725 K, the public transfer functions' temperature | 2.72548 K | +1.8e-4 | Fixsen 2009 |
+| 19 | R17 | both presets' T₀ 2.725 K | 2.7255 K (`planck2018()`), 2.72548 K (`wmap9()`) | +1.8e-4 | the temperature each paper takes |
+| 20 | R17 | `planck2018()` Ω_b 0.049 | 0.04930923051184742, Ω_b h²/h² | +6.3e-3 | Planck 2018 VI, the abstract |
+| 21 | R17 | Ω_r 9.14e-5 (`planck2018()`), 8.5e-5 (`wmap9()`) | 9.209605450980756e-5 and 8.706246563004867e-5 | +7.6e-3, +2.4e-2 | photons and 3.046 massless neutrino species at the paper's T₀. E(z) has no massive-neutrino term, so Planck's one massive neutrino is counted as radiation: a documented simplification |
+| 22 | R18 | `ST_BIG_A` 0.3222 | 0.3221836349595294, the normalisation 1/(1 + 2^−p Γ(1/2 − p)/√π) | −5.1e-5 | Sheth & Tormen 1999 |
+| 23 | R19 | `DELTA_V` −2.717 | −2.717180343837887, the EdS shell crossing | +6.6e-5 | Jennings, Li & Hu 2013, App. A |
+
+Kept as published, by the same decision, with their documentation corrected where they are ported: `VOID_EXPANSION` 1.7 (Jennings, Li &
+Hu's Eq. 14; 1.0.1's derivation gave 1.710), `DELTA_C` 1.686 (the value the fits were calibrated with), and `mass_metallicity_z`'s
+−0.3 dex per unit z (a simplification; the paper 1.0.1 cites does not state it).
 
 ## Consequences
 

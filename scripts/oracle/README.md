@@ -14,6 +14,9 @@ python3 -I -B scripts/oracle/gen.py --digests .            # the corpus matches 
 python3 -I -B scripts/oracle/mpfr_ref.py --check .         # every single-primitive class-C row against MPFR
 python3 -I -B scripts/oracle/cr_verify.py --quick          # P2: the math functions on three targets (about 10 s; the full run, 2 min)
 python3 -I -B scripts/vendor_pramana.py --check ../pramana # src/special*.cyr are what pramana 2.0.2 and ganita's kernels give
+python3 -I -B scripts/oracle/published.py --check .       # the sources' numbers equal the record (--fetch downloads them)
+python3 -I -B scripts/oracle/constants.py --check .       # P3: every constant, preset and fit against its source
+python3 -I -B scripts/oracle/constants.py --self-test     # one digit changed anywhere is reported (about 5 s)
 python3 -I -B scripts/literals.py --check .                # every float literal in src/ has the spec's value
 bash scripts/probes/run.sh                                 # the gated probes, P1 and P7 (about 12 s)
 ```
@@ -28,6 +31,8 @@ bash scripts/probes/run.sh                                 # the gated probes, P
 | `model/quad.py` | hisab's quadrature rule, bit for bit, from its documented order of operations; its nodes and weights are solved here |
 | `cr_verify.py` | probe P2: ganita's functions over brahmanda's arguments, and `erfc` and the incomplete gamma, against MPFR |
 | `targets.py` | builds a program and runs it on ELF, aarch64 and PE, side by side |
+| `published.py`, `published.txt` | the 20 published sources at pinned hashes, and the numbers read from them; the files themselves go to `downloads/`, never committed |
+| `constants.py` | probe P3: each constant, preset and fit coefficient of 1.0.1 against its source, and every other float literal accounted for |
 
 To come in M0: `truth/` (the truth gate's exact models), the rest of `model/`, and the `__float128` integrations (P4).
 
