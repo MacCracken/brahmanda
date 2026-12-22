@@ -17,6 +17,8 @@ include "src/owned.cyr"
 include "src/error.cyr"
 include "src/logging.cyr"
 include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
 
 const ROUNDS = 60000;
 const ROOM = 600;
@@ -84,7 +86,6 @@ fn hubble_name(k): cstring {
 }
 
 var halo_shape = "m_vir_msun\0r_vir_kpc\0r_s_kpc\0concentration\0";
-var params_shape = "h\0omega_m\0omega_b\0omega_k\0omega_r\0n_s\0sigma_8\0w0\0wa\0t_cmb\0";
 var galaxy_shape = "stellar_mass_msun\0effective_radius_kpc\0sersic_index\0velocity_dispersion_km_s\0";
 
 # Fills `buf`, of `cap` bytes, with an input for `form`: one of its seeds under up to four edits, or one time in eight
@@ -128,9 +129,22 @@ fn input(buf, cap, form): i64 {
 # Reads the `n` bytes at `p` as `form` and, when they are read, writes the value to `out`. Returns the read's code.
 fn through(form, p, n, err: *BrahmandaError, out: *BrahmandaBuf): i64 {
     var e = BRAHMANDA_ERR_NONE;
-    if (form == 0 || form == 2) {                             # a record of f64s
+    if (form == 2) {                                          # a Cosmology, which `new` validates
+        var c: BrahmandaCosmology;
+        memset(&c, 7, sizeof(BrahmandaCosmology));
+        e = brahmanda_cosmology_from_json(&c, p, n, err);
+        if (e != BRAHMANDA_ERR_NONE) {
+            var w = 0;
+            while (w < 15) {
+                expect(load64(&c + 8 * w) == 0x0707070707070707, "a refused cosmology is as it was");
+                w = w + 1;
+            }
+            return e;
+        }
+        return e | brahmanda_cosmology_to_json(&c, out);
+    }
+    if (form == 0) {                                          # a record of f64s
         var shape = halo_shape;
-        if (form == 2) { shape = params_shape; }
         var rec: f64[13];
         var c = 0;
         while (c < 13) {

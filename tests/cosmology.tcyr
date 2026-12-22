@@ -1,0 +1,187 @@
+# cosmology.tcyr — cosmology.rs's own tests, ported (port plan §6): each keeps its scenario, and where its expected
+# value came from something P3 repaired (the presets, ADR 003 rows 17 to 21), it takes the port's. The golden rows of
+# `cosmology` hold every function to the model bit for bit; these hold the port to 1.0.1's claims.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+
+# The code brahmanda_cosmology_new gives for 1.0.1's tests' cosmology with h to t_cmb as given.
+#must_use
+fn made(h: f64, om: f64, ob: f64, ok: f64, orad: f64, ns: f64, s8: f64, w0: f64, wa: f64, t: f64): i64 {
+    var c: BrahmandaCosmology;
+    return brahmanda_cosmology_new(&c, h, om, ob, ok, orad, ns, s8, w0, wa, t, 0);
+}
+
+# rust src/cosmology.rs: test_planck2018_preset
+fn test_planck2018_preset() {
+    test_group("the Planck 2018 preset");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    assert(f64_abs(c.h - 0.674) < 0.0000000001, "h");
+    assert(f64_abs(c.omega_m - 0.315) < 0.0000000001, "omega_m");
+    assert(f64_abs(c.omega_b - 0.04930923051184742) < 0.0000000001, "omega_b: Ω_b h²/h², P3's (1.0.1: 0.049)");
+    assert(f64_abs(c.omega_lambda - 0.6849086) < 0.0001, "omega_lambda");
+    assert(c.h0_si > 0.0 && c.rho_crit > 0.0, "h0_si and rho_crit are positive");
+    assert_eq(e, BRAHMANDA_ERR_NONE, "a preset cannot fail");
+    return 0;
+}
+
+# rust src/cosmology.rs: test_wmap9_preset
+fn test_wmap9_preset() {
+    test_group("the WMAP9 preset");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_wmap9(&c);
+    assert(f64_abs(c.h - 0.6932) < 0.0000000001, "h: Table 4's, P3's (1.0.1: 0.693)");
+    assert(f64_abs(c.omega_m - 0.2865) < 0.0000000001, "omega_m: 1 − Ω_Λ, P3's (1.0.1: 0.286)");
+    assert_eq(e, BRAHMANDA_ERR_NONE, "a preset cannot fail");
+    return 0;
+}
+
+# rust src/cosmology.rs: test_invalid_h, test_invalid_omega_b, test_invalid_sigma_8, test_invalid_secondary_params
+fn test_invalid() {
+    test_group("what Cosmology::new refuses");
+    var nan: f64 = 0.0 / 0.0;
+    var inf: f64 = 1.0 / 0.0;
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(made(0.0, 0.3, 0.04, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7), bad, "h = 0");
+    assert_eq(made(-1.0, 0.3, 0.04, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7), bad, "h < 0");
+    assert_eq(made(nan, 0.3, 0.04, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7), bad, "h a NaN");
+    assert_eq(made(0.7, 0.3, 0.5, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7), bad, "omega_b > omega_m");
+    assert_eq(made(0.7, 0.3, 0.04, 0.0, 0.0, 0.96, 0.0, -1.0, 0.0, 2.7), bad, "sigma_8 = 0");
+    assert_eq(made(0.7, 0.3, 0.04, 0.0, 0.0, 0.96, -1.0, -1.0, 0.0, 2.7), bad, "sigma_8 < 0");
+    assert_eq(made(0.7, 0.3, 0.04, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7), BRAHMANDA_ERR_NONE, "the secondary ones");
+    assert_eq(made(0.7, 0.3, 0.04, nan, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7), bad, "omega_k a NaN");
+    assert_eq(made(0.7, 0.3, 0.04, 0.0, -0.00001, 0.96, 0.8, -1.0, 0.0, 2.7), bad, "omega_r < 0");
+    assert_eq(made(0.7, 0.3, 0.04, 0.0, inf, 0.96, 0.8, -1.0, 0.0, 2.7), bad, "omega_r infinite");
+    assert_eq(made(0.7, 0.3, 0.04, 0.0, 0.0, nan, 0.8, -1.0, 0.0, 2.7), bad, "n_s a NaN");
+    assert_eq(made(0.7, 0.3, 0.04, 0.0, 0.0, 0.96, 0.8, nan, 0.0, 2.7), bad, "w0 a NaN");
+    assert_eq(made(0.7, 0.3, 0.04, 0.0, 0.0, 0.96, 0.8, -1.0, inf, 2.7), bad, "wa infinite");
+    return 0;
+}
+
+# rust src/cosmology.rs: test_filter_tophat_at_zero, test_filter_gaussian_at_zero, test_filter_sharpk
+fn test_filters() {
+    test_group("the filters' windows");
+    var top: f64 = brahmanda_filter_window(BRAHMANDA_FILTER_FUNCTION_TOP_HAT, 0.0);
+    var gauss: f64 = brahmanda_filter_window(BRAHMANDA_FILTER_FUNCTION_GAUSSIAN, 0.0);
+    var inside: f64 = brahmanda_filter_window(BRAHMANDA_FILTER_FUNCTION_SHARP_K, 0.5);
+    var outside: f64 = brahmanda_filter_window(BRAHMANDA_FILTER_FUNCTION_SHARP_K, 1.5);
+    assert(f64_abs(top - 1.0) < 0.0000000001, "the top hat is 1 at 0");
+    assert(f64_abs(gauss - 1.0) < 0.0000000001, "the Gaussian is 1 at 0");
+    assert(f64_abs(inside - 1.0) < 0.0000000001, "sharp k is 1 below x = 1");
+    assert(f64_abs(outside) < 0.0000000001, "... and 0 above");
+    var none: f64 = brahmanda_filter_window(3, 0.5);
+    assert(none != none, "a number that is no filter gives a NaN");
+    return 0;
+}
+
+# rust src/cosmology.rs: test_presets_pass_validation
+fn test_presets_pass_validation() {
+    test_group("the presets pass Cosmology::new");
+    var k = 0;
+    while (k < 2) {
+        var c: BrahmandaCosmology;
+        var e = brahmanda_cosmology_planck2018(&c);
+        if (k == 1) { e = brahmanda_cosmology_wmap9(&c); }
+        var v: BrahmandaCosmology;
+        e = brahmanda_cosmology_new(&v, c.h, c.omega_m, c.omega_b, c.omega_k, c.omega_r, c.n_s, c.sigma_8, c.w0, c.wa,
+          c.t_cmb, 0);
+        assert_eq(e, BRAHMANDA_ERR_NONE, "accepted");
+        assert_eq(brahmanda_cosmology_eq(&c, &v), 1, "... and equal");
+        assert_eq(_brahmanda_same_f64s(&c, &v, 13), 1, "... the derived fields to the bit");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# rust src/cosmology.rs: test_filter_tophat_series_continuity
+fn test_tophat_continuity() {
+    test_group("the top hat's series and closed form meet");
+    var below: f64 = brahmanda_filter_window(BRAHMANDA_FILTER_FUNCTION_TOP_HAT, 0.1 - 0.000000000001);
+    var above: f64 = brahmanda_filter_window(BRAHMANDA_FILTER_FUNCTION_TOP_HAT, 0.1 + 0.000000000001);
+    assert(f64_abs(below - above) < 0.0000000000001, "at 1.0.1's switch-over, 0.1");
+    below = brahmanda_filter_window(BRAHMANDA_FILTER_FUNCTION_TOP_HAT, 2.0 - 0.000000000001);
+    above = brahmanda_filter_window(BRAHMANDA_FILTER_FUNCTION_TOP_HAT, 2.0 + 0.000000000001);
+    var slope: f64 = _brahmanda_tophat_window_deriv(2.0);
+    var change: f64 = above - below - slope * 0.000000000002;
+    assert(f64_abs(change) < 0.0000000000001, "at the port's, 2 (R2), less the slope's change");
+    var x: f64 = 0.00001;
+    var w: f64 = brahmanda_filter_window(BRAHMANDA_FILTER_FUNCTION_TOP_HAT, x);
+    assert(f64_abs(w - (1.0 - x * x / 10.0)) < 0.000000000000000001, "1 − x²/10 at x = 1e-5");
+    return 0;
+}
+
+# rust src/cosmology.rs: test_deserialize_validates, test_deserialize_recomputes_derived, test_serde_roundtrip
+fn test_json() {
+    test_group("Cosmology's JSON");
+    var err: BrahmandaError;
+    brahmanda_error_init(&err, 0);
+    var c: BrahmandaCosmology;
+    var bad = "{\"h\":-0.7,\"omega_m\":0.3,\"omega_b\":0.04,\"omega_k\":0.0,\"omega_r\":0.0,\n"
+        + "            \"n_s\":0.96,\"sigma_8\":0.8,\"w0\":-1.0,\"wa\":0.0,\"t_cmb\":2.7}";
+    assert_eq(brahmanda_cosmology_from_json(&c, bad, strlen(bad), &err), BRAHMANDA_ERR_DESERIALIZE, "h < 0 is refused");
+    var p: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&p);
+    var odd = "{\"h\":0.674,\"omega_m\":0.315,\"omega_b\":0.04930923051184742,\"omega_k\":0.0,\n"
+        + "            \"omega_r\":9.209605450980756e-5,\"n_s\":0.965,\"sigma_8\":0.811,\"w0\":-1.0,\"wa\":0.0,\n"
+        + "            \"t_cmb\":2.7255,"
+        + "\"h0_si\":1.0,\"rho_crit\":1.0,\"omega_lambda\":5.0}";
+    e = brahmanda_cosmology_from_json(&c, odd, strlen(odd), &err);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "the port's Planck 2018 values with derived fields that do not fit");
+    assert_eq(_brahmanda_same_f64s(&c, &p, 13), 1, "... read as the preset, every derived field recomputed");
+    var out: BrahmandaBuf;
+    brahmanda_buf_init(&out, 0);
+    e = brahmanda_cosmology_to_json(&p, &out);
+    var back: BrahmandaCosmology;
+    e = e | brahmanda_cosmology_from_json(&back, out.ptr, out.len, &err);
+    var same = brahmanda_cosmology_eq(&p, &back);
+    assert_eq(e == BRAHMANDA_ERR_NONE && same == 1, 1, "written and read back, it is the same");
+    brahmanda_buf_drop(&out);
+    brahmanda_error_drop(&err);
+    return 0;
+}
+
+# 1.0.1's Clone gives a new cosmology an empty A_s cache, whatever the one it copies holds; so does _clone, in place
+# too.
+fn test_clone_empties_the_cache() {
+    test_group("a clone's A_s cache is empty");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    c.a_s = 0.000000002;
+    c.a_s_ready = 1;
+    var d: BrahmandaCosmology;
+    e = brahmanda_cosmology_clone(&d, &c);
+    assert_eq(d.a_s_ready, 0, "the copy's cache is empty");
+    assert_eq(brahmanda_cosmology_eq(&c, &d), 1, "... and its parameters are the same");
+    e = brahmanda_cosmology_clone(&c, &c);
+    assert_eq(c.a_s_ready, 0, "a cosmology cloned over itself too");
+    assert_eq(e, BRAHMANDA_ERR_NONE, "a clone cannot fail");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    test_planck2018_preset();
+    test_wmap9_preset();
+    test_invalid();
+    test_filters();
+    test_presets_pass_validation();
+    test_tophat_continuity();
+    test_json();
+    test_clone_empties_the_cache();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

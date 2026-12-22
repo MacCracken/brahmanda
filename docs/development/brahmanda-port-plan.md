@@ -423,3 +423,5 @@ code, took 22.
   the first bundle and the golden replay; **2**, `owned`, `error`, the JSON parts and logging. Part 1 is done.
 - **2026-12-21**: the maintainer committed M1 part 1 ("Committed, go on"). Part 2 is done, and with it **M1**: its surface is complete
   (26 of 26), and ADR 003 rows 42–47 record what differs from 1.0.1 in errors, JSON and logging.
+- **2026-12-21**: the maintainer committed M1 part 2 ("Committed, go on"). M2 is done in two parts: **1**, the cosmology record, its
+  presets, filters and JSON, and the function rows' machinery; **2**, the background functions. Part 1 is done.

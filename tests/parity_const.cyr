@@ -102,5 +102,21 @@ fn _par_const(p, n, k): (i64, i64) {
         x = _BRAHMANDA_T_CMB_DEFAULT;
         return (1, load64(&x));
     }
-    return (0, k - k);
+    if (_par_eq(p, n, "cosmology.rs::TOPHAT_SWITCH") == 1) {
+        x = _BRAHMANDA_TOPHAT_SWITCH;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "cosmology.rs::planck2018") == 1 && k >= 0 && k < 10) {
+        return (1, load64(&_BRAHMANDA_PRESET_PLANCK2018 + 8 * k));
+    }
+    if (_par_eq(p, n, "cosmology.rs::wmap9") == 1 && k >= 0 && k < 10) {
+        return (1, load64(&_BRAHMANDA_PRESET_WMAP9 + 8 * k));
+    }
+    if (_par_eq(p, n, "cosmology.rs::TOPHAT_W") == 1 && k >= 0 && k < 14) {
+        return (1, load64(&_BRAHMANDA_TOPHAT_W + 8 * k));
+    }
+    if (_par_eq(p, n, "cosmology.rs::TOPHAT_DW") == 1 && k >= 0 && k < 13) {
+        return (1, load64(&_BRAHMANDA_TOPHAT_DW + 8 * k));
+    }
+    return (0, 0);
 }

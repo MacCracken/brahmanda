@@ -1,9 +1,9 @@
 """The golden module `json`: the text serde_json writes, and what it reads (D7, ADR 006). Class A, bytes and bits.
 
 A document's row gives the value as the text 1.0.1 would write back, or `E:Deserialize`. Where serde_json reads something the port
-refuses, the row holds the refusal and its note says so (ADR 003). The types here are the parts of src/json.cyr: an f64, and 1.0.1's
-records and unit enums, whose codecs tests/parity_json.cyr writes out until their modules land. `Cosmology`, whose reader validates
-through `new`, joins with its module (M2). (falak 2.0.1's emit/json.py, for brahmanda's types.)
+refuses, the row holds the refusal and its note says so (ADR 003). The types here are an f64, and 1.0.1's records and unit enums:
+each through its own codec once its module has landed (Cosmology and FilterFunction, M2), and until then through the one
+tests/parity_json.cyr writes out from the parts of src/json.cyr. (falak 2.0.1's emit/json.py, for brahmanda's types.)
 """
 import random
 
@@ -11,8 +11,11 @@ import golden as G
 import mpfr_ref as M
 from emit import jsonread as JR
 from model import jsontext as J
+from truth import cases as T
 
-TYPES = ["HaloProperties", "GalaxyProperties", "CosmologyParams", "FilterFunction", "HubbleType", "WebEnvironment", "HessianMorphology"]
+TYPES = ["Cosmology", "HaloProperties", "GalaxyProperties", "CosmologyParams", "FilterFunction", "HubbleType", "WebEnvironment", "HessianMorphology"]
+# A type whose reader refuses most values drawn at random: valid ones as the truth gate draws them.
+SAMPLED = {"Cosmology": lambda rng: list(T.record(T.primaries(rng)))}
 F64_EDGES = [0.0, -0.0, 1.0, -1.0, 0.1, 0.674, 2.72548, 1e15, 1e16, 1.5e16, 123456789012345680.0, 1e-5, 1e-6, 9.999e-6, 5e-324, -5e-324,
              2.2250738585072014e-308, 1.7976931348623157e308, float("nan"), float("inf"), float("-inf"), 2.0 ** 53, 0.1 + 0.2, 1.9884098706980507e30]
 NUMBERS = """0 -0 0.0 -0.0 1 -1 10 1.0 1.5 0.1 -2.5e3 1e5 1E5 1e+5 1E-05 1e00005 0e5 0.000e-400 1e-400 -1e-400 5e-324 2e-324 3e-324
@@ -60,7 +63,7 @@ def type_docs(ty, rng):
     number = lambda: M.from_bits(rng.getrandbits(64)) if rng.random() < 0.2 else M.pow(10.0, rng.uniform(-12, 12))       # noqa: E731
     docs, rows = [], []
     for _ in range(8):
-        value = J.sample(ty, rng, number)
+        value = SAMPLED[ty](rng) if ty in SAMPLED else J.sample(ty, rng, number)
         rows.append([J.text(t, x)[0] for (_, t, _), x in zip(J.STRUCTS[ty], value)])
         docs.append(J.text(ty, value)[0])
     parts = [f'"{n}":{x}' for (n, _, _), x in zip(J.STRUCTS[ty], rows[0])]

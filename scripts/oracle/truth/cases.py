@@ -158,10 +158,14 @@ def background_cases():
     return out
 
 
+def window_x(r):
+    """(x,) for a window: where the series and the closed form meet, below and far above them, both signs."""
+    return (r.choice((r.uniform(0.0, 4.0), lg(r, 1e-8, 0.2), r.uniform(1.5, 2.5), lg(r, 0.2, 200.0), lg(r, 1e-300, 1e-8),
+                      lg(r, 200.0, 1e8))) * r.choice((1.0, 1.0, -1.0)),)
+
+
 def window_cases():
-    def x_sample(r):
-        return (r.choice((r.uniform(0.0, 4.0), lg(r, 1e-8, 0.2), r.uniform(1.5, 2.5), lg(r, 0.2, 200.0), lg(r, 1e-300, 1e-8),
-                          lg(r, 200.0, 1e8))) * r.choice((1.0, 1.0, -1.0)),)
+    x_sample = window_x
     edges = [(x,) for x in (0.0, 0.1, math.nextafter(0.1, 0), MC.TOPHAT_SWITCH, math.nextafter(MC.TOPHAT_SWITCH, 0), 1.0, 4.4934094579)]
     return [
         Case("cosmology.window_tophat", x_sample, lambda x: MC.window(MC.TOPHAT, x), TB.tophat, edges=edges,

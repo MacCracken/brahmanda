@@ -14,8 +14,11 @@ include "src/owned.cyr"
 include "src/error.cyr"
 include "src/logging.cyr"
 include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_core.cyr"
+include "tests/parity_fns.cyr"
 include "tests/parity_json.cyr"
 
 # Records an f64 output.
@@ -30,9 +33,9 @@ fn _par_got_buf(b: *BrahmandaBuf): i64 {
     return _par_got_bytes(115, p, b.len);
 }
 
-# constants: `<file>::<NAME>`.
+# constants: `<file>::<NAME>`, with a table's cell as its input.
 fn _par_constants(fp, n): i64 {
-    var ok, v = _par_const(fp, n, 0);
+    var ok, v = _par_const(fp, n, load64(&_par_in_val));
     if (ok == 0) { return 0; }
     return 1 + _par_got(load64(&_par_want_kind), v);
 }
@@ -164,6 +167,34 @@ fn _par_error_row(fp, n, err: *BrahmandaError, out: *BrahmandaBuf): i64 {
     return 0;
 }
 
+# Makes `c` the cosmology of the 13 cells at `cells`, its A_s cache empty.
+fn _par_cosmology(c: *BrahmandaCosmology, cells): i64 {
+    memcpy(c, cells, 104);
+    c.a_s = 0.0;
+    c.a_s_ready = 0;
+    return 0;
+}
+
+# A function that can fail: its result's values, of which `kinds` has a letter each (f an f64, i an integer), or its
+# error's variant and Display text. A refusal that touched the output is recorded as one value too many.
+fn _par_got_code(e, cells, kinds: cstring, err: *BrahmandaError, text: *BrahmandaBuf): i64 {
+    var at = cells;
+    while (load8(kinds) != 0) {
+        var x: f64 = load64(at);
+        if (e != BRAHMANDA_ERR_NONE) {
+            if (x != 7.0) { _par_got_f(x); }
+        } elif (load8(kinds) == 105) {
+            _par_got(105, load64(at));
+        } else {
+            _par_got_f(x);
+        }
+        at = at + 8;
+        kinds = kinds + 1;
+    }
+    if (e != BRAHMANDA_ERR_NONE) { _par_got_check(e, 0, 0.0, err, text); }
+    return 0;
+}
+
 # error: one row, leaving no block behind.
 fn _par_error(fp, n): i64 {
     var live = fl_live_count();
@@ -171,7 +202,8 @@ fn _par_error(fp, n): i64 {
     var out: BrahmandaBuf;
     brahmanda_error_init(&err, 0);
     brahmanda_buf_init(&out, 0);
-    var known = _par_error_row(fp, n, &err, &out);
+    var known = _par_fn(fp, n, &err, &out);
+    if (known == 0) { known = _par_error_row(fp, n, &err, &out); }
     brahmanda_error_drop(&err);
     brahmanda_buf_drop(&out);
     if (fl_live_count() != live) { _par_got(105, 0); }
@@ -212,7 +244,7 @@ fn main(): i64 {
         modules = modules + 1;
         at = end + 1;
     }
-    assert(modules >= 6, "modules.txt lists the golden modules");
+    assert(modules >= 7, "modules.txt lists the golden modules");
     assert_eq(fl_poison_violations(), 0, "no write outside a block or after its free");
     _par_summary();
     assert_eq(_par_failed, 0, "every golden row is bit-identical");

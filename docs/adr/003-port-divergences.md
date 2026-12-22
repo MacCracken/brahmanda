@@ -22,7 +22,7 @@ fails the surface gate. `docs/guides/migration-2.0.md` (M7) is written from this
 | 3 | `BrahmandaError`'s variants with data | one record with the code, the message or context, the iteration count and the value (D8) | class A |
 | 4 | tuples of more than three values, `&[f64; 3]`, `&[f64]` | a record (`BrahmandaMinkowski`); a pointer to three f64s; a pointer and a count | element-wise |
 | 5 | `FilterFunction::window(self, x)` | `brahmanda_filter_window(filter, x)` | class C |
-| 6 | the four public unit enums, three of them `#[non_exhaustive]` | integer `BRAHMANDA_*` members, append-only, matched with an `_ =>` arm. A number that is no member is refused | class A |
+| 6 | the four public unit enums, three of them `#[non_exhaustive]` | integer `BRAHMANDA_*` members, append-only, matched with an `_ =>` arm. A number that is no member is refused: with an error code where the function has one, and with a NaN from `brahmanda_filter_window`, which has none (M2) | class A |
 | 7 | `l: u32` | i64: a negative one, or one past `u32`'s range, is refused | tests |
 | 8 | `Clone` and `PartialEq` | struct copies and `_eq`; `Cosmology` has `_clone`, because its cache starts empty in a copy (D11, D16) | tests |
 | 9 | messages are owned `String`s | an allocation that fails gives `BRAHMANDA_ERR_OUT_OF_MEMORY` where Rust aborts | tests |

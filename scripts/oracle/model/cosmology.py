@@ -99,7 +99,8 @@ def _horner(coefficients, y):
 
 
 def window(filter_, x):
-    """FilterFunction::window (R2: the series reaches TOPHAT_SWITCH)."""
+    """FilterFunction::window (R2: the series reaches TOPHAT_SWITCH). A number that is no FilterFunction gives a NaN: the port's
+    window has no error code, and a NaN is how it refuses one (ADR 003 row 6)."""
     if filter_ == TOPHAT:
         if abs(x) < TOPHAT_SWITCH:
             return _horner(TOPHAT_W, x * x)
@@ -107,7 +108,9 @@ def window(filter_, x):
         return 3.0 * (s - x * c) / (x * x * x)
     if filter_ == GAUSSIAN:
         return N.exp(-x * x / 2.0)
-    return 1.0 if x < 1.0 else 0.0
+    if filter_ == SHARP_K:
+        return 1.0 if x < 1.0 else 0.0
+    return math.nan
 
 
 def tophat_window_deriv(x):

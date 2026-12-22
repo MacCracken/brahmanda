@@ -24,11 +24,37 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M0 part 4c: P4 over the web, galaxies, Halofit and the angular functions; K = 16 | done 2026-12-21 (4711602) |
 | M0 part 4d: P5, P6, the `__float128` reference, `gates.sh` and the ledgers | done 2026-12-21 (b7df262). **M0 is complete** |
 | M1 part 1: the constants, the math primitives, a number's text; the first bundle; the golden replay | done 2026-12-21 (4861884) |
-| M1 part 2: owned buffers, the errors with Rust's text, the JSON parts, logging; M1's close | done 2026-12-21, awaiting the maintainer's commit. **M1 is complete** |
-| M2 Cosmology and background | next |
+| M1 part 2: owned buffers, the errors with Rust's text, the JSON parts, logging; M1's close | done 2026-12-21 (`0996f57`). **M1 is complete** |
+| M2 part 1: the cosmology record, its presets, filters and JSON; the function rows' machinery | done 2026-12-21, awaiting the maintainer's commit |
+| M2 part 2: E(z), dark energy, growth, distances and times; M2's close | next |
 | M3–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M2 part 1, 2026-12-21
+
+- **`src/cosmology.cyr`**: `BrahmandaCosmology`, the ten primary fields, the three derived ones and the A_s cache, which M3 fills;
+  `brahmanda_cosmology_new`, 1.0.1's nine checks in their order with their messages; the presets, `_eq` (the primary fields, as 1.0.1's
+  PartialEq) and `_clone` (an empty cache); `BrahmandaFilterFunction` and `brahmanda_filter_window`, the top hat by R2's series below
+  |x| = 2, and its derivative; and the codecs of `Cosmology` (13 fields out, ten in through `new`) and `FilterFunction`.
+- **`src/cosmology_data.cyr`**, generated: the presets at P3's values (ADR 003 rows 17 to 21) and R2's 14 and 13 series coefficients,
+  each rounded once, with the switch-over.
+- **The function rows' machinery** (`scripts/oracle/emit/physics.py`, falak's): a table of functions with their shapes, samples from the
+  truth gate's own cases, the branch points of each, and the generated dispatcher `tests/parity_fns.cyr`. A cosmology argument becomes a
+  record with an empty cache, and a function that fills a record is called again with its result laid over each record argument.
+- **The golden replay** is at 15,096 rows on the three targets: `cosmology` (1,092: new on every check's both sides, the presets, `_eq`,
+  `_clone`, the window of each filter and none, the derivative), and 228 `Cosmology` documents in `json`, read through the real codec.
+  Six of the window's edges are arguments whose result the series' top term changes, about one in 800,000 near |x| = 2, found by a
+  search of the model, which the emitter checks again on each run.
+- **cosmology.rs's tests**: 14 of its 17 are ported (`tests/cosmology.tcyr`, 44 assertions); the other three need A_s (M3). Three take the oracle's
+  value, as port plan §6 says: the presets' Ω_b, h and Ω_m, and the derived fields of a document of Planck's values.
+- **Planted faults**: 31 in `src/cosmology.cyr`, 28 caught. Four were caught only after a test was added: the top coefficient of each
+  series (the six edges above) and the clone's empty cache (a test of its own). The three left are rewrites to the same bits: the
+  kiloparsec in metres for the megaparsec in kilometres, which are one number; 8π·G as 8·(πG), where the product by 8 is exact; and
+  `from_json` filling its result where it cloned it.
+- **ADR 003 row 6**: a number that is no filter gives `brahmanda_filter_window` a NaN, since it has no error code.
+- **The gate**: every gate passed, 52 steps in 207 s: the seven suites on ELF, with bounds, on aarch64 under qemu and as PE under wine,
+  and with logging; the truth gate's 7,623 rows within K = 16; and coverage 22 of 22. The examples and the guides' code wait for M7.
 
 ### M1 part 2, 2026-12-21: M1 is complete
 

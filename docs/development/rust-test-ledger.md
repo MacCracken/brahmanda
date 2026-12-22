@@ -5,11 +5,11 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**1 of 343 tests, 0 of 25 benches, 0 of 1 examples accounted for**, 1 of them as not carried, by an ADR row.
+**15 of 343 tests, 0 of 25 benches, 0 of 1 examples accounted for**, 1 of them as not carried, by an ADR row.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
-| M2 | 1 of 56 | 0 of 6 |  |
+| M2 | 15 of 56 | 0 of 6 |  |
 | M3 | 0 of 32 | 0 of 5 |  |
 | M4 | 0 of 37 | 0 of 6 |  |
 | M5 | 0 of 57 | 0 of 5 |  |
@@ -54,23 +54,23 @@
 | `src/cosmic_web.rs` | `test_minkowski_reference` | M5 | — |
 | `src/cosmic_web.rs` | `test_minkowski_genus_matches_hgw86` | M5 | — |
 | `src/cosmic_web.rs` | `test_erfc_reference` | M5 | — |
-| `src/cosmology.rs` | `test_planck2018_preset` | M2 | — |
-| `src/cosmology.rs` | `test_wmap9_preset` | M2 | — |
-| `src/cosmology.rs` | `test_invalid_h` | M2 | — |
-| `src/cosmology.rs` | `test_invalid_omega_b` | M2 | — |
-| `src/cosmology.rs` | `test_invalid_sigma_8` | M2 | — |
+| `src/cosmology.rs` | `test_planck2018_preset` | M2 | `tests/cosmology.tcyr:24` |
+| `src/cosmology.rs` | `test_wmap9_preset` | M2 | `tests/cosmology.tcyr:38` |
+| `src/cosmology.rs` | `test_invalid_h` | M2 | `tests/cosmology.tcyr:49` |
+| `src/cosmology.rs` | `test_invalid_omega_b` | M2 | `tests/cosmology.tcyr:49` |
+| `src/cosmology.rs` | `test_invalid_sigma_8` | M2 | `tests/cosmology.tcyr:49` |
 | `src/cosmology.rs` | `test_power_spectrum_amplitude_positive` | M3 | — |
-| `src/cosmology.rs` | `test_filter_tophat_at_zero` | M2 | — |
-| `src/cosmology.rs` | `test_filter_gaussian_at_zero` | M2 | — |
-| `src/cosmology.rs` | `test_filter_sharpk` | M2 | — |
+| `src/cosmology.rs` | `test_filter_tophat_at_zero` | M2 | `tests/cosmology.tcyr:71` |
+| `src/cosmology.rs` | `test_filter_gaussian_at_zero` | M2 | `tests/cosmology.tcyr:71` |
+| `src/cosmology.rs` | `test_filter_sharpk` | M2 | `tests/cosmology.tcyr:71` |
 | `src/cosmology.rs` | `test_clone_fresh_cache` | M3 | — |
-| `src/cosmology.rs` | `test_presets_pass_validation` | M2 | — |
-| `src/cosmology.rs` | `test_invalid_secondary_params` | M2 | — |
+| `src/cosmology.rs` | `test_presets_pass_validation` | M2 | `tests/cosmology.tcyr:87` |
+| `src/cosmology.rs` | `test_invalid_secondary_params` | M2 | `tests/cosmology.tcyr:49` |
 | `src/cosmology.rs` | `test_amplitude_nan_without_matter` | M3 | — |
-| `src/cosmology.rs` | `test_filter_tophat_series_continuity` | M2 | — |
-| `src/cosmology.rs` | `test_deserialize_validates` | M2 | — |
-| `src/cosmology.rs` | `test_deserialize_recomputes_derived` | M2 | — |
-| `src/cosmology.rs` | `test_serde_roundtrip` | M2 | — |
+| `src/cosmology.rs` | `test_filter_tophat_series_continuity` | M2 | `tests/cosmology.tcyr:106` |
+| `src/cosmology.rs` | `test_deserialize_validates` | M2 | `tests/cosmology.tcyr:123` |
+| `src/cosmology.rs` | `test_deserialize_recomputes_derived` | M2 | `tests/cosmology.tcyr:123` |
+| `src/cosmology.rs` | `test_serde_roundtrip` | M2 | `tests/cosmology.tcyr:123` |
 | `src/halo.rs` | `test_nfw_density_decreases` | M4 | — |
 | `src/halo.rs` | `test_nfw_mass_increases` | M4 | — |
 | `src/halo.rs` | `test_virial_radius_milky_way` | M4 | — |
