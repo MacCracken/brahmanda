@@ -1,0 +1,286 @@
+# halofit.tcyr — power_spectrum.rs's own tests of Halofit, ported (port plan §6). Each test keeps its scenario; a value
+# that 1.0.1 took from its own constants, A_s or root is the truth gate's here (D4), 1.0.1's beside it. The golden rows
+# of `halofit` hold the function to the model bit for bit; these hold it to 1.0.1's claims, its table to its owner's
+# rules, and its moments to a finer mesh.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+include "src/halofit_data.cyr"
+include "src/halofit.cyr"
+
+# Δ²_NL(k, z), or a NaN where it is refused, so that a check on it fails.
+#must_use
+fn nl(k: f64, z: f64, c: *BrahmandaCosmology): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_halofit_nl(&x, k, z, c, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# Δ²_L(k, z) = k³ P/2π², the same way.
+#must_use
+fn linear(k: f64, z: f64, c: *BrahmandaCosmology): f64 {
+    var p: f64 = 0.0;
+    if (brahmanda_linear_power_spectrum(&p, k, z, c, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return k * k * k * p / (2.0 * _BRAHMANDA_PI * _BRAHMANDA_PI);
+}
+
+# |got/want − 1| < tol: the spec's assert_rel.
+#must_use
+fn near(got: f64, want: f64, tol: f64): i64 {
+    var rel: f64 = f64_abs(got / want - 1.0);
+    return rel < tol;
+}
+
+# rust src/power_spectrum.rs: test_halofit_positive, test_halofit_increases_with_k, test_halofit_invalid
+fn test_halofit() {
+    test_group("Δ²_NL(k)");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var d0: f64 = nl(0.01, 0.0, &c);
+    var d1: f64 = nl(0.1, 0.0, &c);
+    var d2: f64 = nl(1.0, 0.0, &c);
+    var d3: f64 = nl(10.0, 0.0, &c);
+    assert(d0 > 0.0 && d1 > 0.0 && d2 > 0.0 && d3 > 0.0, "it is positive");
+    assert(d2 > d1, "and grows with k");
+    var x: f64 = 7.0;
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(brahmanda_halofit_nl(&x, 0.0, 0.0, &c, 0), bad, "k = 0 is refused");
+    assert_eq(brahmanda_halofit_nl(&x, -1.0, 0.0, &c, 0), bad, "k < 0 is refused");
+    assert_eq(brahmanda_halofit_nl(&x, 0.0 / 0.0, 0.0, &c, 0), BRAHMANDA_ERR_NON_FINITE, "a NaN k is refused");
+    assert(x == 7.0, "and a refusal writes nothing");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_halofit_reference
+fn test_reference() {
+    test_group("Δ²_NL against the truth");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var tol: f64 = 0.0000000000001;
+    var x: f64 = nl(0.1, 0.0, &c);
+    assert(near(x, 0.28549749758071225, tol), "k = 0.1, z = 0 (1.0.1's test: 0.28530259)");
+    x = nl(1.0, 0.0, &c);
+    assert(near(x, 18.559068881652372, tol), "k = 1, z = 0 (1.0.1's test: 18.563606)");
+    x = nl(10.0, 0.0, &c);
+    assert(near(x, 352.6342678722467, tol), "k = 10, z = 0 (1.0.1's test: 353.25455)");
+    x = nl(0.1, 1.0, &c);
+    assert(near(x, 0.1081724413210113, tol), "k = 0.1, z = 1 (1.0.1's test: 0.10811653)");
+    x = nl(1.0, 1.0, &c);
+    assert(near(x, 3.6522422707004343, tol), "k = 1, z = 1 (1.0.1's test: 3.6551795)");
+    x = nl(10.0, 1.0, &c);
+    assert(near(x, 78.72773565673893, tol), "k = 10, z = 1 (1.0.1's test: 78.865284)");
+    var steep: BrahmandaCosmology;
+    e = brahmanda_cosmology_new(&steep, 0.7, 0.3, 0.04, 0.0, 0.0, -2.8, 1.5, -1.0, 0.0, 2.7, 0);
+    x = nl(1.0, 0.0, &steep);
+    assert(near(x, 66.46491503142936, tol), "k = 1, z = 0 for n_s = −2.8, where R_nl is 3.2 Gpc/h (R26)");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_halofit_nonlinear_scale_reference
+fn test_nonlinear_scale() {
+    test_group("R_nl, n_eff and the curvature");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var a_s: f64 = brahmanda_cosmology_power_spectrum_amplitude(&c);
+    var tf: BrahmandaEhNoWiggle;
+    _brahmanda_eh_no_wiggle(&tf, c.omega_m, c.omega_b, c.h, c.t_cmb);
+    var s: f64[3];
+    e = _brahmanda_halofit_scale(&s, &c, a_s, &tf, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "z = 0 is nonlinear");
+    var r_nl: f64 = s[0];
+    var n_eff: f64 = s[1];
+    var curvature: f64 = s[2];
+    assert(near(r_nl, 2.7343317131519065, 0.0000000000001), "R_nl (1.0.1's test: 2.73489)");
+    assert(near(n_eff, -1.7539580542157955, 0.0000000000001), "n_eff (1.0.1's test: -1.753183)");
+    assert(near(curvature, 0.349295770435029, 0.000000000001), "C (1.0.1's test: 0.349661)");
+    var g: f64 = 0.0;
+    e = brahmanda_sigma_r_filter(&g, r_nl, 0.0, &c, BRAHMANDA_FILTER_FUNCTION_GAUSSIAN, 0);
+    assert(near(g, 1.0, 0.0000000000001), "σ_G(R_nl) = 1 by σ(R)'s own rule");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_halofit_linear_limits
+fn test_linear_limits() {
+    test_group("where the field is linear");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var x: f64 = nl(0.005, 0.0, &c);
+    var lin: f64 = linear(0.005, 0.0, &c);
+    assert(near(x, lin, 0.01), "Δ²_NL → Δ²_L as k → 0");
+    x = nl(1.0, 200.0, &c);
+    lin = linear(1.0, 200.0, &c);
+    assert(near(x, lin, 0.000000000001), "at z = 200 it is Δ²_L");
+    return 0;
+}
+
+# The amplitudes at the search's ends, and one that is no number.
+fn test_search() {
+    test_group("the search for R_nl");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var tf: BrahmandaEhNoWiggle;
+    _brahmanda_eh_no_wiggle(&tf, c.omega_m, c.omega_b, c.h, c.t_cmb);
+    var s: f64[3];
+    e = _brahmanda_halofit_scale(&s, &c, 0.000000000001, &tf, 0);
+    assert(e == BRAHMANDA_ERR_NONE && s[0] == 0.0, "a small amplitude is linear at 0.01 Mpc/h");
+    # The amplitude whose σ is 1 at the search's lower end to the last bit, where the root is the end itself.
+    var table: BrahmandaBuf;
+    brahmanda_buf_init(&table, 0);
+    e = _brahmanda_buf_reserve(&table, 16 * _BRAHMANDA_MOMENT_PANELS, _BRAHMANDA_MOMENT_CELL);
+    var m: BrahmandaMoments;
+    m.tf = &tf;
+    m.n_s = c.n_s;
+    m.amplitude = 1.0;
+    m.lo = _BRAHMANDA_MOMENT_LO;
+    m.d2_lo = _brahmanda_delta2_raw(m.lo, c.n_s, &tf);
+    m.table = table.ptr;
+    m.filled = 0;
+    var least: f64 = _brahmanda_exp(-2.0 * _BRAHMANDA_LN_10);
+    var one: f64[3];
+    _brahmanda_moments(&one, &m, least);
+    var amplitude: f64 = 1.0 / one[0];
+    brahmanda_buf_drop(&table);
+    assert(amplitude * one[0] == 1.0, "an amplitude with σ_G(0.01) = 1");
+    e = _brahmanda_halofit_scale(&s, &c, amplitude, &tf, 0);
+    assert(e == BRAHMANDA_ERR_NONE && s[0] == 0.0, "... is linear too");
+    var huge: f64 = _brahmanda_powf(10.0, 200.0);
+    var err: BrahmandaError;
+    brahmanda_error_init(&err, 0);
+    e = _brahmanda_halofit_scale(&s, &c, huge, &tf, &err);
+    assert(e == BRAHMANDA_ERR_COMPUTATION && err.code == e, "one past the range at 10^3.5 Mpc/h is refused");
+    brahmanda_error_drop(&err);
+    return 0;
+}
+
+# (S₀, S₁, S₂) from their definition, S_p = A_s ∫ Δ²(k)/A_s y^(2p) e^(−y²) d ln k over ln k from −40 to 7.2, by a rule
+# with nothing of the port's: Simpson's, whose error on so smooth a function that vanishes at both ends is its rounding.
+fn simpson_moments(out, r: f64, c: *BrahmandaCosmology, tf: *BrahmandaEhNoWiggle): i64 {
+    var h: f64 = 0.01;
+    var k = 0;
+    var p = 0;
+    var s: f64[3];
+    while (p < 3) {
+        s[p] = 0.0;
+        p = p + 1;
+    }
+    while (k <= 4720) {
+        var kf: f64 = f64_from(k);
+        var u: f64 = -40.0 + h * kf;
+        var d2: f64 = _brahmanda_delta2_raw(u, c.n_s, tf);
+        var y: f64 = _brahmanda_exp(u);
+        y = y * r;
+        var y2: f64 = y * y;
+        var fall: f64 = _brahmanda_exp(-y2);
+        var w: f64 = 2.0;
+        if ((k & 1) == 1) { w = 4.0; }
+        if (k == 0 || k == 4720) { w = 1.0; }
+        var g: f64 = w * d2 * fall * h / 3.0;
+        s[0] = s[0] + g;
+        s[1] = s[1] + g * y2;
+        s[2] = s[2] + g * y2 * y2;
+        k = k + 1;
+    }
+    memcpy(out, &s, 24);
+    return 0;
+}
+
+# The radii: the search's ends, and some inside.
+var radii: f64[6] = { 3162.27, 8.0, 0.010000001, 2.7, 0.3, 1000.0 };
+
+# The moments on the port's mesh against Simpson's rule, at each of `radii`, in an order that has the table
+# fill from a small part of itself, and then be read by smaller meshes than filled it.
+fn test_moments() {
+    test_group("the Gaussian moments");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var tf: BrahmandaEhNoWiggle;
+    _brahmanda_eh_no_wiggle(&tf, c.omega_m, c.omega_b, c.h, c.t_cmb);
+    var table: BrahmandaBuf;
+    brahmanda_buf_init(&table, 0);
+    e = _brahmanda_buf_reserve(&table, 16 * _BRAHMANDA_MOMENT_PANELS, _BRAHMANDA_MOMENT_CELL);
+    var m: BrahmandaMoments;
+    m.tf = &tf;
+    m.n_s = c.n_s;
+    m.amplitude = 1.0;
+    m.lo = _BRAHMANDA_MOMENT_LO;
+    m.d2_lo = _brahmanda_delta2_raw(m.lo, c.n_s, &tf);
+    m.table = table.ptr;
+    m.filled = 0;
+    var k = 0;
+    var bad = 0;
+    while (k < 6) {
+        var got: f64[3];
+        var want: f64[3];
+        _brahmanda_moments(&got, &m, radii[k]);
+        simpson_moments(&want, radii[k], &c, &tf);
+        var p = 0;
+        while (p < 3) {
+            if (near(got[p], want[p], 0.0000000001) == 0) { bad = bad + 1; }
+            p = p + 1;
+        }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "S₀, S₁ and S₂ at six radii");
+    assert(m.filled <= 16 * _BRAHMANDA_MOMENT_PANELS, "the table has room");
+    brahmanda_buf_drop(&table);
+    return 0;
+}
+
+# The table: 1.0.1's Vec, which would abort where this returns a code.
+fn test_memory() {
+    test_group("the table's memory");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var x: f64 = 7.0;
+    var err: BrahmandaError;
+    brahmanda_error_init(&err, 0);
+    fl_fail_after(0);
+    e = brahmanda_halofit_nl(&x, 1.0, 0.0, &c, &err);
+    fl_fail_after(-1);
+    assert_eq(e, BRAHMANDA_ERR_OUT_OF_MEMORY, "a refused table is an error");
+    assert(x == 7.0 && err.code == e, "which writes nothing but the record's code");
+    brahmanda_error_drop(&err);
+    fl_poison_enable();
+    var live = fl_live_count();
+    var k = 0;
+    while (k < 3) {
+        x = nl(1.0, 0.0, &c);
+        x = nl(1.0, 200.0, &c);
+        k = k + 1;
+    }
+    assert_eq(fl_live_count(), live, "no table is left behind");
+    assert_eq(fl_poison_violations(), 0, "and nothing was written outside one");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    test_halofit();
+    test_reference();
+    test_nonlinear_scale();
+    test_linear_limits();
+    test_search();
+    test_moments();
+    test_memory();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

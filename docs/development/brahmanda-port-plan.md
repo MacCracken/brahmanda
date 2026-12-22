@@ -148,18 +148,20 @@ on 2026-12-21 with hisab's own rule for R5, R6 and R8 to R10 (§5, step 0); R11 
 | R1 | `nfw_enclosed_mass`, `nfw_circular_velocity` | `ln(1 + x) − x/(1 + x)`, x = r/r_s | 1.8e-13 at x = 0.01, 2.2e-10 at 0.001, **14 % at 4e-8** | Σ yⁿ/n from n = 2, y = x/(1 + x), below x = 0.5: 1.2e-15 |
 | R2 | the top-hat window and its derivative | the closed form from x = 0.1 | 4.7e-14 for W, **1.3e-10** for W′, both just above 0.1 | the series up to x ≈ 2: 1.4e-16 and 2.8e-16 |
 | R3 | `growth_rate` | a central difference, step 1e-4 | 1.5e-9 | the same fit, differentiated: 2.5e-15 |
-| R4 | `integrated_sachs_wolfe` | the difference of two potentials | 6e-16 from z = 0 to 2, but 1.3e-8 between neighbouring redshifts near 1e-4 and **up to 2e-6 around z ≈ 11**, where radiation gives the potential a turning point | **open.** Working from 1 − Ω_m(z) is enough between z = 1 and 5 (2.2e-12 for neighbours), not below or beyond. P4 has to find the form |
+| R4 | `integrated_sachs_wolfe` | the difference of two potentials | 6e-16 from z = 0 to 2, but 1.3e-8 between neighbouring redshifts near 1e-4 and **up to 2e-6 around z ≈ 11**, where radiation gives the potential a turning point | **settled** by P4 4c as an integral, and by M6 in closed form, which cancels nothing: 3.9 ([ADR 007](../adr/007-quadrature-by-hisabs-rule.md)) |
 | R20 | `growth_factor`, `growth_factor_w`, and so P(k), σ(R) and A_s (found by P4) | CPT92's denominator as written, x^(4/7) − y + (1 + x/2)(1 + y/70), which with x + y = 1 is 1/70 at x = 0 from terms near 1 | up to 34 ulp where Ω_m(z) is small | x^(4/7) + 1.5x + y(2 + x)/140: no term cancels for 0 ≤ x ≤ 1. **Settled by P4 4a**: 2.9 |
 | R22 | `transfer_function_eh_wiggle` (found by P4) | Eisenstein & Hu's G(y), Eq. 15, as written: its two terms cancel to leading order, about 150× at y ≈ 3 | 59–72 ulp, its 99th percentile 19 | with u = 1/√(1 + y), 8y Σ_{n≥1} n u^(2n+1)/((2n+1)(2n+3)), all terms positive, from y = 0.5. **Settled by P4 4b**: 4.6 |
-| R23 | `halofit_nl` (found by P4) | the Gaussian moments tabulated once by its own 5-point rule over 1e-5 to 1e4 h/Mpc; R_nl's search stopped at \|ln σ²\| < 1e-12 | 4.5e7 in K's units, with A_s's error | the whole moments by hisab's rule, and one Newton step more. **Settled by P4 4c**: 2.6 |
+| R23 | `halofit_nl` (found by P4) | the Gaussian moments tabulated once by its own 5-point rule over 1e-5 to 1e4 h/Mpc; R_nl's search stopped at \|ln σ²\| < 1e-12 | 4.5e7 in K's units, with A_s's error | the whole moments by hisab's rule, and one Newton step more. **Settled by P4 4c**: 2.6. M6 puts them on one table of Δ² |
 | R24 | `sham_stellar_mass` (found by M4) | the halo count cut at 10¹⁶ M☉, by Simpson over log₁₀ M | up to 9e-3 dex in log M*, 3.3e12 in K's units | the whole count, by panels that march with the mass function's decay. **Settled by M4**: 0.76 |
-| R25 | `comoving_distance`, `lookback_time`, `age_of_universe`, `stellar_mass_density`, and what is built on them (found by M5) | P4's fixed panels are too coarse where E² dips near 0 inside the range: closed or evolving cosmologies that loiter | above 8 units of 2^-53 in 10 of 4,800 drawn cosmologies; in one tuned to loiter, the tests' example, a distance is 4e-2 off, relative. Planck's and WMAP's are not among them | **settled** 2026-12-21, before M6: a march of panels that halves where ln E² bends ([ADR 007](../adr/007-quadrature-by-hisabs-rule.md)); the truth gate has rows that loiter. M6 checks R4's and R12's panels the same way |
+| R25 | `comoving_distance`, `lookback_time`, `age_of_universe`, `stellar_mass_density`, and what is built on them (found by M5) | P4's fixed panels are too coarse where E² dips near 0 inside the range: closed or evolving cosmologies that loiter | above 8 units of 2^-53 in 10 of 4,800 drawn cosmologies; in one tuned to loiter, the tests' example, a distance is 4e-2 off, relative. Planck's and WMAP's are not among them | **settled** 2026-12-21, before M6: a march of panels that halves where ln E² bends ([ADR 007](../adr/007-quadrature-by-hisabs-rule.md)); the truth gate has rows that loiter. M6 replaced R4's and R12's, which failed the same way |
+| R26 | `cosmology_power_spectrum_amplitude`, `sigma_r`, the slope, and Halofit's moments (found by M6) | for n_s near −3 most of σ² comes from below k_lo, where R5's closed term takes T(k) for 1, which it is only to 440 q² | past K = 16 below n_s ≈ −2.1, to 2.8e5 at −2.85, 3e-11 relative; 1.0.1, which cuts the range at k = 1e-4, is 59 % off in A_s at −2.8. The truth gate drew n_s from −1 up | **settled** by M6: k_lo is 1e5 times lower for n_s below −1.5. Bits and cost above it are as they were. The truth gate has five cases of steep spectra: 1.6 at worst |
 
 **Integrals and roots.** P4's part 4c settled R4, R10, R12, R13, R14 and R19, found R23, and fixed K = 16 (ADR 004); M4 chose
 SHAM's rule (R24). Part 4b settled R1, R5, R6, R7 and R11 (σ(R) as the whole integral, about 1,200 evaluations for σ² and as
 many for its slope; the rules in ADR 007), and part 4a settled R2, R3, R8 and R9, with the figures in [port-parity.md](port-parity.md) and the
 panels in [ADR 007](../adr/007-quadrature-by-hisabs-rule.md). R8 needs max(8, ⌈ln(1 + z)/0.75⌉) panels, and R9 a graded mesh of 912
-evaluations, not the 256 below: no uniform mesh holds the age within an ulp for every cosmology. R25 has since replaced both.
+evaluations, not the 256 below: no uniform mesh holds the age within an ulp for every cosmology. R25 has since replaced both, and M6
+P4's rules for R4 and R12.
 
 | # | Where | 1.0.1's rule, and its error | 16-point Gauss-Legendre |
 |---|---|---|---|
@@ -170,7 +172,7 @@ evaluations, not the 256 below: no uniform mesh holds the age within an ulp for 
 | R9 | `age_of_universe` | Simpson, 801 evaluations: up to 1.9e-11 | 256 evaluations: at most 7.2e-16 |
 | R10 | `stellar_mass_density` | Simpson, 401 evaluations: up to 2.5e-9 | 192 evaluations, over ln((1 + z′)/(1 + z)). **Settled by M5**: 1.3 |
 | R11 | `schechter_cumulative` | Simpson over a range fixed at log M*₀ + 4: 7.8e-5 at log M* = 12 and **7 % at 13** (log M*₀ = 10.65) | a fixed 256 evaluations: 2.1e-14 and 7.0e-8. The range has to follow the cutoff, or the incomplete gamma function gives it directly |
-| R12 | `angular_power_spectrum_limber` | Simpson: **2.3e-5** at l = 1 and 9.7e-6 at l = 10 (z_max = 5), where 1.0.1's changelog claims 1e-6. With 100 times the panels its own rule reaches the reference to 2.5e-11 | to be chosen in P4 |
+| R12 | `angular_power_spectrum_limber` | Simpson: **2.3e-5** at l = 1 and 9.7e-6 at l = 10 (z_max = 5), where 1.0.1's changelog claims 1e-6. With 100 times the panels its own rule reaches the reference to 2.5e-11 | about 610 evaluations, over ln(z_max/z). **Settled by M6**: a march of panels, 2.3 |
 | R13 | `sersic_profile`, n ≥ 1 | b_n from a series: 3.8e-6 at n ≈ 1.2, so the profile is off by 3.7e-6 at 5 R_e for n = 1, and by up to 5.8e-5 farther out | b_n to the last place for every n. **Settled by M5**: generated polynomials, not P4's solver, at 1/70 of its cost |
 | R14 | `sersic_profile`, n < 1 | b_n by Newton: 1.4e-14 at n = 0.058, which is 27 in K's units | the same polynomials |
 
@@ -445,3 +447,7 @@ code, took 22.
 - **2026-12-21**: the maintainer committed M5 and chose R25 before M6 ("Committed, fix first"). **R25 is settled**: the distances, the times and
   the stellar mass density march in panels that follow E². The age's mesh (R9), which M5 had not swept, had the same fault, and is
   replaced too. M6's integrated Sachs-Wolfe and Limber panels (R4, R12) are P4's still, and are to be swept in M6.
+- **2026-12-22**: the maintainer committed R25 ("Committed, go on"). **M6** is done in one part: its surface is complete (6 of 6), with its 16
+  tests and 3 bench twins. P4's rules for R4 and R12 failed on wider evidence, as R25 foresaw, and are replaced: the first by a closed form,
+  the second by the distances' march. M6 found R26, a weakness of R5's rule for n_s below −2, and settled it; and two kinds of cosmology
+  whose C_l diverges, which are refused (ADR 003 rows 50 and 51).

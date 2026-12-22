@@ -208,27 +208,36 @@ fn _brahmanda_log_bend(out, a: f64, c: *BrahmandaCosmology): i64 {
     return 0;
 }
 
+# The width of a march's panel that starts at the scale factor a: `cap`, halved until ln E² bends by no more than
+# _BRAHMANDA_MARCH_BEND over it, and to _BRAHMANDA_MARCH_FLOOR at the narrowest. `stretch` is d ln(1 + z) over the
+# march's own variable there. The rule's error is set by how near E²'s zeros come in the complex plane: a cosmology
+# whose E² dips towards 0 inside the range has a pair of them beside it, and the bend sees them coming.
+#must_use
+fn _brahmanda_march_width(a: f64, stretch: f64, c: *BrahmandaCosmology, cap: f64): f64 {
+    var bend: f64[2];
+    _brahmanda_log_bend(&bend, a, c);
+    var l2: f64 = bend[0];
+    var l3: f64 = bend[1];
+    var w: f64 = cap;
+    var u: f64 = w * stretch;
+    while (w > _BRAHMANDA_MARCH_FLOOR
+      && (l2 * u * u > _BRAHMANDA_MARCH_BEND || l3 * u * u * u > _BRAHMANDA_MARCH_BEND)) {
+        w = w * 0.5;
+        u = w * stretch;
+    }
+    return w;
+}
+
 # ∫₀^end f(ctx, t) dt over t = ln((1 + z′)/(1 + z)), from the scale factor a0 = 1/(1 + z) down, for an f made of 1/E
-# (R25). hisab's rule marches up from t = 0 in panels of `cap`, each halved until ln E² bends by no more than
-# _BRAHMANDA_MARCH_BEND over it, and to _BRAHMANDA_MARCH_FLOOR at the narrowest. The rule's error is set by how near
-# E²'s zeros come in the complex plane: a cosmology whose E² dips towards 0 inside the range has a pair of them beside
-# it, and the bend sees them coming. The march ends at `end`, which may be infinite, at a panel that does not change
-# the sum, or at a sum that is not finite.
+# (R25). hisab's rule marches up from t = 0 in panels as wide as _brahmanda_march_width allows, and ends at `end`, which
+# may be infinite, at a panel that does not change the sum, or at a sum that is not finite.
 #must_use
 fn _brahmanda_march(f, ctx, a0: f64, c: *BrahmandaCosmology, end: f64, cap: f64): f64 {
     var total: f64 = 0.0;
     var t: f64 = 0.0;
-    var bend: f64[2];
     while (1 == 1) {
         var shrink: f64 = _brahmanda_exp(-t);
-        _brahmanda_log_bend(&bend, a0 * shrink, c);
-        var l2: f64 = bend[0];
-        var l3: f64 = bend[1];
-        var w: f64 = cap;
-        while (w > _BRAHMANDA_MARCH_FLOOR
-          && (l2 * w * w > _BRAHMANDA_MARCH_BEND || l3 * w * w * w > _BRAHMANDA_MARCH_BEND)) {
-            w = w * 0.5;
-        }
+        var w: f64 = _brahmanda_march_width(a0 * shrink, 1.0, c, cap);
         var hi: f64 = end;
         var last = 1;
         if (w < end - t) {
@@ -252,6 +261,14 @@ fn _brahmanda_distance_integrand(c: *BrahmandaCosmology, u: f64): f64 {
     return (1.0 + zz) / f64_sqrt(e2);
 }
 
+# χ(z) in units of c/H₀, by the march.
+#must_use
+fn _brahmanda_distance_integral(z: f64, c: *BrahmandaCosmology): f64 {
+    var u: f64 = _brahmanda_log1p(z);
+    var integral: f64 = _brahmanda_march(&_brahmanda_distance_integrand, c, 1.0, c, u, _BRAHMANDA_MARCH_CAP);
+    return integral;
+}
+
 # χ(z) in Mpc, not h⁻¹ Mpc: (c/H₀) ∫ (1 + z′)/E du over u = ln(1 + z′) from 0 to ln(1 + z), by the march.
 fn brahmanda_comoving_distance(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING
@@ -265,8 +282,7 @@ fn brahmanda_comoving_distance(out, z: f64, c: *BrahmandaCosmology, err: *Brahma
         store64(out, 0);
         return BRAHMANDA_ERR_NONE;
     }
-    var u: f64 = _brahmanda_log1p(z);
-    var integral: f64 = _brahmanda_march(&_brahmanda_distance_integrand, c, 1.0, c, u, _BRAHMANDA_MARCH_CAP);
+    var integral: f64 = _brahmanda_distance_integral(z, c);
     return brahmanda_ensure_finite(out, _BRAHMANDA_C_KM_S / (100.0 * c.h) * integral, "comoving_distance", err);
 }
 

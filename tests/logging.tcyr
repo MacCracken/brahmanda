@@ -32,6 +32,10 @@ include "src/sham.cyr"
 include "src/cosmic_web.cyr"
 include "src/morphology_data.cyr"
 include "src/morphology.cyr"
+include "src/halofit_data.cyr"
+include "src/halofit.cyr"
+include "src/angular_data.cyr"
+include "src/angular.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
@@ -180,6 +184,34 @@ fn spans() {
     assert_eq(seen, 0, "at info there is none");
     assert(n == 3 && y == -1.5, "... and the results are the same");
     assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    return 0;
+}
+
+# Halofit's and Limber's spans, at trace alone: neither opens one of the functions it stands on, and the Sachs-Wolfe
+# effects have none.
+fn spectra_spans() {
+    test_group("Halofit's and Limber's spans");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var x: f64 = 0.0;
+    forget(SK_TRACE);
+    e = brahmanda_halofit_nl(&x, 1.0, 0.0, &c, 0);
+    var want = "10:brahmanda::power_spectrum::halofit_nl 11:brahmanda::power_spectrum::halofit_nl ";
+    assert_streq(&trail, want, "halofit_nl");
+    forget(SK_TRACE);
+    e = e | brahmanda_angular_power_spectrum_limber(&x, 100, 1.0, &c, 0);
+    want = "10:brahmanda::power_spectrum::angular_power_spectrum_limber "
+        + "11:brahmanda::power_spectrum::angular_power_spectrum_limber ";
+    assert_streq(&trail, want, "angular_power_spectrum_limber");
+    forget(SK_TRACE);
+    e = e | brahmanda_sachs_wolfe(&x, 0.00003, 0) | brahmanda_integrated_sachs_wolfe(&x, 0.0, 2.0, &c, 0);
+    assert_eq(seen, 0, "the Sachs-Wolfe effects have none");
+    forget(SK_DEBUG);
+    e = e | brahmanda_halofit_nl(&x, 1.0, 0.0, &c, 0) | brahmanda_angular_power_spectrum_limber(&x, 100, 1.0, &c, 0);
+    assert_eq(seen + e, 0, "none at debug");
+    forget(SK_TRACE);
+    e = brahmanda_halofit_nl(&x, 0.0, 0.0, &c, 0) + brahmanda_angular_power_spectrum_limber(&x, 0, 1.0, &c, 0);
+    assert_eq(sakshi_span_depth(), 0, "every span was closed, round a refusal too");
     return 0;
 }
 
@@ -470,6 +502,7 @@ fn main(): i64 {
     amplitude_events();
     mass_function_spans();
     web_spans();
+    spectra_spans();
     events();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");

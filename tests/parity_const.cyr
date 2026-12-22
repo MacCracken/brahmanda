@@ -114,6 +114,10 @@ fn _par_const(p, n, k): (i64, i64) {
         x = _BRAHMANDA_G_SERIES_FROM;
         return (1, load64(&x));
     }
+    if (_par_eq(p, n, "power_spectrum.rs::POLE_SHARE") == 1) {
+        x = _BRAHMANDA_POLE_SHARE;
+        return (1, load64(&x));
+    }
     if (_par_eq(p, n, "cosmology.rs::planck2018") == 1 && k >= 0 && k < 10) {
         return (1, load64(&_BRAHMANDA_PRESET_PLANCK2018 + 8 * k));
     }

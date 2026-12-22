@@ -109,6 +109,11 @@ FNS = [
         ("sersic_profile", "fff", "C"), ("faber_jackson_ratio", "ff", "C"), ("tully_fisher_ratio", "fff", "C"),
         ("mass_metallicity_tremonti", "f", "B"), ("mass_metallicity_z", "ff", "B"), ("sfr_density_madau_dickinson", "f", "C"),
         ("stellar_mass_density", "fC", "Q"))),
+    Fn("power_spectrum::halofit_nl", "brahmanda_halofit_nl", "halofit", "ffC", "!f", "Q", MP.halofit_nl),
+    Fn("power_spectrum::angular_power_spectrum_limber", "brahmanda_angular_power_spectrum_limber", "angular", "ifC", "!f", "Q",
+       MP.angular_power_spectrum_limber),
+    Fn("power_spectrum::sachs_wolfe", "brahmanda_sachs_wolfe", "angular", "f", "!f", "B", MB.sachs_wolfe),
+    Fn("power_spectrum::integrated_sachs_wolfe", "brahmanda_integrated_sachs_wolfe", "angular", "ffC", "!f", "C", MB.integrated_sachs_wolfe),
     Fn("morphology::GalaxyProperties::eq", "brahmanda_galaxy_properties_eq", "morphology", "GG", "i", "A",
        lambda a, b: int(all(x == y for x, y in zip(a, b)))),
 ]
@@ -238,6 +243,8 @@ def sigma_edges(filters=False):
     out += [(8.0, z, *planck) for z in (NAN, INF, -1.0, math.nextafter(-1.0, 0.0), -0.5, 1.0, 1100.0, 1e300)]
     out += [(8.0, 0.0, *cosmology(n_s=n)) for n in (-3.0, math.nextafter(-3.0, 0.0), 4.0, math.nextafter(4.0, 5.0), 1.0, NAN)
             if math.isfinite(n)]
+    out += [(r, 0.0, *cosmology(n_s=n)) for r in (0.1, 8.0, 300.0) for n in (*about(-1.5), -2.5, -2.95)]            # R26's steep spectra
+    out += [(1e7, 0.0, *cosmology(n_s=-2.5))]                    # where k_lo is STEEP_K_LO_X/R, and a k_lo of 1e-12 would be felt
     out += [(8.0, 0.0, *cosmology(omega_m=0.0, omega_b=0.0)), (8.0, 0.0, *cosmology(omega_b=0.3)), (8.0, 0.0, *cosmology(sigma_8=1e-300))]
     if filters:
         out = [(*row[:2], *row[2:], f) for row in out for f in (0, 1, 2)]
@@ -249,7 +256,7 @@ def sigma_edges(filters=False):
 def amplitude_edges():
     return [tuple(MC.planck2018()), tuple(MC.wmap9()), cosmology(), cosmology(omega_m=0.0, omega_b=0.0), cosmology(n_s=-3.0),
             cosmology(n_s=math.nextafter(-3.0, 0.0)), cosmology(n_s=4.0), cosmology(n_s=math.nextafter(4.0, 5.0)),
-            cosmology(omega_b=0.3), cosmology(sigma_8=1e-300), cosmology(h=5.0, omega_m=2.0), cosmology(h=0.05),
+            *(cosmology(n_s=n) for n in (*about(-1.5), -2.5, -2.95)), cosmology(omega_b=0.3), cosmology(sigma_8=1e-300), cosmology(h=5.0, omega_m=2.0), cosmology(h=0.05),
             cosmology(h=1e-200)]                                  # Ω_m h² underflows, and σ²(8) is a NaN
 
 
@@ -258,6 +265,57 @@ def linear_edges():
     out = [(k, 0.0, *planck) for k in (NAN, INF, -INF, 0.0, -0.0, -1.0, 5e-324, 1e-300, 1e-5, 0.1, 1e3, 1e300, 1.7976931348623157e308)]
     out += [(0.1, z, *planck) for z in (NAN, -1.0, math.nextafter(-1.0, 0.0), 1.0, 1e300)]
     return out + [(0.1, 0.0, *c) for c in amplitude_edges()[2:]]
+
+
+def halofit_edges():
+    """k and z on both sides of what is refused and at their extremes; the redshifts where the field is linear at 0.01 Mpc/h, on both
+    sides; n_s near −3, where the moments' closed terms are felt; an amplitude past the search's range, and one that is not finite; no matter; and |1 − Ω_m(z)| = 0.01, below which f₁, f₂ and
+    f₃ are 1, on both sides, with dark energy and with curvature."""
+    planck = tuple(MC.planck2018())
+    out = [(k, 0.0, *planck) for k in (NAN, INF, -INF, 0.0, -0.0, -1.0, 5e-324, 1e-300, 1e-4, 0.005, 0.1, 1.0, 10.0, 1e3, 1e100, 1e300)]
+    out += [(1.0, z, *planck) for z in (NAN, INF, -1.0, math.nextafter(-1.0, 0.0), -0.5, 1.0, 6.0, 10.0, 20.0, 25.0, 30.0, 40.0, 200.0, 1e300)]
+    out += [(1.0, 0.0, *cosmology(**c)) for c in (
+        {"omega_m": 0.0, "omega_b": 0.0}, {"n_s": -3.0}, {"n_s": 4.5}, {"n_s": 3.9}, *({"n_s": n} for n in (*about(-1.5), -2.5)), {"n_s": -2.95, "sigma_8": 1.08}, {"n_s": -2.9, "sigma_8": 1.2}, {"n_s": -2.8, "sigma_8": 1.5}, {"sigma_8": 1e-3}, {"sigma_8": 1e4},
+        {"sigma_8": 1e200}, {"omega_m": 1.0}, {"omega_m": 0.98999}, {"omega_m": 0.99001}, {"omega_m": 1.02, "omega_k": -0.02},
+        {"omega_k": 0.7}, {"omega_k": 0.3}, {"w0": -0.9, "wa": 0.3}, {"h": 1e-200})]
+    return out
+
+
+def limber_edges():
+    """l and z_max on both sides of what is refused and at their extremes; n_s on the way to 3, where the integral diverges; no matter;
+    universes that slow down, three of them to the pole's edge; and two that slow down so far that the growth fit meets its pole."""
+    planck = tuple(MC.planck2018())
+    out = [(l, 1.0, *planck) for l in (0, -1, 1, 2, 10, 100, 2000, 2 ** 32 - 1, 2 ** 32, 2 ** 62, -2 ** 63)]
+    out += [(10, z, *planck) for z in (NAN, INF, -INF, 0.0, -0.0, -1.0, 5e-324, 1e-300, 1e-155, 1e-150, 1e-140, 1e-125, 1e-112, 1e-100, 1e-9, 0.1, 6.0, 1100.0, 1e10, 1e60, 1e70, 1e80, 1e100, 1e300)]
+    out += [(0, z, *planck) for z in (NAN, -1.0)]
+    out += [(10, 1.0, *cosmology(**c)) for c in ({"omega_m": 0.0, "omega_b": 0.0}, {"n_s": -3.0}, {"n_s": 2.0}, {"n_s": 2.8}, {"n_s": 2.95},
+                                                 {"n_s": 3.0}, {"n_s": 3.5}, {"n_s": 4.5}, {"h": 1e-200}, {"w0": -0.9, "wa": 0.3},
+                                                 {"sigma_8": 1e-150}, {"sigma_8": 1e-162}, {"sigma_8": 1e-300}, {"sigma_8": 1e-300, "n_s": 3.5})]
+    out += [(2 ** 32 - 1, 1e-100, *planck), (10, 1e-60, *cosmology(n_s=-2.5)), (10 ** 6, 1.0, *cosmology(n_s=-1000.0))]
+    rng = random.Random("limber loitering")
+    out += [T.limber_loitering(rng) for _ in range(10)]
+    out += [(10, 2.0 * z, *c) for z, c in (T.peaked(0.3, 200.0), T.peaked(0.3, 221.0), T.peaked(0.05, 221.0))]
+    poles = []
+    while len(poles) < 2:
+        z, *f = T.loitering(rng)
+        f[2] = 0.1 * f[1]
+        c, top = MC.Cosmology(*f), math.log1p(z)
+        if max(MB.N.div(c.omega_m * math.exp(3 * u), MB.e2_of_z(math.expm1(u), c)) for u in (top * k / 400 for k in range(401))) > 1e3:
+            poles.append((10, z, *f))
+    return out + poles
+
+
+def isw_edges():
+    """Both redshifts on both sides of what is refused, next to each other, and at their extremes; no matter; universes that slow down; and
+    dark energy of each kind."""
+    planck = tuple(MC.planck2018())
+    pairs = [*each((0.5, 2.0), (NAN, INF, -INF, 0.0, -0.0, 5e-324, -5e-324, -1.0, 1e300)), (0.0, 2.0), (0.0, 5e-324), (1.0, 1.0),
+             (1.0, math.nextafter(1.0, 2.0)), (1.0, math.nextafter(1.0, 0.0)), (0.0, 1.0), (1.0, 2.0), (11.0, 11.5), (0.0, 1100.0), (1e10, 1e12)]
+    out = [(*p, *planck) for p in pairs]
+    out += [(0.5, 2.0, *cosmology(**c)) for c in ({"omega_m": 0.0, "omega_b": 0.0}, {"omega_m": 1.0}, {"omega_m": 2.0, "omega_k": -1.5},
+                                                  {"w0": -0.9, "wa": 0.3}, {"w0": -1.5}, {"w0": 0.5, "wa": 1.0}, {"omega_r": 0.01})]
+    rng = random.Random("isw loitering")
+    return out + [T.isw_loitering(rng) for _ in range(40)]
 
 
 # Arguments x = r/r_s whose mass R1's last term changes: just below x = 0.5, about one in a hundred. Found by a search of the
@@ -413,6 +471,10 @@ EDGES = {
     **{f"halo::{n}": halo_edges(True) for n in ("peak_height", "press_schechter_dndlnm", "bias_mo_white", "sheth_tormen_dndlnm",
                                                  "bias_sheth_tormen", "tinker08_dndlnm", "bias_tinker10")},
     **web_edges(),
+    "power_spectrum::halofit_nl": halofit_edges(),
+    "power_spectrum::angular_power_spectrum_limber": limber_edges(),
+    "power_spectrum::sachs_wolfe": [(x,) for x in (0.0, -0.0, 5e-324, 3e-5, 1.0, -1.0, *WILD)],
+    "power_spectrum::integrated_sachs_wolfe": isw_edges(),
     "halo::schechter_smf": schechter_edges(False),
     "halo::schechter_cumulative": schechter_edges(True),
     "halo::halo_abundance": [(m, z, *c) for m, z, c in halo_counts()],
@@ -457,6 +519,12 @@ SAMPLES = {
     "power_spectrum.tophat_window_deriv": lambda r: T.window_x(r),
     "power_spectrum.EhWiggle.new.G": lambda r: (r.choice((r.uniform(0.0, 1.0), T.lg(r, 0.3, 30.0), T.lg(r, 1e-6, 1e6))),),
 }
+
+
+# M6's functions: the truth gate's samplers, fewer rows of the ones whose every row is a thousand transcendentals and more.
+M6 = {f"power_spectrum::{c.name.partition('.')[2]}": (c, n) for n, c in (
+    (n, c) for c in T.CASES for name, n in (("power.halofit_nl", 50), ("power.angular_power_spectrum_limber", 40),
+                                            ("background.sachs_wolfe", 50), ("background.integrated_sachs_wolfe", 150)) if c.name == name)}
 
 
 # The background's functions take three kinds of argument from the truth gate's samplers: a redshift in the past or the
@@ -565,6 +633,10 @@ def draws(fn):
         return web_draws(fn)
     if fn.ins == "":
         return [()]
+    if fn.rust in M6:
+        case, n = M6[fn.rust]
+        rng = random.Random(fn.rust)
+        return [case.sample(rng) for _ in range(n)]
     if fn.rust in POWER:
         rng = random.Random(fn.rust)
         return [POWER[fn.rust].sample(rng) for _ in range(150)]

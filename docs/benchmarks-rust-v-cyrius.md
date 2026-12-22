@@ -29,9 +29,9 @@ Figures are ns per call. "—" is a twin not yet landed. `slow/` is the name of 
 | `Cosmology::power_spectrum_amplitude (cold)` | 36,461 | 424,636 |
 | `linear_power_spectrum` | 106 | 740 |
 | `sigma_r` | 36,444 | 411,355 |
-| `slow/halofit_nl` | 48,391 | — |
-| `slow/angular_power_spectrum_limber` | 10,693 | — |
-| `slow/integrated_sachs_wolfe` | 71.1 | — |
+| `slow/halofit_nl` | 48,391 | 684,652 |
+| `slow/angular_power_spectrum_limber` | 10,693 | 906,062 |
+| `slow/integrated_sachs_wolfe` | 71.1 | 1,110 |
 | `slow/press_schechter_dndlnm` | 80,851 | 824,332 |
 | `slow/tinker08_dndlnm` | 80,797 | 847,460 |
 | `slow/bias_tinker10` | 38,983 | 404,643 |
@@ -97,3 +97,14 @@ busy with other work (load average 5.5); the runs are within 4% of each other.
   cosmologies that loiter.
 - `stellar_mass_density`, 4.9 times, makes the 192 evaluations it did, and works out 12 bends besides.
 
+**M6, the nonlinear spectrum and the angular functions** (`tests/spectra.bcyr`, 2026-12-22, cyrius 6.7.24): on core 2 with the load average
+falling from 5.6 to 5.3; the three runs are within 0.6% of each other, and the floor is 3 ns. All three are slower than 1.0.1.
+
+- `slow/halofit_nl`, 14 times Rust's time, is the search for R_nl: the three moments at each radius it tries, over one table of Δ², an
+  `exp` a node.
+- `slow/angular_power_spectrum_limber`, 85 times, is the dearest ratio in the port. It has 496 nodes, and each works out its own χ by the
+  distances' march: 8,300 evaluations of E² in all. 1.0.1 has 201 nodes and carries χ from one to the next. Its C_l is up to 2.3e-5 off.
+- `slow/integrated_sachs_wolfe`, 16 times, integrates nothing in either. It is 14 transcendentals, correctly rounded, and it is
+  right between neighbouring redshifts, where 1.0.1 is up to 2e-6 off.
+- `Cosmology::power_spectrum_amplitude (cold)`, `sigma_r` and `linear_power_spectrum` were run again after R26, at a load average of 1.5: 422,486,
+  420,018 and 724 ns, against 424,636, 411,355 and 740 before it. An n_s of −1.5 or above costs what it did.

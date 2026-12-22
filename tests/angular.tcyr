@@ -1,0 +1,256 @@
+# angular.tcyr — power_spectrum.rs's own tests of Limber's C_l and the Sachs-Wolfe effects, ported (port plan §6). Each
+# test keeps its scenario. The golden rows of `angular` hold every function to the model bit for bit; these hold the
+# port to 1.0.1's claims, and to what R4 and R12 repaired.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+include "src/angular_data.cyr"
+include "src/angular.cyr"
+
+# C_l for l and z_max, or a NaN where it is refused, so that a check on it fails.
+#must_use
+fn cl(l, z_max: f64, c: *BrahmandaCosmology): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_angular_power_spectrum_limber(&x, l, z_max, c, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# The integrated Sachs-Wolfe effect, the same way.
+#must_use
+fn isw(a: f64, b: f64, c: *BrahmandaCosmology): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_integrated_sachs_wolfe(&x, a, b, c, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# |got/want − 1| < tol: the spec's assert_rel.
+#must_use
+fn near(got: f64, want: f64, tol: f64): i64 {
+    var rel: f64 = f64_abs(got / want - 1.0);
+    return rel < tol;
+}
+
+# rust src/power_spectrum.rs: test_angular_power_spectrum_positive, test_angular_power_spectrum_decreases_with_l
+# rust src/power_spectrum.rs: test_dark_energy_invalid
+fn test_limber() {
+    test_group("C_l");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var c10: f64 = cl(10, 1.0, &c);
+    var c1000: f64 = cl(1000, 1.0, &c);
+    assert(c10 > 0.0, "it is positive");
+    assert(c10 > c1000, "C_10 > C_1000");
+    var x: f64 = 7.0;
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(brahmanda_dark_energy_eos(&x, -2.0, &c, 0), bad, "w(−2) is refused");
+    assert_eq(brahmanda_hubble_parameter_ratio(&x, -2.0, &c, 0), bad, "E(−2) is refused");
+    assert_eq(brahmanda_comoving_distance(&x, -1.0, &c, 0), bad, "χ(−1) is refused");
+    assert_eq(brahmanda_angular_power_spectrum_limber(&x, 0, 1.0, &c, 0), bad, "l = 0 is refused");
+    assert_eq(brahmanda_angular_power_spectrum_limber(&x, -1, 1.0, &c, 0), bad, "... and l < 0");
+    assert_eq(brahmanda_angular_power_spectrum_limber(&x, 4294967296, 1.0, &c, 0), bad, "... and one past u32's range");
+    assert_eq(brahmanda_angular_power_spectrum_limber(&x, 10, 0.0, &c, 0), bad, "z_max = 0 is refused");
+    assert(x == 7.0, "and a refusal writes nothing");
+    e = brahmanda_angular_power_spectrum_limber(&x, 4294967295, 1.0, &c, 0);
+    assert(e == BRAHMANDA_ERR_NONE && x > 0.0, "the last l there is has a value");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_limber_normalized
+fn test_limber_normalized() {
+    test_group("C_l ∝ σ₈²");
+    var c1: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c1);
+    var c2: BrahmandaCosmology;
+    e = brahmanda_cosmology_new(&c2, c1.h, c1.omega_m, c1.omega_b, c1.omega_k, c1.omega_r, c1.n_s, 1.622, -1.0, 0.0,
+      c1.t_cmb, 0);
+    var a: f64 = cl(100, 1.0, &c1);
+    var b: f64 = cl(100, 1.0, &c2);
+    assert(near(b / a, 4.0, 0.00000000000001), "twice σ₈ is four times C_l (1.0.1's test: to 1e-6)");
+    return 0;
+}
+
+# dC_l/dt χ_max² at z = z_max t² from the public functions alone: 1.0.1's closure in its test.
+#must_use
+fn direct_f(t: f64, z_max: f64, l_half: f64, c: *BrahmandaCosmology): f64 {
+    if (t == 0.0) { return 0.0; }
+    var z: f64 = z_max * t * t;
+    var chi: f64 = 0.0;
+    var p: f64 = 0.0;
+    var ez: f64 = 0.0;
+    var e = brahmanda_comoving_distance(&chi, z, c, 0);
+    e = e | brahmanda_linear_power_spectrum(&p, l_half / chi / c.h, z, c, 0);
+    e = e | brahmanda_hubble_parameter_ratio(&ez, z, c, 0);
+    if (e != 0) { return 0.0 / 0.0; }
+    return p / (c.h * c.h * c.h) / (chi * chi) * _BRAHMANDA_C_KM_S / (100.0 * c.h) / ez * 2.0 * z_max * t;
+}
+
+# rust src/power_spectrum.rs: test_limber_matches_direct_quadrature
+fn test_limber_direct() {
+    test_group("C_l against Simpson's rule on the public functions");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var z_max: f64 = 1.0;
+    var chi_max: f64 = 0.0;
+    e = brahmanda_comoving_distance(&chi_max, z_max, &c, 0);
+    var sum: f64 = 0.0;
+    var k = 0;
+    while (k <= 800) {
+        var kf: f64 = f64_from(k);
+        var w: f64 = 2.0;
+        if ((k & 1) == 1) { w = 4.0; }
+        if (k == 0 || k == 800) { w = 1.0; }
+        var f: f64 = direct_f(kf / 800.0, z_max, 50.5, &c);
+        sum = sum + w * f;
+        k = k + 1;
+    }
+    var direct: f64 = sum / 2400.0 / (chi_max * chi_max);
+    var got: f64 = cl(50, z_max, &c);
+    assert(near(got, direct, 0.000001), "l = 50, z_max = 1");
+    return 0;
+}
+
+# R12: 1.0.1 was off by 2.3e-5 at l = 1; and what the port refuses that 1.0.1 gave a number for (ADR 003).
+fn test_limber_reference() {
+    test_group("C_l against the truth");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var x: f64 = cl(10, 1.0, &c);
+    assert(near(x, 0.000032197013339484624, 0.00000000000001), "l = 10, z_max = 1");
+    x = cl(1000, 1.0, &c);
+    assert(near(x, 0.000000016337022443939447, 0.00000000000001), "l = 1000, z_max = 1");
+    var far: f64 = _brahmanda_powf(10.0, 75.0);
+    x = cl(10, far, &c);
+    assert(near(x, 0.0000018680322723602962, 0.00000000000001), "z_max = 1e75, where D² underflows at the first nodes");
+    var tiny: f64 = _brahmanda_powf(10.0, -112.0);
+    x = cl(10, tiny, &c);
+    assert(near(x, 0.0445014747521427, 0.00000000000001), "z_max = 1e-112, where P(k) underflows (1.0.1: 0)");
+    var out: f64 = 7.0;
+    tiny = _brahmanda_powf(10.0, -150.0);
+    e = brahmanda_angular_power_spectrum_limber(&out, 10, tiny, &c, 0);
+    assert(e == BRAHMANDA_ERR_COMPUTATION && out == 7.0, "z_max = 1e-150, where T(k) does, is refused");
+    var faint: BrahmandaCosmology;
+    tiny = _brahmanda_powf(10.0, -170.0);
+    e = brahmanda_cosmology_new(&faint, 0.7, 0.3, 0.04, 0.0, 0.0, 0.96, tiny, -1.0, 0.0, 2.7, 0);
+    e = brahmanda_angular_power_spectrum_limber(&out, 10, 1.0, &faint, 0);
+    assert(e == BRAHMANDA_ERR_NONE && out == 0.0, "σ₈ = 1e-170: A_s is 0, and so is C_l, as in 1.0.1");
+    var steep: BrahmandaCosmology;
+    e = brahmanda_cosmology_new(&steep, 0.7, 0.3, 0.04, 0.0, 0.0, 3.5, 0.8, -1.0, 0.0, 2.7, 0);
+    out = 7.0;
+    e = brahmanda_angular_power_spectrum_limber(&out, 10, 1.0, &steep, 0);
+    assert(e == BRAHMANDA_ERR_COMPUTATION && out == 7.0, "n_s = 3.5: the integral diverges");
+    var slow: BrahmandaCosmology;
+    e = brahmanda_cosmology_new(&slow, 0.7, 0.3, 0.03, -1.0126, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7, 0);
+    var err: BrahmandaError;
+    brahmanda_error_init(&err, 0);
+    e = brahmanda_angular_power_spectrum_limber(&out, 10, 3.0, &slow, &err);
+    var least: f64 = 0.0;
+    var seen = brahmanda_hubble_parameter_ratio(&least, 1.25, &slow, 0);
+    assert(seen == 0 && least < 0.1, "a universe that all but stops at z = 1.25");
+    assert(e == BRAHMANDA_ERR_COMPUTATION && out == 7.0, "the growth fit has a pole there");
+    var said: BrahmandaBuf;
+    brahmanda_buf_init(&said, 0);
+    seen = brahmanda_error_display(&err, &said) | _brahmanda_buf_append(&said, "", 1, 1);
+    assert_streq(said.ptr, "computation error: angular_power_spectrum_limber: the growth fit has a pole below z_max",
+      "and the message says so");
+    brahmanda_buf_drop(&said);
+    brahmanda_error_drop(&err);
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_sachs_wolfe_scaling
+fn test_sachs_wolfe() {
+    test_group("the Sachs-Wolfe effect");
+    var x: f64 = 0.0;
+    var e = brahmanda_sachs_wolfe(&x, 0.00003, 0);
+    assert(e == 0 && f64_abs(x - 0.00001) < 0.000000000000001, "ΔT/T = Φ/3");
+    assert_eq(brahmanda_sachs_wolfe(&x, 0.0 / 0.0, 0), BRAHMANDA_ERR_NON_FINITE, "a NaN is refused");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_isw_lcdm_nonzero, test_isw_eds_negligible, test_isw_invalid
+fn test_isw() {
+    test_group("the integrated Sachs-Wolfe effect");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var x: f64 = isw(0.0, 2.0, &c);
+    assert(f64_abs(x) > 0.000001, "it is not zero in ΛCDM");
+    var eds: BrahmandaCosmology;
+    e = brahmanda_cosmology_new(&eds, 0.674, 0.999, 0.049, 0.0, 0.0, 0.965, 0.811, -1.0, 0.0, 2.725, 0);
+    x = isw(0.0, 2.0, &eds);
+    assert(f64_abs(x) < 0.01, "and nearly zero in Einstein–de Sitter");
+    e = brahmanda_cosmology_new(&eds, 0.674, 1.0, 0.049, 0.0, 0.0, 0.965, 0.811, -1.0, 0.0, 2.725, 0);
+    x = isw(0.0, 2.0, &eds);
+    assert(x == 0.0, "for matter alone it is 0");
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    var out: f64 = 7.0;
+    assert_eq(brahmanda_integrated_sachs_wolfe(&out, -1.0, 2.0, &c, 0), bad, "z_min < 0 is refused");
+    assert_eq(brahmanda_integrated_sachs_wolfe(&out, 2.0, 1.0, &c, 0), bad, "a range backwards is refused");
+    assert_eq(brahmanda_integrated_sachs_wolfe(&out, 1.0, 1.0, &c, 0), bad, "... and an empty one");
+    assert(out == 7.0, "and a refusal writes nothing");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_isw_closed_form
+fn test_isw_closed_form() {
+    test_group("the integrated Sachs-Wolfe effect is the change of Φ");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var x: f64 = isw(0.0, 2.0, &c);
+    var d2: f64 = 0.0;
+    e = brahmanda_growth_factor_w(&d2, 2.0, &c, 0);
+    assert(near(x, 2.0 * (1.0 - 3.0 * d2), 0.000000000001), "2(1 − 3D(2))");
+    assert(near(x, -0.5053803017400659, 0.00000000000001), "and it is the truth's");
+    assert(x < 0.0, "ΛCDM's potentials decay");
+    var a: f64 = isw(0.0, 1.0, &c);
+    var b: f64 = isw(1.0, 2.0, &c);
+    assert(near(a + b, x, 0.000000000001), "adjacent ranges add");
+    return 0;
+}
+
+# R4: between neighbouring redshifts the difference of two potentials cancels; the port's closed form does not.
+fn test_isw_narrow() {
+    test_group("the effect between neighbouring redshifts");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var f: f64 = 0.0;
+    var d: f64 = 0.0;
+    e = brahmanda_growth_rate(&f, 1.0, &c, 0) | brahmanda_growth_factor_w(&d, 1.0, &c, 0);
+    var step: f64 = 1.0 / 1099511627776.0;
+    var x: f64 = isw(1.0, 1.0 + step, &c);
+    # dΦ/dz = (1 − f) D/D(0).
+    assert(near(x, -2.0 * (1.0 - f) * d * step, 0.00000000001), "over 2^-40 it is −2 Φ′ Δz");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    test_limber();
+    test_limber_normalized();
+    test_limber_direct();
+    test_limber_reference();
+    test_sachs_wolfe();
+    test_isw();
+    test_isw_closed_form();
+    test_isw_narrow();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

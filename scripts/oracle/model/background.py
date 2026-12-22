@@ -184,18 +184,27 @@ def log_bend(a, c):
     return abs(q - p * p), abs(t - 3.0 * p * q + 2.0 * p * p * p)
 
 
+def march_width(a, stretch, c, cap):
+    """The width of a march's panel that starts at the scale factor a: `cap`, halved until ln E² bends by no more than MARCH_BEND over it.
+    `stretch` is d ln(1 + z) over the march's own variable there."""
+    l2, l3 = log_bend(a, c)
+    w = cap
+    while w > MARCH_FLOOR:
+        u = w * stretch
+        if not (l2 * u * u > MARCH_BEND or l3 * u * u * u > MARCH_BEND):
+            break
+        w *= 0.5
+    return w
+
+
 def march(f, a0, c, end, cap=MARCH_CAP):
     """R25: ∫₀^end f(t) dt over t = ln((1 + z′)/(1 + z)), from the scale factor a0 = 1/(1 + z) down, for an f made of 1/E: hisab's rule in
-    panels that march up from t = 0, each `cap` wide, halved until ln E² bends by no more than MARCH_BEND over it. The rule's error is
-    set by how near E²'s zeros come in the complex plane: a cosmology whose E² dips towards 0 inside the range has a pair of them
-    beside it, and the bend sees them coming. It ends at `end`, which may be infinite, at a panel that does not change the sum, or at
-    a sum that is not finite."""
+    panels that march up from t = 0, each as wide as march_width allows. The rule's error is set by how near E²'s zeros come in the
+    complex plane: a cosmology whose E² dips towards 0 inside the range has a pair of them beside it, and the bend sees them coming.
+    It ends at `end`, which may be infinite, at a panel that does not change the sum, or at a sum that is not finite."""
     total = t = 0.0
     while True:
-        l2, l3 = log_bend(a0 * N.exp(-t), c)
-        w = cap
-        while w > MARCH_FLOOR and (l2 * w * w > MARCH_BEND or l3 * w * w * w > MARCH_BEND):
-            w *= 0.5
+        w = march_width(a0 * N.exp(-t), 1.0, c, cap)
         last = not w < end - t
         hi = end if last else t + w
         new = total + gauss_legendre(f, t, hi, 1)
@@ -294,34 +303,27 @@ def age_of_universe(z, c, old=False):
 
 # ── the Sachs-Wolfe effects (R4) ────────────────────────────────────────────────────────────────────────────────────
 
-ISW_WIDTH = 0.75                # R4: hisab's rule over ln(1 + z), panels no wider than this (P4)
-
-
 def sachs_wolfe(phi):
     N.require_finite(phi, "sachs_wolfe")
     return N.ensure_finite(phi / 3.0, "sachs_wolfe")
 
 
-def _one_minus_f(z, c):
-    """1 − f(z) = −(d ln x/d ln a)(1 − x g′/g), from growth_rate's closed form (R3), with no cancellation where f is near 1."""
+def _potential_parts(z, c):
+    """(1 + z, q = ρ_DE(z)/ρ_DE(0)/(1 + z)³, x = Ω_m(z)), with x = 1/(1 + y), y = (Ω_r(1 + z) + Ω_k/(1 + z) + Ω_DE q)/Ω_m."""
     opz = 1.0 + z
-    opz2 = opz * opz
-    de = de_density_ratio(z, c)
-    r4, m3, k2 = c.omega_r * opz2 * opz2, c.omega_m * opz2 * opz, c.omega_k * opz2
-    l0 = c.omega_lambda * de
-    e2 = r4 + m3 + k2 + l0
-    w = c.w0 + c.wa * z / opz
-    x = N.div(m3, e2)
-    dlnx = N.div(r4 - k2 + 3.0 * w * l0, e2)
-    g = cpt92_den(x, 1.0 - x)
-    dg = 4.0 / 7.0 * N.powf(x, -3.0 / 7.0) + 1.5 - (1.0 + 2.0 * x) / 140.0
-    return -dlnx * (1.0 - N.div(x * dg, g))
+    q = N.powf(opz, 3.0 * (c.w0 + c.wa)) * N.exp(-3.0 * c.wa * z / opz)
+    y = N.div(c.omega_r * opz + c.omega_k / opz + c.omega_lambda * q, c.omega_m)
+    return opz, q, N.div(1.0, 1.0 + y)
 
 
 def integrated_sachs_wolfe(z_min, z_max, c, old=False):
-    """2[Φ(z_min) − Φ(z_max)], Φ(z) = (1 + z) D(z)/D(0). R4: the difference cancels between neighbouring redshifts and where Φ is
-    flat (radiation gives it a turning point near z ≈ 11), so it is −2∫ Φ′ dz with Φ′ = Φ(1 − f)/(1 + z), over u = ln(1 + z):
-    2∫ Φ(z) (−(1 − f)) … , each factor without cancellation."""
+    """2[Φ(z_min) − Φ(z_max)], Φ(z) = (1 + z) D(z)/D(0). R4: the difference cancels between neighbouring redshifts and where Φ is flat
+    (radiation gives it a turning point near z ≈ 11). With x = Ω_m(z), Φ is (x/g(x))/(x₀/g(x₀)), g CPT92's denominator (R20), so the
+    difference is (x₁g₂ − x₂g₁)/(g₁g₂), whose numerator is two terms of one sign:
+
+        x₁x₂^(4/7) (1 − (x₂/x₁)^(3/7)) + (x₁ − x₂)(2 + x₁x₂)/140,
+
+    and x₁ − x₂ = x₁x₂ Δy, Δy from the differences of y's own terms (M6)."""
     N.require_finite(z_min, "integrated_sachs_wolfe")
     N.require_finite(z_max, "integrated_sachs_wolfe")
     if z_min < 0.0 or z_max <= z_min:
@@ -330,11 +332,17 @@ def integrated_sachs_wolfe(z_min, z_max, c, old=False):
         g0 = growth_w_unnorm(0.0, c, cpt92_den_101)
         phi = lambda z: (1.0 + z) * growth_w_unnorm(z, c, cpt92_den_101) / g0  # noqa: E731
         return N.ensure_finite(2.0 * (phi(z_min) - phi(z_max)), "integrated_sachs_wolfe")
-    g0 = growth_w_unnorm(0.0, c)
-
-    def f(u):
-        z = N.exp_m1(u)
-        return (1.0 + z) * growth_w_unnorm(z, c) / g0 * _one_minus_f(z, c)
-    u_lo, u_hi = N.ln_1p(z_min), N.ln_1p(z_max)
-    panels = max(1, int(N.ceil((u_hi - u_lo) / ISW_WIDTH)))
-    return N.ensure_finite(-2.0 * gauss_legendre(f, u_lo, u_hi, panels), "integrated_sachs_wolfe")
+    o1, q1, x1 = _potential_parts(z_min, c)
+    o2, _, x2 = _potential_parts(z_max, c)
+    _, _, x0 = _potential_parts(0.0, c)
+    dz = z_max - z_min
+    da = dz / o1 / o2                                                # 1/(1 + z_min) − 1/(1 + z_max)
+    dq = q1 * N.exp_m1(3.0 * (c.w0 + c.wa) * N.ln_1p(dz / o1) - 3.0 * c.wa * da)
+    dy = N.div(c.omega_r * dz - c.omega_k * da + c.omega_lambda * dq, c.omega_m)
+    if dy >= 0.0:
+        ln_ratio = N.ln_1p(dy * x1)                                  # ln(x₁/x₂), from whichever side does not cancel
+    else:
+        ln_ratio = -N.ln_1p(-dy * x2)
+    top = -x1 * N.powf(x2, 4.0 / 7.0) * N.exp_m1(-(3.0 / 7.0) * ln_ratio) + dy * x1 * x2 * (2.0 + x1 * x2) / 140.0
+    g0, g1, g2 = cpt92_den(x0, 1.0 - x0), cpt92_den(x1, 1.0 - x1), cpt92_den(x2, 1.0 - x2)
+    return N.ensure_finite(2.0 * N.div(N.div(N.div(top, g1), g2) * g0, x0), "integrated_sachs_wolfe")

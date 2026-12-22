@@ -60,6 +60,10 @@ modules = [
     "src/cosmic_web.cyr",
     "src/morphology_data.cyr",
     "src/morphology.cyr",
+    "src/halofit_data.cyr",
+    "src/halofit.cyr",
+    "src/angular_data.cyr",
+    "src/angular.cyr",
 ]
 
 # [features]: none. The Rust crate's `std` and `full` have no meaning here, and `logging` is -D BRAHMANDA_LOGGING (D6).

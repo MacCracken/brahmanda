@@ -147,10 +147,23 @@ fn _brahmanda_panels(needed: f64, width: f64): i64 {
     return 1;
 }
 
+# k_lo, below which σ² is its closed leading term: lower for a steep spectrum, for which that term is much of the whole
+# and T(k) has to be 1 to the last place (R26).
+#must_use
+fn _brahmanda_k_lo(r: f64, n_s: f64): f64 {
+    var k: f64 = 0.0;
+    if (n_s < _BRAHMANDA_STEEP_BELOW) {
+        k = _brahmanda_min(_BRAHMANDA_STEEP_K_LO_Q, _BRAHMANDA_STEEP_K_LO_X / r);
+    } else {
+        k = _brahmanda_min(_BRAHMANDA_SIGMA_K_LO_Q, _BRAHMANDA_SIGMA_K_LO_X / r);
+    }
+    return k;
+}
+
 # The part from 0 to X1/R: the leading term below k_lo, whose weight goes as x^power, then the rule over ln k.
 #must_use
 fn _brahmanda_sigma_low(p: *BrahmandaSigmaParts, power: f64): f64 {
-    var k_lo: f64 = _brahmanda_min(_BRAHMANDA_SIGMA_K_LO_Q, _BRAHMANDA_SIGMA_K_LO_X / p.r);
+    var k_lo: f64 = _brahmanda_k_lo(p.r, p.n_s);
     var u_lo: f64 = _brahmanda_ln(k_lo);
     var u_hi: f64 = _brahmanda_ln(_BRAHMANDA_SIGMA_X1 / p.r);
     var d: f64 = _brahmanda_delta2_raw(u_lo, p.n_s, p.tf);
@@ -213,7 +226,7 @@ fn _brahmanda_sigma2_unnormalized(out, r: f64, c: *BrahmandaCosmology, filter, e
     var n_s: f64 = c.n_s;
     var value: f64 = 0.0;
     if (filter == BRAHMANDA_FILTER_FUNCTION_SHARP_K || filter == BRAHMANDA_FILTER_FUNCTION_GAUSSIAN) {
-        var k_lo: f64 = _brahmanda_min(_BRAHMANDA_SIGMA_K_LO_Q, _BRAHMANDA_SIGMA_K_LO_X / r);
+        var k_lo: f64 = _brahmanda_k_lo(r, n_s);
         var u_lo: f64 = _brahmanda_ln(k_lo);
         var top: f64 = 1.0 / r;              # k_lo is at most K_LO_X/R, always below it
         var f = &_brahmanda_sigma_sharp_f;

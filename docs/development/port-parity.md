@@ -352,6 +352,48 @@ halos from 1e8 M☉ to 1e16 and z = 0 to 20 in cosmologies drawn as the gate dra
 - **An example**: Ω_m = 0.05, Ω_k = −0.274391, h = 0.7. χ(10) is 95,519.907 Mpc; 1.0.1 gives 95,413.302, and M2's panels gave
   91,380.025, 4.3% low.
 
+**M6: Limber, the integrated Sachs-Wolfe effect, Halofit's moments, and steep spectra (2026-12-22).** P4 had chosen these rules on a few
+rows. Swept over more cosmologies (`scripts/probes/m6_meshes.py`, about a minute), two of the three failed. The figures are the rules' own
+errors in units of 2^-53, for loitering cosmologies times the least share E² has of its terms:
+
+  | What | Rows | P4's rule, worst | 2.0.0's, worst |
+  |---|---:|---|---|
+  | Limber (R12), drawn | 117 | 1.4e12 | 12 |
+  | Limber, loitering | 50 | 3.4e12 | 3.3 |
+  | Limber, Ω_m(z) peaking at 200 | 24 | 1.9e10 | 1.4 |
+  | the integrated Sachs-Wolfe effect (R4), loitering | 72 | 8.8e18 | 3.5 |
+  | Halofit's moments (R23), drawn | 144 | 6, on 92 panels | 10, on 46 |
+
+- **The integrated Sachs-Wolfe effect** is a closed form now. On the drawn rows it passes 16 of these raw units 15 times in 144, P4's
+  integral 70 times. Eleven of the 15 have z_max = 1.7e-316, where the value is a denormal number; in the others the inputs cancel. The
+  truth gate, which allows for both, has it at 3.9 on 399 rows and 1.6 on 198 that loiter.
+- **Limber's C_l** is at 2.3 in the truth gate on 24 drawn rows, a z_max of down to 1e-120 among them, and at 0.7 on 24 that loiter; a quarter of
+  the second kind have Ω_m(z) peaking between 150 and 221, next to the growth fit's pole at 222.8. With Ω_m(z) peaking at 221, the march that
+  leaves the pole out of its bend is 1.4e12 units off, and this one 119, at a depth where one ulp of an input is worth more. The truth takes 1 or
+  2 s a row in place of over a minute, and its 24-point rule agrees with its 32-point one to 1e-41.
+- **The `__float128` reference** still agrees with every truth, to 7.4e-30 at worst, over 354 rows. Against it M6's rules are 3.8 ulps off at
+  most for the integrated Sachs-Wolfe effect (20 rows) and 7.8 for C_l (3 rows), and 11 for the three moments (20 rows each).
+- **Found while testing the port**: the march first ended at the first panel that did not change the sum, even a sum of 0. From z_max = 1e70
+  up D² underflows at the first nodes, so C_l came out as 0. The march now needs a sum before it may end. 1.0.1 gives
+  2.2e-131 at z_max = 1e70, for l = 10, where C_l is 1.6e-6.
+- **Found on a last read of the port**: that rule left nothing to end a sum that is 0 throughout, so the march ran on to a NaN. A σ₈ below
+  1e-162, whose A_s is 0, was refused where 1.0.1 rightly gives 0; and so was a z_max under 1e-108, where P(k) underflows. A_s now
+  comes in at the end, and T(k)/(χ χ_max) twice in place of P(k)/χ², so the integrand has C_l's own size. C_l is right down to a z_max of
+  1e-140, 5 units at worst on 8 rows against the truth, where 1.0.1 gives 0 from 1e-112 down. Below that k² overflows, so T(k) is
+  0, and at 1e-155 a value would be 35% off: C_l is refused.
+- **R26, steep spectra**: a planted fault that no row caught led to n_s near −3, which the truth gate had never drawn: its n_s began at −1.
+  A_s, σ(R) and Halofit's moments were past K from n_s ≈ −2.1 down:
+
+  | n_s | A_s, before → after | σ(100), before → after |
+  |---:|---|---|
+  | −2.0 | 4.3 → 0.8 | 3.6 → 0.2 |
+  | −2.3 | 275 → 0.6 | 138 → 1.5 |
+  | −2.5 | 3.5e3 → 1.3 | 1.8e3 → 0.2 |
+  | −2.8 | 1.5e5 → 0.5 | 7.6e4 → 1.4 |
+
+  Five new cases, 1.6 at worst, hold it. The truth's own integral stops converging at n_s ≈ −2.9, so from there to −3 Halofit's moments
+  are held to a longer and finer mesh instead: 2 units at n_s = −2.99. For n_s of −1.5 and above, no bit of A_s or σ(R) has moved.
+
 ## P5 — 1.x JSON documents read back (2026-12-21, bayan 1.11.7 in cyrius 6.7.24)
 
 `scripts/probes/p5_json.py`, with the model's serde_json text of each type (`scripts/oracle/model/jsontext.py`):

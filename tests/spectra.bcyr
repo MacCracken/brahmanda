@@ -1,0 +1,77 @@
+# spectra.bcyr — the twins of 1.0.1's criterion benches of Halofit, Limber's C_l and the integrated Sachs-Wolfe effect
+# (port plan §8), each called as criterion called it, with A_s already kept: Δ²_NL(1, 0), C_100 to z = 1, and the effect
+# from z = 0 to 2. docs/benchmarks-rust-v-cyrius.md reads them against a floor, the same loop with no call.
+# rust benches/benchmarks.rs: slow/halofit_nl, slow/angular_power_spectrum_limber, slow/integrated_sachs_wolfe
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+include "src/halofit_data.cyr"
+include "src/halofit.cyr"
+include "src/angular_data.cyr"
+include "src/angular.cyr"
+
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var sink = 0;
+var args: f64[2];         # the arguments, read from memory as black_box makes criterion's
+var l_arg = 100;
+
+# One call of bench `which`: 0 the floor, 1 Δ²_NL(k, z), 2 C_l to z_max, 3 the effect between two redshifts.
+fn call(which, c: *BrahmandaCosmology): i64 {
+    var x: f64 = 0.0;
+    if (which == 1) { return brahmanda_halofit_nl(&x, args[0], args[1], c, 0) ^ load64(&x); }
+    if (which == 2) { return brahmanda_angular_power_spectrum_limber(&x, l_arg, args[1], c, 0) ^ load64(&x); }
+    if (which == 3) { return brahmanda_integrated_sachs_wolfe(&x, args[0], args[1], c, 0) ^ load64(&x); }
+    return load64(&x);
+}
+
+# Times WINDOWS windows of `calls` calls of bench `which` at two arguments.
+fn measure(name, which, a: f64, z: f64, c: *BrahmandaCosmology, calls) {
+    args[0] = a;
+    args[1] = z;
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            sink = sink ^ call(which, c);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls);
+        w = w + 1;
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Times the floor, then each twin at criterion's arguments; the two integrals take fewer calls.
+fn main(): i64 {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var a_s: f64 = brahmanda_cosmology_power_spectrum_amplitude(&c);
+    measure("spectra_floor", 0, 1.0, 0.0, &c, 16384);
+    measure("slow/halofit_nl", 1, 1.0, 0.0, &c, 32);
+    measure("slow/angular_power_spectrum_limber", 2, 0.0, 1.0, &c, 4);
+    measure("slow/integrated_sachs_wolfe", 3, 0.0, 2.0, &c, 16384);
+    return e ^ (a_s != a_s);
+}
+
+var r = main();
+sys_exit_group(r);

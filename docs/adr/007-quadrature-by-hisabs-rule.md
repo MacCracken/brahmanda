@@ -52,15 +52,15 @@ value, without the input spread: the strictest figure. Then the truth gate holds
 | lookback time (R8, R25) | u = ln(1 + z) | the same | the same | the truth gate's 0.89, and 0.33 where it loiters |
 | age (R9, R25) | t = ln((1 + z′)/(1 + z)) | the same march, to the first panel that does not change the sum; dark energy alone to t = 40, and then its closed tail | 496 at Planck's z = 0 | 10 units over the drawn cosmologies, 0.6 where they loiter. P4's graded mesh over √a, 912 evaluations, reaches 2.4e4 and 2.2e10 |
 
-| σ²(R), top hat (R5) | u = ln k below kR = 4; s = ln(x/4) for the window's smooth tail; x for its oscillating tail | a closed leading term below k_lo = min(1e-7, 1e-6/R); ln k panels no wider than 1; the smooth tail past the turnover and 45/(5 − n_s) e-folds more, panels no wider than 1; 48 half periods, one panel each, the partial sums averaged 24 times | about 1,200 | each part within a few ulp of the whole, over 60 rows (`scripts/probes/p4_sigma.py`). The low range's 15–26 ulp at worst come from evaluating T(k), not from the rule |
+| σ²(R), top hat (R5) | u = ln k below kR = 4; s = ln(x/4) for the window's smooth tail; x for its oscillating tail | a closed leading term below k_lo = min(1e-7, 1e-6/R), or min(1e-12, 1e-9/R) for n_s below −1.5 (R26); ln k panels no wider than 1; the smooth tail past the turnover and 45/(5 − n_s) e-folds more, panels no wider than 1; 48 half periods, one panel each, the partial sums averaged 24 times | about 1,200 | each part within a few ulp of the whole, over 60 rows (`scripts/probes/p4_sigma.py`). The low range's 15–26 ulp at worst come from evaluating T(k), not from the rule |
 | d σ²/d ln R (R6) | the same | the same, with the slope's weight | about 1,200 | 3.8 ulp from its oscillating tail |
 | σ², Gaussian and sharp k | u = ln k | the closed leading term, then panels no wider than 1, to x = 6.5 (Gaussian) or 1 (sharp k) | under 400 | the truth gate's 4.4 |
 | Schechter's count (R11) | u = ln x below x = 1; x above | panels no wider than 0.75 in u and 3 in x, to 50 past max(x_min, 1, α + 1) | under 300 | the truth gate's 1.5 |
 
 | the stellar mass density (R10) | u = ln((1 + z′)/(1 + z)), from 0 | panels no wider than 0.2 to z = 10, 12 of them from z = 0 | 192 | the truth gate's 1.3 on 316 rows (M5). P4's 8 uniform panels in z reach 76 there, and 1.4e4 units of 2^-53 where E² nearly vanishes just below z = 0, for Ω_m above about 1.5 (`scripts/probes/m5_meshes.py`) |
-| the integrated Sachs-Wolfe effect (R4) | ln(1 + z) | panels no wider than 0.75 | 16 and up | 2.8 |
-| Halofit's Gaussian moments (R23) | ln k | a closed leading term below k_lo, then panels no wider than 0.25 up to kR = 7.5 | about 1,100 a moment and radius | 2.6 for `halofit_nl` |
-| Limber's C_l (R12) | t, with z = z_max t² | the age's graded mesh, each node's χ by the distances' rule | 912, and each node's χ | 0.74, on 3 rows |
+| the integrated Sachs-Wolfe effect (R4) | — | none: a closed form since M6, below | 0 | the truth gate's 3.9. P4's rule, ln(1 + z) in panels no wider than 0.75, is past 16 on 70 of 144 drawn rows, and by up to 1e18 where a cosmology loiters (`scripts/probes/m6_meshes.py`) |
+| Halofit's Gaussian moments (R23) | u = ln k | a closed leading term below u = −22, or −30 for n_s below −1.5 (R26), then panels of exactly 0.5 to the first end past kR = 7.5 | up to 928 of Δ² a call, whatever the radii; as many of e^(−y²) a radius | 10 units of 2^-53 over 144 moments, as at 0.75; panels of 1 reach 1.3e3 (`scripts/probes/m6_meshes.py`). The truth gate's 2.6 for `halofit_nl` |
+| Limber's C_l (R12) | s = ln(z_max/z), from 0 | the distances' march, to the first panel that does not change the sum; the bend is that of E² − Ω_m(1 + z)³/x*, below; each node's χ by the distances' rule | about 610, and each node's χ | 12 units of 2^-53 over 117 drawn rows, and 3.3 over the dip's depth for 50 that loiter (`scripts/probes/m6_meshes.py`). P4's graded mesh over √(z/z_max), 912 evaluations, reaches 1.4e12 and 3.4e12 |
 | SHAM's halo abundance (R24) | t = ln(M/M_h) | a march from t = 0: each panel 10 e-folds of the mass function's decay where it starts, 1 + (\|d ln σ/d ln R\|/3)(ν² − 1), and no wider than 2; to the first panel that does not change the sum | about 100 mass functions | the truth gate's 0.76, on 7 rows; the march's own error is within the rounding of its mass functions up to 18 e-folds and a cap of 3, and 1e4 times that at a cap of 3.5 (`scripts/probes/m4_sham.py`) |
 
 **Why the march follows E² (R25).** The Gauss rule's error on a panel is set by the nearest singularity of the integrand in the complex plane,
@@ -73,6 +73,20 @@ a bend of 1 reaches 22 units over the dip's depth.
 
 **Why the terms are a²E²'s.** E²'s radiation overflows from z = 1e77 on, where the age would be 0, and a⁴E²'s dark energy underflows there,
 where a universe with a trace of matter would have no finite age. a²E²'s stay in range to z = 1e154.
+
+**Why the integrated Sachs-Wolfe effect needs no rule (R4).** Φ(z) = (1 + z)D(z)/D(0) depends on z through x = Ω_m(z) alone: it is
+x/g(x) over its value today, g being CPT92's denominator. So Φ₁ − Φ₂ is (x₁g₂ − x₂g₁)/(g₁g₂) over today's, and the numerator is
+x₁x₂^(4/7)(1 − (x₂/x₁)^(3/7)) + (x₁ − x₂)(2 + x₁x₂)/140, whose terms have one sign. With x = 1/(1 + y), x₁ − x₂ is x₁x₂ Δy, and Δy
+comes from the differences of y's own terms, each worked out by `log1p` and `expm1`. Nothing cancels but what the inputs make cancel.
+
+**Why a steep spectrum starts lower (R26).** Δ² goes as k^(3+n_s), so for n_s near −3 the part of σ² below any k_lo is most of it. The closed
+term takes T(k) for 1 there, and it is 1 − 440 q²; at P4's k_lo that is 2e-10 off for a share of the whole that no longer vanishes.
+P4 drew n_s from −1 up, where the share does. The rule was past K = 16 below n_s ≈ −2.1, and 3e-11 off, relative, at −2.85.
+
+**Why Limber's bend leaves out some of the matter (R12).** D² has its own singularity, a double pole where Ω_m(z) = x* = 222.8 and
+CPT92's denominator is 0. It is where E² − Ω_m(1 + z)³/x* is 0, which is nearer than E²'s zeros. With Ω_m(z) peaking at 221, short of
+the pole, E²'s own bend leaves C_l 8e-3 off, relative, and this one 2e-12, which is the rounding of the inputs at that depth. Past
+222.8 the integral diverges, and is refused.
 
 ## Alternatives considered
 

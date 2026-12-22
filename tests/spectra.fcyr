@@ -1,0 +1,182 @@
+# spectra.fcyr — Halofit, Limber's C_l and the Sachs-Wolfe effects on random arguments, under `cyrius fuzz --poison=ab
+# --bounds`: the usual ranges, with random bits in one argument in eight.
+#
+# Whatever the arguments, a function either succeeds with a finite result, or refuses with a code it can give and leaves
+# `out` as it was. A power is not negative; in an ordinary universe the integrated effect is the sum of its parts; and
+# Halofit's table is given back on every way out. Half the calls take an error record.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+include "src/halofit_data.cyr"
+include "src/halofit.cyr"
+include "src/angular_data.cyr"
+include "src/angular.cyr"
+
+const ROUNDS = 20000;
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var calls = 0;
+var refused = 0;
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn roll(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# A uniform f64 in [lo, hi), or one time in eight an f64 of random bits.
+#must_use
+fn draw(lo: f64, hi: f64): f64 {
+    var top = roll() >> 11;
+    var u: f64 = f64_from(top) / 9007199254740992.0;
+    var bits = roll();
+    if ((bits & 7) != 0) { return lo + (hi - lo) * u; }
+    bits = roll();
+    return load64(&bits);
+}
+
+# Counts a property that does not hold, and names it and an argument.
+fn want(ok, what: cstring, x: f64): i64 {
+    if (ok == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 20) {
+        print(what, strlen(what));
+        print(" at ", 4);
+        fmt_hex(load64(&x));
+        println("");
+    }
+    return 0;
+}
+
+var out: i64[1];          # where a function writes, 7.0 before a call
+
+# Sets `out` for the next call, and returns its address.
+fn fresh(): i64 {
+    out[0] = 0x401C000000000000;
+    return &out;
+}
+
+# The properties of one call that gave `e`; `at` is its first argument.
+fn judge(e, at: f64, err: *BrahmandaError): i64 {
+    calls = calls + 1;
+    if (e == BRAHMANDA_ERR_NONE) {
+        want(brahmanda_require_all_finite(&out, 1, "spectra", 0) == BRAHMANDA_ERR_NONE, "a success is finite", at);
+        return 0;
+    }
+    refused = refused + 1;
+    want(out[0] == 0x401C000000000000, "a refusal leaves out as it was", at);
+    var known = e == BRAHMANDA_ERR_NON_FINITE || e == BRAHMANDA_ERR_INVALID_STRUCTURE;
+    want(known | (e == BRAHMANDA_ERR_COMPUTATION), "a refusal's code is one the function gives", at);
+    if (err != 0) { want(err.code == e, "the error record has the code", at); }
+    return 0;
+}
+
+# A cosmology of random fields, 1 if there is one: dark energy of any kind, some radiation, and curvature that now and
+# then all but stops the expansion.
+fn universe(c: *BrahmandaCosmology): i64 {
+    var om: f64 = draw(0.05, 1.5);
+    var ok: f64 = draw(-1.2, 0.5);
+    var ob: f64 = om * 0.1;
+    var n: f64 = draw(-1.0, 2.9);
+    var w0: f64 = draw(-1.5, -0.4);
+    var wa: f64 = draw(-0.5, 0.5);
+    return brahmanda_cosmology_new(c, 0.7, om, ob, ok, 0.0001, n, 0.811, w0, wa, 2.7255, 0) == 0;
+}
+
+# 1 if the fields that random bits can make huge are of ordinary size: with Ω_k = 4e291 the terms of E² cancel to
+# nothing, and no potential is defined.
+#must_use
+fn ordinary(c: *BrahmandaCosmology): i64 {
+    return f64_abs(c.omega_k) < 10.0 && c.omega_m < 10.0 && f64_abs(c.w0) < 10.0 && f64_abs(c.wa) < 10.0;
+}
+
+# The Sachs-Wolfe effects, every round.
+fn effects(c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    var phi: f64 = draw(-0.0001, 0.0001);
+    judge(brahmanda_sachs_wolfe(fresh(), phi, err), phi, err);
+    var a: f64 = draw(0.0, 3.0);
+    var width: f64 = draw(0.0, 3.0);
+    var b: f64 = a + width;
+    var z: f64 = b + 1.0;
+    var x: f64 = 0.0;
+    var y: f64 = 0.0;
+    var e = brahmanda_integrated_sachs_wolfe(fresh(), a, b, c, err);
+    judge(e, a, err);
+    e = e | brahmanda_integrated_sachs_wolfe(&x, b, z, c, 0) | brahmanda_integrated_sachs_wolfe(&y, a, z, c, 0);
+    if (e == 0 && z < 100.0 && ordinary(c) == 1) {
+        var first: f64 = load64(&out);
+        var size: f64 = f64_abs(first) + f64_abs(x) + 1.0;
+        want(f64_abs(first + x - y) <= 0.000000001 * size, "adjacent ranges add", a);
+    }
+    return 0;
+}
+
+# The two spectra, one round in a hundred.
+fn spectra(c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    var top: f64 = draw(-9.0, 5.0);
+    var k: f64 = _brahmanda_exp(top);
+    var z: f64 = draw(-0.5, 12.0);
+    var live = fl_live_count();
+    var e = brahmanda_halofit_nl(fresh(), k, z, c, 0);
+    want(fl_live_count() == live, "the table is given back", k);
+    judge(e, k, 0);
+    var x: f64 = load64(&out);
+    if (e == 0) { want(x >= 0.0, "a power is not negative", k); }
+    var l = roll() % 3000;
+    var z_max: f64 = draw(0.001, 8.0);
+    e = brahmanda_angular_power_spectrum_limber(fresh(), l, z_max, c, err);
+    judge(e, z_max, err);
+    x = load64(&out);
+    if (e == 0) { want(x >= 0.0, "nor is C_l", z_max); }
+    return 0;
+}
+
+# Runs the rounds; a property that failed fails the harness.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();                     # so that fl_live_count counts, whatever the command line says
+    var k = 0;
+    while (k < ROUNDS) {
+        var err: BrahmandaError;
+        brahmanda_error_init(&err, 0);
+        var at = 0;
+        if ((k & 1) == 1) { at = &err; }
+        var c: BrahmandaCosmology;
+        if (universe(&c) == 1) {
+            effects(&c, at);
+            if (k % 100 < 2) { spectra(&c, at); }
+        }
+        brahmanda_error_drop(&err);
+        k = k + 1;
+    }
+    want(fl_poison_violations() == 0, "nothing was written outside a block or after its free", k);
+    print("fuzz: ", 6);
+    print_num(calls);
+    print(" calls, ", 8);
+    print_num(refused);
+    print(" refused, ", 10);
+    print_num(bad);
+    println(" properties broken");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

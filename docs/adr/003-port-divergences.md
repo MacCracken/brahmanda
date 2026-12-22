@@ -78,7 +78,7 @@ P4's part 4b confirmed R1, R5, R6, R7 and R11, and found R22 (2026-12-21).
 | 29 | R1 | `nfw_enclosed_mass`, `nfw_circular_velocity`: ln(1 + x) − x/(1 + x), which cancels for small x (14 % at x = 4e-8) | Σ_{n≥2} yⁿ/n, y = x/(1 + x), below x = 0.5, with the mass's scale taken in before the series' last factor y and the velocity's y after its division, so that nothing underflows where the result does not; ln_1p(x) − x/(1 + x) above | 3e175 → 1.8 |
 | 30 | R5 | `sigma_r`, `sigma_r_filter`: 5-point Gauss-Legendre over ln k from 1e-4 to 200/R | the whole integral, from k = 0 to infinity: a closed leading term, ln k panels, the window's smooth tail and its oscillating tail by half periods ([ADR 007](007-quadrature-by-hisabs-rule.md)) | 3.3e9 → 1.7 |
 | 31 | R6 | d ln σ/d ln R, in the mass functions, biases and voids: the same rule and range | the whole integral, in the same parts | 1.8e13 → 1.5 |
-| 32 | R7 | A_s, and every P(k) and σ on it | from R5; NaN where σ² diverges | 2.3e9 → 2.1 |
+| 32 | R7 | A_s, and every P(k) and σ on it | from R5; NaN where σ² diverges | 2.3e9 → 2.1. For n_s = −2.8, near the end of the range, 1.0.1's A_s is 59 % too large (R26) |
 | 33 | R11 | `schechter_cumulative`: 200 Simpson panels over log M up to log M*₀ + 4 | the whole integral, over ln x below x = 1 and x above | 1.3e11 → 2.8 |
 | 34 | R22 | `transfer_function_eh_wiggle`: Eisenstein & Hu's G(y) as written | its series of positive terms from y = 0.5 | 72 → 4.6 |
 | 35 | — | `sigma_r`, `sigma_r_filter`, and A_s with everything on it, for any finite n_s: a number its cut range sets, where the integral diverges | the top hat refuses n_s outside (−3, 4], the Gaussian and sharp k refuse n_s ≤ −3, with `InvalidStructure`; A_s is NaN there, so the functions that need it fail (the maintainer's decision, 2026-12-21) | tests |
@@ -87,18 +87,27 @@ P4's part 4c confirmed R4, R10, R12, R13 and R14, and found R23 (2026-12-21). R1
 
 | # | R | Rust 1.0.1 | Cyrius 2.0.0 | Worst figure, 1.0.1 → 2.0.0 |
 |---|---|---|---|---|
-| 36 | R4 | `integrated_sachs_wolfe`: 2[Φ(z_min) − Φ(z_max)], which cancels between neighbouring redshifts and where Φ is flat | −2∫ Φ′ dz over ln(1 + z), Φ′ = Φ(1 − f)/(1 + z) with 1 − f from R3's closed form | 1.2e12 → 2.8 |
+| 36 | R4 | `integrated_sachs_wolfe`: 2[Φ(z_min) − Φ(z_max)], which cancels between neighbouring redshifts and where Φ is flat | the same difference in closed form, over a common denominator, its numerator two terms of one sign worked out from the differences of Ω_m(z)'s own terms ([ADR 007](007-quadrature-by-hisabs-rule.md)); right from Δz = 1e-300 to z_max = 1e300, where 1.0.1 fails from z ≈ 1e103 up (M6) | 1.2e12 → 3.9 |
 | 37 | R10, R25 | `stellar_mass_density`: Simpson, 401 evaluations | hisab's rule over ln((1 + z′)/(1 + z)), by the distances' march with panels no wider than 0.2: 192 evaluations from z = 0 (M5, R25) | 4.2e7 → 1.3 |
-| 38 | R12 | `angular_power_spectrum_limber`: 100 Simpson panels in t, χ carried node to node | the age's graded mesh in t, each node's χ by R8's rule | 2.1e10 → 0.74 |
+| 38 | R12 | `angular_power_spectrum_limber`: 100 Simpson panels in t, χ carried node to node | the distances' march, down over ln z to the first panel that does not change the sum, each node's χ by the distances' rule (M6). At z_max = 1e70, 1.0.1 gives 2.2e-131 for l = 10, where C_l is 1.6e-6 | 2.1e10 → 2.3 |
 | 39 | R13 | `sersic_profile`, n ≥ 1: b_n from Ciotti & Bertin's series to n⁻² | b_n exact to the last place, from generated polynomials (M5; ADR 007) | 1.6e10 → 2.6 (b_n); 2.3e10 → 8.3 (the profile, whose own arithmetic it is: an exactly rounded b_n gives as much) |
 | 40 | R14 | `sersic_profile`, n < 1: Newton on a series, with a Lanczos ln Γ | the same polynomials as R13, so no ln Γ: `test_ln_gamma_reference` has no counterpart | within R13's figures, for n down to 0.001 |
-| 41 | R23 | `halofit_nl`: the Gaussian moments by a 5-point table over a cut range; R_nl's search stopped at 1e-12 | the whole moments by hisab's rule; one Newton step more | 4.5e7 → 2.6 |
+| 41 | R23 | `halofit_nl`: the Gaussian moments by a 5-point table over a cut range; R_nl's search stopped at 1e-12 | the whole moments by hisab's rule, on one table of Δ² that every radius shares (M6); one Newton step more | 4.5e7 → 2.6 |
 
 M4 settled SHAM, which P4 left to it, and found R24 (2026-12-21).
 
 | # | R | Rust 1.0.1 | Cyrius 2.0.0 | Worst figure, 1.0.1 → 2.0.0 |
 |---|---|---|---|---|
 | 49 | R24 | `sham_stellar_mass`: the halos above M counted by 100 Simpson panels over log₁₀ M, up to 10¹⁶ M☉, so that the count tends to 0 as M does to 10¹⁶; and R5's and R11's cuts in both counts | the whole count, over ln M in panels of hisab's rule that march up with the mass function's own decay; 10¹⁶ M☉ and above still refused | 3.3e12 → 0.76: up to 9e-3 dex in log M* |
+
+M6 found two kinds of cosmology whose C_l is no number, for which 1.0.1 returns one, and a range of z_max where it loses the number
+(2026-12-22). R12's march meets all three.
+
+| # | R | Rust 1.0.1 | Cyrius 2.0.0 | Compared by |
+|---|---|---|---|---|
+| 50 | R12 | `angular_power_spectrum_limber` for n_s ≥ 3, where the integral diverges at small χ: a number that its 100 panels set, 1.3e-2 at n_s = 3.5 for l = 10 and z_max = 1 | a `Computation` error. So from n_s ≈ 2.83 up, where the integral exists but k^n_s overflows before the sum has settled; sooner for a tiny z_max, at n_s = 2.5 for 1e-100 | class Q, tests |
+| 51 | R12 | the same where Ω_m(z) passes 222.8 below z_max, in a closed or evolving universe that all but stopped expanding: CPT92's denominator is 0 there, D(z) has a pole, and D², so the integral, diverges. Its panels step over it: 3.6e-7 for Ω_m = 0.3, l = 10 and z_max = 4.5, where Ω_m(z) peaks at 1,000 | a `Computation` error, "the growth fit has a pole below z_max" | class Q, tests |
+| 52 | R12 | the same for a z_max under some 1e-108, where P(k) underflows: 0 at 1e-112 for Planck and l = 10, where C_l is 0.045 | C_l, down to a z_max of about 1e-140. Below that k² overflows, and T(k) is 0: a `Computation` error, "T(k) underflows for so small a z_max" | class Q, tests |
 
 Kept as published, by the same decision, with their documentation corrected where they are ported: `VOID_EXPANSION` 1.7 (Jennings, Li &
 Hu's Eq. 14; 1.0.1's derivation gave 1.710), `DELTA_C` 1.686 (the value the fits were calibrated with), and `mass_metallicity_z`'s

@@ -7,6 +7,11 @@
 const _BRAHMANDA_SIGMA_X1 = 4.0;
 const _BRAHMANDA_SIGMA_K_LO_Q = 0.0000001;
 const _BRAHMANDA_SIGMA_K_LO_X = 0.000001;
+# For n_s below STEEP_BELOW the part from k = 0 is much of the whole, and k_lo is lower, min(STEEP_K_LO_Q,
+# STEEP_K_LO_X/R) (R26).
+const _BRAHMANDA_STEEP_BELOW = -1.5;
+const _BRAHMANDA_STEEP_K_LO_Q = 0.000000000001;
+const _BRAHMANDA_STEEP_K_LO_X = 0.000000001;
 const _BRAHMANDA_SIGMA_LOW_WIDTH = 1.0;
 # Above X1, the top hat's smooth part over s = ln(x/X1) in panels no wider than SMOOTH_WIDTH, up to
 # ln(max(1, R K_TURN/X1)) + SMOOTH_NATS/(5 − n_s); its oscillating part over OSC_HALVES half periods, whose last

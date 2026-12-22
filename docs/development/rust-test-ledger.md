@@ -5,7 +5,7 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**182 of 343 tests, 22 of 25 benches, 0 of 1 examples accounted for**, 1 of them as not carried, by an ADR row.
+**198 of 343 tests, 25 of 25 benches, 0 of 1 examples accounted for**, 1 of them as not carried, by an ADR row.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
@@ -13,7 +13,7 @@
 | M3 | 32 of 32 | 5 of 5 |  |
 | M4 | 37 of 37 | 6 of 6 |  |
 | M5 | 57 of 57 | 5 of 5 |  |
-| M6 | 0 of 16 | 0 of 3 |  |
+| M6 | 16 of 16 | 3 of 3 |  |
 | M7 | 0 of 145 |  | 0 of 1 |
 
 | File | Name | Milestone | Ported by |
@@ -150,20 +150,20 @@
 | `src/power_spectrum.rs` | `test_comoving_distance_z0` | M2 | `tests/background.tcyr:133` |
 | `src/power_spectrum.rs` | `test_comoving_distance_z1` | M2 | `tests/background.tcyr:133` |
 | `src/power_spectrum.rs` | `test_comoving_distance_monotonic` | M2 | `tests/background.tcyr:133` |
-| `src/power_spectrum.rs` | `test_angular_power_spectrum_positive` | M6 | — |
-| `src/power_spectrum.rs` | `test_angular_power_spectrum_decreases_with_l` | M6 | — |
+| `src/power_spectrum.rs` | `test_angular_power_spectrum_positive` | M6 | `tests/angular.tcyr:48` |
+| `src/power_spectrum.rs` | `test_angular_power_spectrum_decreases_with_l` | M6 | `tests/angular.tcyr:48` |
 | `src/power_spectrum.rs` | `test_luminosity_distance_z0` | M2 | `tests/background.tcyr:148` |
 | `src/power_spectrum.rs` | `test_luminosity_distance_increases` | M2 | `tests/background.tcyr:148` |
 | `src/power_spectrum.rs` | `test_distance_modulus_monotonic` | M2 | `tests/background.tcyr:162` |
 | `src/power_spectrum.rs` | `test_distance_modulus_z0_invalid` | M2 | `tests/background.tcyr:162` |
-| `src/power_spectrum.rs` | `test_halofit_positive` | M6 | — |
-| `src/power_spectrum.rs` | `test_halofit_increases_with_k` | M6 | — |
-| `src/power_spectrum.rs` | `test_halofit_invalid` | M6 | — |
-| `src/power_spectrum.rs` | `test_sachs_wolfe_scaling` | M6 | — |
-| `src/power_spectrum.rs` | `test_isw_lcdm_nonzero` | M6 | — |
-| `src/power_spectrum.rs` | `test_isw_eds_negligible` | M6 | — |
-| `src/power_spectrum.rs` | `test_isw_invalid` | M6 | — |
-| `src/power_spectrum.rs` | `test_dark_energy_invalid` | M6 | — |
+| `src/power_spectrum.rs` | `test_halofit_positive` | M6 | `tests/halofit.tcyr:49` |
+| `src/power_spectrum.rs` | `test_halofit_increases_with_k` | M6 | `tests/halofit.tcyr:49` |
+| `src/power_spectrum.rs` | `test_halofit_invalid` | M6 | `tests/halofit.tcyr:49` |
+| `src/power_spectrum.rs` | `test_sachs_wolfe_scaling` | M6 | `tests/angular.tcyr:175` |
+| `src/power_spectrum.rs` | `test_isw_lcdm_nonzero` | M6 | `tests/angular.tcyr:185` |
+| `src/power_spectrum.rs` | `test_isw_eds_negligible` | M6 | `tests/angular.tcyr:185` |
+| `src/power_spectrum.rs` | `test_isw_invalid` | M6 | `tests/angular.tcyr:185` |
+| `src/power_spectrum.rs` | `test_dark_energy_invalid` | M6 | `tests/angular.tcyr:49` |
 | `src/power_spectrum.rs` | `test_angular_diameter_distance_z0` | M2 | `tests/background.tcyr:177` |
 | `src/power_spectrum.rs` | `test_angular_diameter_distance_relation` | M2 | `tests/background.tcyr:177` |
 | `src/power_spectrum.rs` | `test_comoving_volume_element_z0` | M2 | `tests/background.tcyr:191` |
@@ -204,12 +204,12 @@
 | `src/power_spectrum.rs` | `test_age_beyond_z2000` | M2 | `tests/background.tcyr:361` |
 | `src/power_spectrum.rs` | `test_growth_rate_negative_z` | M2 | `tests/background.tcyr:299` |
 | `src/power_spectrum.rs` | `test_redshift_minus_one_rejected` | M2 | `tests/background.tcyr:375` |
-| `src/power_spectrum.rs` | `test_halofit_reference` | M6 | — |
-| `src/power_spectrum.rs` | `test_halofit_nonlinear_scale_reference` | M6 | — |
-| `src/power_spectrum.rs` | `test_halofit_linear_limits` | M6 | — |
-| `src/power_spectrum.rs` | `test_isw_closed_form` | M6 | — |
-| `src/power_spectrum.rs` | `test_limber_normalized` | M6 | — |
-| `src/power_spectrum.rs` | `test_limber_matches_direct_quadrature` | M6 | — |
+| `src/power_spectrum.rs` | `test_halofit_reference` | M6 | `tests/halofit.tcyr:69` |
+| `src/power_spectrum.rs` | `test_halofit_nonlinear_scale_reference` | M6 | `tests/halofit.tcyr:94` |
+| `src/power_spectrum.rs` | `test_halofit_linear_limits` | M6 | `tests/halofit.tcyr:117` |
+| `src/power_spectrum.rs` | `test_isw_closed_form` | M6 | `tests/angular.tcyr:208` |
+| `src/power_spectrum.rs` | `test_limber_normalized` | M6 | `tests/angular.tcyr:73` |
+| `src/power_spectrum.rs` | `test_limber_matches_direct_quadrature` | M6 | `tests/angular.tcyr:102` |
 | `src/power_spectrum.rs` | `test_simpson_helper_exact_for_cubics` | M2 | `tests/background.tcyr:396` |
 | `src/power_spectrum.rs` | `test_integrate_lnk_rejects_non_finite` | M3 | `tests/power.tcyr:167` |
 | `src/power_spectrum.rs` | `test_sigma_quadrature_converged` | M3 | `tests/power.tcyr:237` |
@@ -378,9 +378,9 @@
 | `benches/benchmarks.rs` | `Cosmology::power_spectrum_amplitude (cold)` | M3 | `tests/power.bcyr:4` |
 | `benches/benchmarks.rs` | `linear_power_spectrum` | M3 | `tests/power.bcyr:4` |
 | `benches/benchmarks.rs` | `sigma_r` | M3 | `tests/power.bcyr:4` |
-| `benches/benchmarks.rs` | `slow/halofit_nl` | M6 | — |
-| `benches/benchmarks.rs` | `slow/angular_power_spectrum_limber` | M6 | — |
-| `benches/benchmarks.rs` | `slow/integrated_sachs_wolfe` | M6 | — |
+| `benches/benchmarks.rs` | `slow/halofit_nl` | M6 | `tests/spectra.bcyr:4` |
+| `benches/benchmarks.rs` | `slow/angular_power_spectrum_limber` | M6 | `tests/spectra.bcyr:4` |
+| `benches/benchmarks.rs` | `slow/integrated_sachs_wolfe` | M6 | `tests/spectra.bcyr:4` |
 | `benches/benchmarks.rs` | `slow/press_schechter_dndlnm` | M4 | `tests/halo.bcyr:4` |
 | `benches/benchmarks.rs` | `slow/tinker08_dndlnm` | M4 | `tests/halo.bcyr:5` |
 | `benches/benchmarks.rs` | `slow/bias_tinker10` | M4 | `tests/halo.bcyr:5` |

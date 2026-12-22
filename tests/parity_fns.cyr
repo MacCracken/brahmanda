@@ -383,6 +383,28 @@ fn _par_fn(p, n, err: *BrahmandaError, text: *BrahmandaBuf): i64 {
         var code = brahmanda_stellar_mass_density(&out, x0, &c1, err);
         return 1 + _par_got_code(code, &out, "f", err, text);
     }
+    if (_par_eq(p, n, "power_spectrum::halofit_nl") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_halofit_nl(&out, x0, x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::angular_power_spectrum_limber") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_angular_power_spectrum_limber(&out, load64(in_at + 0), x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::sachs_wolfe") == 1) {
+        var code = brahmanda_sachs_wolfe(&out, x0, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::integrated_sachs_wolfe") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_integrated_sachs_wolfe(&out, x0, x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
     if (_par_eq(p, n, "morphology::GalaxyProperties::eq") == 1) {
         return 1 + _par_got(105, brahmanda_galaxy_properties_eq(in_at + 0, in_at + 40));
     }

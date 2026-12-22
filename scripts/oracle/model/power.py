@@ -1,7 +1,8 @@
 """power_spectrum.rs's transfer functions, P(k), σ(R) and A_s in binary64 (ADR 004): 1.0.1's formulas in its operation order, but
 for the repairs P4 settled. σ²(R) is the whole integral (R5), and so is its slope's (R6), each in the parts the truth uses:
 - below k_lo the closed leading term Δ²(k_lo) w(k_lo R)/(3 + n_s + p), where Δ² goes as k^(3+n_s) and the window's weight w as x^p;
-  T(k) ≈ 1 − 440q² there, so k_lo has to be small enough for 440 q² times the head's share of the integral to vanish;
+  T(k) ≈ 1 − 440q² there, so k_lo has to be small enough for 440 q² times the head's share of the integral to vanish. For n_s near −3
+  that share is most of it, so a steep spectrum's k_lo is lower (R26);
 - from k_lo to x = kR = X1, hisab's rule over u = ln k, in panels no wider than LOW_WIDTH;
 - above X1 the top hat's W² = N + O exactly: N = (9/2)(x² + 1)/x⁶ by hisab's rule over s = ln(x/X1), in panels no wider than
   SMOOTH_WIDTH, up to S = ln(max(1, R K_TURN/X1)) + SMOOTH_NATS/(5 − n_s): past the transfer function's turnover, then as far as the
@@ -27,6 +28,9 @@ LN_K_MIN, KR_MAX, GL_PANELS_PER_EFOLD = -4.0 * LN_10, 200.0, 16.0
 X1 = 4.0                        # where the top-hat tail is split (P4)
 K_LO_Q = 1e-7                   # k_lo = min(K_LO_Q, K_LO_X / R) h/Mpc (P4)
 K_LO_X = 1e-6
+STEEP_BELOW = -1.5              # for an n_s below this, k_lo = min(STEEP_K_LO_Q, STEEP_K_LO_X / R), and MOMENT_LO_STEEP (R26, M6)
+STEEP_K_LO_Q = 1e-12
+STEEP_K_LO_X = 1e-9
 LOW_WIDTH = 1.0                 # the widest ln k panel below X1 (P4)
 MOST_PANELS = 4096.0            # no range that has a value takes a third of this
 K_TURN = 1.0                    # h/Mpc, past the transfer function's turnover
@@ -228,9 +232,15 @@ def _tail(r, tf, n_s, smooth, osc):
     return part_s + _euler(sums[-(OSC_AVERAGES + 1):], OSC_AVERAGES)
 
 
+def _k_lo(r, n_s):
+    if n_s < STEEP_BELOW:
+        return N.min_(STEEP_K_LO_Q, STEEP_K_LO_X / r)
+    return N.min_(K_LO_Q, K_LO_X / r)
+
+
 def _low(r, tf, n_s, weight, p):
     """∫₀^(X1/R) Δ²(k) weight(kR) d ln k, the weight going as x^p at 0: the leading term below k_lo, then the rule over ln k."""
-    k_lo = N.min_(K_LO_Q, K_LO_X / r)
+    k_lo = _k_lo(r, n_s)
     u_lo, u_hi = N.ln(k_lo), N.ln(X1 / r)
     head = delta2_raw(u_lo, n_s, tf) * weight(k_lo * r) / (3.0 + n_s + p)
     body = gauss_legendre(lambda u: delta2_raw(u, n_s, tf) * weight(N.exp(u) * r), u_lo, u_hi, _panels(u_hi - u_lo, LOW_WIDTH))
@@ -243,12 +253,12 @@ def sigma2_unnormalized(r, c, filter_=MC.TOPHAT):
     tf = EhNoWiggle(c.omega_m, c.omega_b, c.h, c.t_cmb)
     n_s = c.n_s
     if filter_ == MC.SHARP_K:
-        k_lo = N.min_(K_LO_Q, K_LO_X / r)
+        k_lo = _k_lo(r, n_s)
         u_lo, u_hi = N.ln(k_lo), N.ln(1.0 / r)               # k_lo ≤ K_LO_X/R, always below 1/R
         return delta2_raw(u_lo, n_s, tf) / (3.0 + n_s) + gauss_legendre(
             lambda u: delta2_raw(u, n_s, tf), u_lo, u_hi, _panels(u_hi - u_lo, LOW_WIDTH))
     if filter_ == MC.GAUSSIAN:
-        k_lo = N.min_(K_LO_Q, K_LO_X / r)
+        k_lo = _k_lo(r, n_s)
         u_lo, u_hi = N.ln(k_lo), N.ln(GAUSSIAN_X / r)
         return delta2_raw(u_lo, n_s, tf) / (3.0 + n_s) + gauss_legendre(
             lambda u: delta2_raw(u, n_s, tf) * N.exp(-N.exp(2.0 * u) * r * r), u_lo, u_hi, _panels(u_hi - u_lo, LOW_WIDTH))
@@ -391,18 +401,22 @@ def sigma_and_log_slope(r, z, c, old=False):
 
 # ── Halofit (Smith et al. 2003) ─────────────────────────────────────────────────────────────────────────────────────
 
-MOMENT_WIDTH = 0.25             # the Gaussian moments over ln k, panels no wider than this (P4)
-MOMENT_Y = 7.5                  # up to y = kR = 7.5, where y⁴ e^(−y²) is below 1e-21 (P4)
+MOMENT_LO = -22.0               # the Gaussian moments' panels start at ln k = MOMENT_LO; below it, the closed leading term (M6)
+MOMENT_LO_STEEP = -30.0         # and at this for an n_s below STEEP_BELOW
+MOMENT_WIDTH = 0.5              # each this wide, all exact in binary64, so that every radius shares its nodes with every other
+MOMENT_Y = 7.5                  # up to the first panel's end past y = kR = 7.5, where y⁴ e^(−y²) is below 1e-21 (P4)
+MOMENT_PANELS = 74              # at most, for the search's least radius, 0.01 Mpc/h, and a steep spectrum
 GL5_NODES = (-0.906179845938664, -0.5384693101056831, 0.0, 0.5384693101056831, 0.906179845938664)
 GL5_WEIGHTS = (0.2369268850561891, 0.47862867049936647, 0.5688888888888889, 0.47862867049936647, 0.2369268850561891)
 
 
 class Moments:
-    """(S₀, S₁, S₂)(R), S_p = A ∫ Δ²(k) y^(2p) e^(−y²) d ln k: the whole integral by hisab's rule (P4), or 1.0.1's fixed table."""
+    """(S₀, S₁, S₂)(R), S_p = A ∫ Δ²(k) y^(2p) e^(−y²) d ln k: the whole integral by hisab's rule on panels that no radius moves, so that Δ²
+    is worked out once a node, as in 1.0.1's fixed table (`old`), and e^(−y²) once a node and radius (M6)."""
 
     def __init__(self, c, amplitude, old=False):
         self.tf = EhNoWiggle(c.omega_m, c.omega_b, c.h, c.t_cmb)
-        self.n_s, self.amplitude, self.old = c.n_s, amplitude, old
+        self.n_s, self.amplitude, self.old, self.table = c.n_s, amplitude, old, {}
         if old:
             lo, hi = -5.0 * LN_10, 4.0 * LN_10
             panels = int(round((hi - lo) / 0.1))
@@ -428,18 +442,23 @@ class Moments:
                 s1 += g * y2
                 s2 += g * y2 * y2
             return s0, s1, s2
-        k_lo = N.min_(K_LO_Q, K_LO_X / r)
-        u_lo, u_hi = N.ln(k_lo), N.ln(MOMENT_Y / r)
-        panels = _panels(u_hi - u_lo, MOMENT_WIDTH)
-        out = []
-        for p in (0, 1, 2):
-            def f(u, p=p):
-                y2 = N.powi(N.exp(u) * r, 2)
-                return delta2_raw(u, self.n_s, self.tf) * N.powi(y2, p) * N.exp(-y2)
-            y2_lo = N.powi(k_lo * r, 2)
-            head = delta2_raw(u_lo, self.n_s, self.tf) * N.powi(y2_lo, p) * N.exp(-y2_lo) / (3.0 + self.n_s + 2.0 * p)
-            out.append(self.amplitude * (head + gauss_legendre(f, u_lo, u_hi, panels)))
-        return tuple(out)
+        lo = MOMENT_LO_STEEP if self.n_s < STEEP_BELOW else MOMENT_LO
+        panels = int(N.ceil((N.ln(MOMENT_Y / r) - lo) / MOMENT_WIDTH))
+        assert 1 <= panels <= MOMENT_PANELS
+        r2, u_hi, seen = r * r, lo + float(panels) * MOMENT_WIDTH, {}
+
+        def g(u):
+            if u not in self.table:
+                k = N.exp(u)
+                self.table[u] = (k * k, delta2_raw(u, self.n_s, self.tf))
+            k2, d2 = self.table[u]
+            y2 = k2 * r2
+            seen[u] = (d2 * N.exp(-y2), y2)
+            return seen[u]
+        weights = (lambda u: g(u)[0], lambda u: seen[u][0] * seen[u][1], lambda u: seen[u][0] * seen[u][1] * seen[u][1])
+        head = delta2_raw(lo, self.n_s, self.tf) / (3.0 + self.n_s)   # S₁'s and S₂'s are 1e-19 of their own and less
+        s0, s1, s2 = (gauss_legendre(f, lo, u_hi, panels) for f in weights)
+        return self.amplitude * (head + s0), self.amplitude * s1, self.amplitude * s2
 
 
 def nonlinear_scale(moments, old=False):
@@ -461,16 +480,16 @@ def nonlinear_scale(moments, old=False):
             lo = x
         else:
             hi = x
-        df = -2.0 * s1 / s0
+        df = N.div(-2.0 * s1, s0)
         if abs(f) < 1e-12 or hi - lo < 1e-12:
             if not old:
-                newton = x - f / df
+                newton = x - N.div(f, df)
                 if df < 0.0 and lo <= newton <= hi:
                     x = newton
                     f, s0, s1, s2 = ln_s2(x)
-            ratio = 2.0 * s1 / s0
-            return N.exp(x), -3.0 + ratio, ratio * ratio + 4.0 * (s1 - s2) / s0
-        newton = x - f / df
+            ratio = N.div(2.0 * s1, s0)
+            return N.exp(x), -3.0 + ratio, ratio * ratio + N.div(4.0 * (s1 - s2), s0)
+        newton = x - N.div(f, df)
         x = newton if df < 0.0 and lo < newton < hi else 0.5 * (lo + hi)
     raise N.not_converged(100, "halofit_nl: σ_G(R_nl) = 1 root")
 
@@ -501,8 +520,8 @@ def halofit_nl(k, z, c, old=False):
     mu_n = N.powf(10.0, -3.5442 + 0.1908 * n)
     nu_n = N.powf(10.0, 0.9589 + 1.2857 * n)
     e2 = MB.e2_of_z(z, c)
-    om = c.omega_m * N.powi(1.0 + z, 3) / e2
-    ov = c.omega_lambda * MB.de_density_ratio(z, c) / e2
+    om = N.div(c.omega_m * N.powi(1.0 + z, 3), e2)
+    ov = N.div(c.omega_lambda * MB.de_density_ratio(z, c), e2)
     if abs(1.0 - om) > 0.01:
         frac = ov / (1.0 - om)
         mix = lambda flat, open_: frac * N.powf(om, flat) + (1.0 - frac) * N.powf(om, open_)  # noqa: E731
@@ -511,34 +530,46 @@ def halofit_nl(k, z, c, old=False):
         f1 = f2 = f3 = 1.0
     y = k * r_nl
     f_y = y / 4.0 + y * y / 8.0
-    delta2_q = delta2_lin * N.powf(1.0 + delta2_lin, beta_n) / (1.0 + alpha_n * delta2_lin) * N.exp(-f_y)
-    delta2_hp = a_n * N.powf(y, 3.0 * f1) / (1.0 + b_n * N.powf(y, f2) + N.powf(f3 * c_n * y, 3.0 - gamma_n))
-    delta2_h = delta2_hp / (1.0 + mu_n / y + nu_n / (y * y))
+    delta2_q = N.div(delta2_lin * N.powf(1.0 + delta2_lin, beta_n), 1.0 + alpha_n * delta2_lin) * N.exp(-f_y)
+    delta2_hp = N.div(a_n * N.powf(y, 3.0 * f1), 1.0 + b_n * N.powf(y, f2) + N.powf(f3 * c_n * y, 3.0 - gamma_n))
+    delta2_h = N.div(delta2_hp, 1.0 + N.div(mu_n, y) + N.div(nu_n, y * y))
     return N.ensure_finite(delta2_q + delta2_h, "halofit_nl")
 
 
 # ── Limber's C_l (R12) ──────────────────────────────────────────────────────────────────────────────────────────────
 
-GRADED_OCTAVES = 24             # Limber's mesh over t: octaves [2^-(k+1), 2^-k] of the range, k < GRADED_OCTAVES, then one panel to 0
-GRADED_PANELS = (8, 4, 2)       # with these panels from the top octave down, the last repeated (P4)
+def growth_pole():
+    """x* where CPT92's denominator x^(4/7) + (3/2)x + (1 − x)(2 + x)/140 comes down to 0, near 222.8, and with it the fit ends. In y = x^(1/7)
+    it is a polynomial, whose sign is exact: y to 2^-200 by bisection."""
+    def den(y):
+        x = y ** 7
+        return y ** 4 + P3.Q(3, 2) * x + (1 - x) * (2 + x) / 140
+    lo, hi = P3.Q(2), P3.Q(3)
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if den(mid) > 0 else (lo, mid)
+    return lo ** 7
 
 
-def _graded(f, top):
-    """The bottom panel [0, top 2^-24], then each octave upward, summed in that order."""
-    total = gauss_legendre(f, 0.0, top * 2.0 ** -GRADED_OCTAVES, 1)
-    for k in range(GRADED_OCTAVES - 1, -1, -1):
-        n = GRADED_PANELS[min(k, len(GRADED_PANELS) - 1)]
-        total += gauss_legendre(f, top * 2.0 ** -(k + 1), top * 2.0 ** -k, n)
-    return total
+POLE_SHARE = P3.M.round_exact(1 - 1 / growth_pole())    # E² − Ω_m(1 + z)³/x* has this share of E²'s matter
 
 
 def angular_power_spectrum_limber(l, z_max, c, old=False):
-    """C_l = (1/χ_max²) ∫₀^χ_max P_lin(k = (l + ½)/χ, z(χ))/χ² dχ, over t with z = z_max t². R12: 1.0.1 used 100 Simpson panels in t
-    with χ carried from node to node (2.3e-5 at l = 1); the port takes the age's graded mesh in t (its integrand goes as t³ ln²t at
-    t = 0) and each node's χ by R8's rule."""
-    if l == 0:
-        raise N.invalid_structure("angular_power_spectrum_limber: l must be > 0")
+    """C_l = (1/χ_max²) ∫₀^χ_max P_lin(k = (l + ½)/χ, z(χ))/χ² dχ. R12: 1.0.1 used 100 Simpson panels over t = √(z/z_max) with χ carried from
+    node to node (2.3e-5 at l = 1). The port marches down over s = ln(z_max/z), in which the integrand falls as e^(−(3 − n_s)s) ln²k in the
+    end, by the distances' panels: to the first that does not change the sum, once there is one (from z_max ≈ 1e70 up D² underflows at the
+    first nodes), each node's χ by the distances' own march (M6; P4's graded mesh over t fails for n_s near 3, and where E² dips). D² has a
+    double pole where Ω_m(z) reaches growth_pole(), in a universe that all but stops expanding: the integral then diverges, and is refused.
+    The march sees the pole coming by the bend of E² − Ω_m(1 + z)³/x*, whose zeros are the pole's. From n_s ≈ 2.83 up, k^n_s overflows
+    before the sum has settled, a refusal too.
+    T/(χ χ_max) comes in twice, and A_s at the end, so that the integrand has C_l/A_s's own size: T² or P alone underflows, for a large n_s or
+    a z_max below 1e-60, and an A_s that is 0 would leave no sum to end the march. Where T(k) itself comes to 0, its k² having
+    overflowed, for a z_max under some 1e-140, C_l is refused."""
     N.require_finite(z_max, "angular_power_spectrum_limber")
+    if l <= 0:
+        raise N.invalid_structure("angular_power_spectrum_limber: l must be > 0")
+    if l > 0xFFFFFFFF:                                               # 1.0.1's l is a u32 (ADR 003 row 7)
+        raise N.invalid_structure("angular_power_spectrum_limber: l must be below 2^32")
     if z_max <= 0.0:
         raise N.invalid_structure("angular_power_spectrum_limber: z_max must be positive")
     require_matter(c)
@@ -550,20 +581,41 @@ def angular_power_spectrum_limber(l, z_max, c, old=False):
     h3 = N.powi(c.h, 3)
     g0 = MB.growth_w_unnorm(0.0, c)
     l_half = float(l) + 0.5
+    chi_of = lambda z: c_over_h0 * MB._chi_integral(z, c, False)  # noqa: E731
+    chi_max = chi_of(z_max)
+    trouble = [""]
 
-    def f(t):
-        if t == 0.0:
-            return 0.0
-        z = z_max * t * t
-        chi = MB.comoving_distance(z, c)
-        deriv = c_over_h0 * 2.0 * z_max * t / N.sqrt(MB.e2_of_z(z, c))
-        k_h = l_half / chi / c.h
-        tk = tf.transfer(k_h)
-        d = MB.growth_w_unnorm(z, c) / g0
-        p_mpc3 = a_s * N.powf(k_h, c.n_s) * tk * tk * d * d / h3
-        return p_mpc3 / (chi * chi) * deriv
-    chi_max = MB.comoving_distance(z_max, c)
-    return N.ensure_finite(_graded(f, 1.0) / (chi_max * chi_max), "angular_power_spectrum_limber")
+    def f(s):
+        z = z_max * N.exp(-s)
+        d = N.div(MB.growth_w_unnorm(z, c), g0)
+        if d < 0.0:
+            trouble[0] = "the growth fit has a pole below z_max"
+            return math.nan
+        chi = chi_of(z)
+        k_h = N.div(N.div(l_half, chi), c.h)
+        fall = tf.transfer(k_h)
+        if fall == 0.0:
+            trouble[0] = "T(k) underflows for so small a z_max"
+            return math.nan
+        t = N.div(N.div(fall, chi), chi_max)
+        p = N.div(N.powf(k_h, c.n_s) * t * t * d * d, h3)
+        return N.div(p * c_over_h0 * z, N.sqrt(MB.e2_of_z(z, c)))
+    fields = list(c)
+    fields[1] = c.omega_m * POLE_SHARE
+    near = type(c)(*fields)
+    total = s = 0.0
+    while math.isfinite(a_s):
+        z = z_max * N.exp(-s)
+        a = 1.0 / (1.0 + z)
+        hi = s + MB.march_width(a, z * a, near, MB.MARCH_CAP)
+        new = total + gauss_legendre(f, s, hi, 1)
+        if trouble[0]:
+            raise N.computation("angular_power_spectrum_limber", trouble[0])
+        done = (new == total and total != 0.0) or not math.isfinite(new)
+        total, s = new, hi
+        if done:
+            break
+    return N.ensure_finite(total * a_s, "angular_power_spectrum_limber")
 
 
 def _limber_101(l, z_max, c):

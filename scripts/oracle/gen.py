@@ -209,6 +209,11 @@ def power_data():
              f"const _BRAHMANDA_SIGMA_X1 = {positional(repr(MP.X1))};",
              f"const _BRAHMANDA_SIGMA_K_LO_Q = {positional(repr(MP.K_LO_Q))};",
              f"const _BRAHMANDA_SIGMA_K_LO_X = {positional(repr(MP.K_LO_X))};",
+             "# For n_s below STEEP_BELOW the part from k = 0 is much of the whole, and k_lo is lower, min(STEEP_K_LO_Q,",
+             "# STEEP_K_LO_X/R) (R26).",
+             f"const _BRAHMANDA_STEEP_BELOW = {positional(repr(MP.STEEP_BELOW))};",
+             f"const _BRAHMANDA_STEEP_K_LO_Q = {positional(repr(MP.STEEP_K_LO_Q))};",
+             f"const _BRAHMANDA_STEEP_K_LO_X = {positional(repr(MP.STEEP_K_LO_X))};",
              f"const _BRAHMANDA_SIGMA_LOW_WIDTH = {positional(repr(MP.LOW_WIDTH))};",
              "# Above X1, the top hat's smooth part over s = ln(x/X1) in panels no wider than SMOOTH_WIDTH, up to",
              "# ln(max(1, R K_TURN/X1)) + SMOOTH_NATS/(5 − n_s); its oscillating part over OSC_HALVES half periods, whose last",
@@ -246,6 +251,26 @@ def halo_data():
     return "\n".join(lines + table_lines("halo.rs")).rstrip("\n") + "\n"
 
 
+def halofit_data():
+    lines = [MARK, "#", "# The mesh of Halofit's Gaussian moments over ln k (scripts/oracle/model/power.py; R23).", "",
+             "# Panels of WIDTH from ln k = LO, below it the closed leading term, to the first end past kR = Y; from LO_STEEP for n_s",
+             "# below _BRAHMANDA_STEEP_BELOW (R26). PANELS of them are the most, a steep spectrum's at the search's least radius, 0.01",
+             "# Mpc/h. LO, LO_STEEP and WIDTH are exact, so every radius shares its nodes with every other.",
+             f"const _BRAHMANDA_MOMENT_LO = {positional(repr(MP.MOMENT_LO))};",
+             f"const _BRAHMANDA_MOMENT_LO_STEEP = {positional(repr(MP.MOMENT_LO_STEEP))};",
+             f"const _BRAHMANDA_MOMENT_WIDTH = {positional(repr(MP.MOMENT_WIDTH))};",
+             f"const _BRAHMANDA_MOMENT_Y = {positional(repr(MP.MOMENT_Y))};",
+             f"const _BRAHMANDA_MOMENT_PANELS = {MP.MOMENT_PANELS};"]
+    return "\n".join(lines) + "\n"
+
+
+def angular_data():
+    lines = [MARK, "#", "# Limber's integral near the end of CPT92's growth fit (scripts/oracle/model/power.py; R12).", "",
+             f"# 1 − 1/x*, where the fit's denominator comes down to 0 at Ω_m(z) = x* = {float(MP.growth_pole()):.6f}.",
+             f"const _BRAHMANDA_POLE_SHARE = {positional(repr(MP.POLE_SHARE))};"]
+    return "\n".join(lines) + "\n"
+
+
 def morphology_data():
     lines = [MARK, "#", "# Sersic's b_n (scripts/oracle/sersic_fit.py), and the mesh of the stellar mass density (scripts/oracle/model/web.py).", "",
              "# R10: the density's panels in the march are no wider than this.",
@@ -256,13 +281,19 @@ def morphology_data():
     return "\n".join(lines + table_lines("morphology.rs")).rstrip("\n") + "\n"
 
 
+# The constants of the port's own rules that the replay reads back too.
+RULES = (("cosmology.rs::TOPHAT_SWITCH", "_BRAHMANDA_TOPHAT_SWITCH", MC.TOPHAT_SWITCH),
+         ("power_spectrum.rs::MARCH_CAP", "_BRAHMANDA_MARCH_CAP", MB.MARCH_CAP),
+         ("power_spectrum.rs::G_SERIES_FROM", "_BRAHMANDA_G_SERIES_FROM", MP.G_SERIES_FROM),
+         ("power_spectrum.rs::POLE_SHARE", "_BRAHMANDA_POLE_SHARE", MP.POLE_SHARE))
+
+
 def constant_rows():
     m = G.Module("constants")
     for file, name, _, value, _ in scalars():
         m.row(f"{file}::{name}", "A", ["n:"], [G.f(value)])
-    m.row("cosmology.rs::TOPHAT_SWITCH", "A", ["n:"], [G.f(MC.TOPHAT_SWITCH)])
-    m.row("power_spectrum.rs::MARCH_CAP", "A", ["n:"], [G.f(MB.MARCH_CAP)])
-    m.row("power_spectrum.rs::G_SERIES_FROM", "A", ["n:"], [G.f(MP.G_SERIES_FROM)])
+    for name, _, value in RULES:
+        m.row(name, "A", ["n:"], [G.f(value)])
     for file, name, _, _, numbers, _ in tables():
         for k, x in enumerate(numbers):
             m.row(f"{file}::{name}", "A", [G.i(k)], [G.f(x)])
@@ -275,12 +306,8 @@ def parity_const():
              "fn _par_const(p, n, k): (i64, i64) {", "    var x: f64 = 0.0;"]
     for file, name, cn, _, _ in scalars():
         lines += [f'    if (_par_eq(p, n, "{file}::{name}") == 1) {{', f"        x = {cn};", "        return (1, load64(&x));", "    }"]
-    lines += ['    if (_par_eq(p, n, "cosmology.rs::TOPHAT_SWITCH") == 1) {', "        x = _BRAHMANDA_TOPHAT_SWITCH;",
-              "        return (1, load64(&x));", "    }"]
-    lines += ['    if (_par_eq(p, n, "power_spectrum.rs::MARCH_CAP") == 1) {', "        x = _BRAHMANDA_MARCH_CAP;",
-              "        return (1, load64(&x));", "    }"]
-    lines += ['    if (_par_eq(p, n, "power_spectrum.rs::G_SERIES_FROM") == 1) {', "        x = _BRAHMANDA_G_SERIES_FROM;",
-              "        return (1, load64(&x));", "    }"]
+    for name, cn, _ in RULES:
+        lines += [f'    if (_par_eq(p, n, "{name}") == 1) {{', f"        x = {cn};", "        return (1, load64(&x));", "    }"]
     for file, name, cn, _, numbers, _ in tables():
         lines += [f'    if (_par_eq(p, n, "{file}::{name}") == 1 && k >= 0 && k < {len(numbers)}) {{',
                   f"        return (1, load64(&{cn} + 8 * k));", "    }"]
@@ -389,6 +416,7 @@ def text_rows():
 COMMITTED = {"src/constants.cyr": constants_file, "src/cosmology_data.cyr": cosmology_data, "src/background_data.cyr": background_data,
              "src/transfer_data.cyr": transfer_data, "src/power_data.cyr": power_data,
              "src/halo_data.cyr": halo_data, "src/morphology_data.cyr": morphology_data,
+             "src/halofit_data.cyr": halofit_data, "src/angular_data.cyr": angular_data,
              "tests/parity_const.cyr": parity_const,
              "tests/parity_fns.cyr": lambda: physics.parity_fns(MARK)}
 MODULES = (constant_rows, math_rows, text_rows, error.emit, json.emit, logging.emit, *physics.MODULES)

@@ -32,11 +32,37 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M4 part 1: the NFW profile, virial relations, `HaloProperties`, mass functions, biases, accretion | done 2026-12-21 (`b0d1eb3`) |
 | M4 part 2: the Schechter function and SHAM; M4's close | done 2026-12-21 (`386c0bb`). **M4 is complete** |
 | M5 Web and galaxies: classification, voids, Minkowski functionals; Sersic, scaling relations, star formation | done 2026-12-21 (`0b2b048`). **M5 is complete** |
-| R25: the distances' and times' panels for loitering cosmologies, found by M5 | done 2026-12-21, awaiting the maintainer's commit |
-| M6 Nonlinear and angular: Halofit, Limber, Sachs-Wolfe | next |
-| M7 | — |
+| R25: the distances' and times' panels for loitering cosmologies, found by M5 | done 2026-12-21 (`8b4d472`) |
+| M6 Nonlinear and angular: Halofit, Limber, Sachs-Wolfe; and R26, steep spectra | done 2026-12-22, awaiting the maintainer's commit. **M6 is complete** |
+| M7 Release: the integration and doc tests, examples, guides | next |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M6, 2026-12-22: M6 is complete, and with it the surface
+
+- **`src/halofit.cyr`**: Smith et al.'s (2003) Δ²_NL(k, z), its three Gaussian moments as whole integrals over one table of Δ² (R23), and
+  the search for R_nl.
+- **`src/angular.cyr`**: Limber's C_l, the Sachs-Wolfe effect and the integrated one. `src/halofit_data.cyr` and `src/angular_data.cyr` are
+  generated.
+- **Two of P4's rules replaced**, on more cosmologies than P4 had ([port-parity.md](port-parity.md), `scripts/probes/m6_meshes.py`): the
+  integrated effect (R4) is a closed form that cancels nothing, and Limber (R12) takes the distances' march.
+- **Refused, where 1.0.1 returns a number** ([ADR 003](../adr/003-port-divergences.md) rows 50 to 52): C_l for n_s from about 2.83 up, since
+  the integral diverges from 3; and C_l across a pole of CPT92's growth fit, at Ω_m(z) = 222.8, which only a universe that all but stops
+  expanding reaches. A z_max under some 1e-140 is refused too; from 1e-112 down 1.0.1 gives 0, where C_l is 0.045.
+- **R26, found and settled**: A_s and σ(R), committed in M3, were past K = 16 for n_s below about −2.1, by up to 3e-11, relative. The truth
+  gate had drawn n_s from −1 up. For n_s of −1.5 and above no bit has moved. Five new truth cases draw n_s from −2.8 to −1: 1.6 at worst.
+  From about −2.9 to −3 the truth's own integral does not converge. There the port is held to the model's bits, and the model's S₀, which
+  is σ² under another window, to a finer mesh, at 2.
+- **The truth gate**: 76 cases, 7,774 rows, all within K = 16. In longer runs the integrated effect is at 3.9 at worst
+  over 399 rows, C_l at 2.3 over 24, and Halofit at 2.6 over 10.
+- **The golden replay** is at 28,511 rows on the three targets, `halofit` 102 and `angular` 396 of them.
+- **The tests**: power_spectrum.rs's last 16, in `tests/halofit.tcyr` (30 assertions) and `tests/angular.tcyr` (37); and a fuzz harness,
+  `tests/spectra.fcyr`, of 38,302 calls.
+- **The benches**: `halofit_nl` 685 µs, C_l 906 µs and the integrated effect 1.11 µs: 14, 85 and 16 times 1.0.1's. Speed is not gated.
+- **Planted faults**: 57, 48 caught at once. Five more are, since a test or golden rows were added for them. Two were in closed terms of S₁ and
+  S₂ too small to matter, which went, and one in a test for a denormal T(k), which cannot occur, and went too. The one left, n_s = −1.5 itself taken for steep in Halofit, gave the same bits on nine spectra.
+- **The gate**: every gate passed, 52 steps in 619 s on a busy host: the sixteen suites on ELF, with bounds, on aarch64 under qemu and as PE
+  under wine, and with logging; and coverage 97 of 97.
 
 ### R25, 2026-12-21: distances in a universe that loiters
 
@@ -440,15 +466,14 @@ The probes' records are in [`port-parity.md`](port-parity.md).
 
 - **Rust spec**: 5,602 lines in `src/`, of which 1,987 are library code (plan, facts table), and 1,230 in `tests/`, `examples/` and
   `benches/`. Frozen at `rust-old/`.
-- **Cyrius port**: `constants` (generated), `special` and its tables, `mathx`, `numtext`, in `dist/brahmanda.cyr`; and the scaffold
-  binary (`src/main.cyr`).
+- **Cyrius port**: 28 files in `dist/brahmanda.cyr`, 6,743 lines, of which 1,120 are pramana's special functions and 1,563 constants and tables,
+  nearly all generated; and the scaffold binary (`src/main.cyr`).
 
 ## Tests
 
-6 suites: `special` (99 assertions), `mathx` (27), `buffers` (33), `foundation` (20), `logging` (94, and the 554 level rows) and the
-replay (13,728 golden rows on the three targets); 2 fuzz harnesses (200,000 rounds of the primitives, 60,000 JSON documents) and the
-primitives' bench. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts
-for 1 of 343 tests (198 unit, 74 integration, 71 doc), the Simpson helper's, not carried; 0 of 25 benches; 0 of 1 example. None is due before M2.
+16 suites with 796 assertions, among them the replay of 28,511 golden rows on the three targets and of 554 log levels; 9 fuzz harnesses; and
+7 bench files. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts for 198 of 343 tests, one of them not carried,
+all 25 benches and 0 of 1 example. The 145 tests left (integration and doc tests) and the example are M7's.
 
 ## Dependencies
 
@@ -462,7 +487,9 @@ done (plan §11).
 
 ## Next
 
-M2, Cosmology and background (plan §7), in two parts: the parameter record, presets (R16, R17) and filters, with `Cosmology`'s JSON;
-then E(z), dark energy, growth, distances and times (R2, R3, R8, R9, R20). The first Rust tests and bench twins come due.
+M7, the release (plan §7): the 74 integration and 71 doc tests, the example, the guides and the migration guide. `VERSION` changes only on the
+maintainer's word.
+
+For the maintainer to decide in M7: pramana's incomplete gamma has had no caller since M5. It is kept because D12 was accepted.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

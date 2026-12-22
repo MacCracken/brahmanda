@@ -1,7 +1,7 @@
 """The third reference (ADR 004): every integral of brahmanda in C `__float128` (ref128.c), against the truth, the port's model and
 1.0.1's form. Measured, never gated, never a golden value's source.
 
-    python3 -I -B scripts/oracle/ref128.py            # every integral (Limber's truth takes some 90 s a row: about 2 minutes)
+    python3 -I -B scripts/oracle/ref128.py            # every integral (about half a minute)
     python3 -I -B scripts/oracle/ref128.py --quick    # no Limber, fewer rows
 
 ref128.c shares nothing with the truth but the mathematics: tanh-sinh where the truth has adaptive Gauss-Legendre, Levin's

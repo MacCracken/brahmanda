@@ -8,8 +8,8 @@
 
 ## Status
 
-**Brahmanda is being ported from Rust to Cyrius. The port has its foundation (the constants, the correctly rounded primitives,
-errors, JSON parts and logging) and none of the physics yet.** It ships as 2.0.0. Progress is in
+**Brahmanda is being ported from Rust to Cyrius. Every public item of 1.0.1 is carried in Cyrius now; the integration and doc tests, the
+examples and the migration guide are still to come.** It ships as 2.0.0. Progress is in
 [`state.md`](docs/development/state.md), and the [port plan](docs/development/brahmanda-port-plan.md) says what comes when.
 
 Until then, use the Rust crate. 1.0.1 is the final Rust release; it stays on crates.io and receives no new features. Its documentation and

@@ -10,6 +10,7 @@ cut range (R5). In x = kR it is taken in three parts:
   sums, whose terms alternate, are extrapolated by Wynn's ε-algorithm until two estimates agree to 2^-115 (QUADPACK's QAWF does the same).
 The slope's integrand 2W W′ x splits the same way, as N′ = −9(2x² + 3)/x⁶ and O′ = 9((3 − 4x²) cos 2x + (6x − x³) sin 2x)/x⁶ (R6).
 """
+import math
 from fractions import Fraction
 
 from . import background as TB
@@ -386,14 +387,68 @@ def halofit(k, z, c):
     return q + hp / (1 + mu_n / y + nu_n / (y * y))
 
 
-LIMBER_OCTAVES = 48
+LIMBER_BITS = 110               # what the octaves leave out is below 2^-LIMBER_BITS of the whole
+
+
+def _limber_edges(z_max, c):
+    """The mesh over t: octaves, and each panel split until ln(E² − Ω_m(1 + z)³/x*) bends little over it, x* where the growth fit's
+    denominator is 0. As floats: a mesh may be any."""
+    x_pole = 222.8
+    om, ok, orad, ol, w0, wa = (float(getattr(c, k)) for k in ("omega_m", "omega_k", "omega_r", "omega_lambda", "w0", "wa"))
+
+    def bend(t):
+        x = 1.0 + z_max * t * t
+        d2 = 3 * wa / x
+        d1 = 3 * (1 + w0 + wa) - d2
+        terms = ((orad * x * x, 4.0), (om * (1 - 1 / x_pole) * x, 3.0), (ok, 2.0))         # each over x²
+        l0 = ol * x ** (1 + 3 * (w0 + wa)) * math.exp(-3 * wa * (1 - 1 / x))
+        f = sum(v for v, _ in terms) + l0
+        a = (sum(v * n for v, n in terms) + d1 * l0) / f
+        b = (sum(v * n * n for v, n in terms) + (d1 * d1 + d2) * l0) / f
+        return abs(b - a * a)
+    out = []
+
+    def split(a, b, depth):
+        wide = math.log((1 + z_max * b * b) / (1 + z_max * a * a))
+        if depth < 40 and any(bend(a + (b - a) * k / 8) * wide * wide > 0.25 for k in range(9)):
+            split(a, (a + b) / 2, depth + 1)
+            split((a + b) / 2, b, depth + 1)
+        else:
+            out.append(b)
+    octaves = max(24, math.ceil(LIMBER_BITS / 2 / (3 - float(c.n_s)))) + max(0, math.ceil(math.log2(z_max) / 2))
+    lo = 2.0 ** -octaves
+    out.append(lo)
+    for j in range(octaves - 1, -1, -1):
+        n = 8 if j == 0 else 4 if j == 1 else 2
+        for i in range(n):
+            split(2.0 ** -(j + 1) * (1 + i / n), 2.0 ** -(j + 1) * (1 + (i + 1) / n), 0)
+    return [T.Real(0)] + [T.Real(t) for t in out]
+
+
+_UPTO = {}
+
+
+def _integrals_to_nodes(points):
+    """M with Σⱼ M[i][j] f(xⱼ) = ∫₋₁^xᵢ of the polynomial through f at the rule's nodes: by its Legendre coefficients, which the rule gives
+    exactly, and ∫₋₁^x P_n = (P_(n+1)(x) − P_(n−1)(x))/(2n + 1)."""
+    if points not in _UPTO:
+        nodes = _gauss_legendre_nodes(points)
+        table = []
+        for x, _ in nodes:
+            p = [T.Real(1), x]
+            for n in range(1, points):
+                p.append(((2 * n + 1) * x * p[n] - n * p[n - 1]) / (n + 1))
+            table.append(p)
+        _UPTO[points] = [[w / 2 * (1 + pi[1] + sum((pj[n] * (pi[n + 1] - pi[n - 1]) for n in range(1, points)), T.Real(0)))
+                          for (_, w), pj in zip(nodes, table)] for pi in table]
+    return _UPTO[points]
 
 
 def limber(l, z_max, c, points=24):
     """C_l = (1/χ_max²) ∫₀^z_max P(k = (l + ½)/χ(z), z)/χ(z)² dχ/dz dz, over t with z = z_max t². The t range is cut into octaves
-    [2^-(j+1), 2^-j] (8, 4 and then 2 panels each, from the top) below which the integrand, which goes as t³ ln²t, leaves less than
-    2^-180; each panel by `points`-point Gauss-Legendre, and χ carried exactly from panel to panel, each node's by the same rule from its
-    panel's start. The self-check compares 24 points with 32."""
+    [2^-(j+1), 2^-j] (8, 4 and then 2 panels each, from the top), split further where E² bends, below which the integrand, which goes as
+    t^(5 − 2n_s) ln²t, leaves less than 2^-110; each panel by `points`-point Gauss-Legendre, and χ carried from panel to panel, each node's by the
+    integral of the polynomial through dχ/dt at its panel's nodes. The self-check compares 24 points with 32."""
     c_h0 = T.Real(MB_C_KM_S()) / (100 * c.h)
     zm = T.Real(z_max)
     lh = T.Real(l) + Fraction(1, 2)
@@ -408,22 +463,16 @@ def limber(l, z_max, c, points=24):
         d = TB.growth_factor_w(z, c) / d0
         p = amp * T.power(k, c.n_s) * tk * tk * d * d / c.h ** 3
         return p / (chi * chi) * dchi(t)
-    edges = [T.Real(0)]
-    for j in range(LIMBER_OCTAVES - 1, -1, -1):
-        lo, hi = T.Real(Fraction(1, 2 ** (j + 1))), T.Real(Fraction(1, 2 ** j))
-        n = 8 if j == 0 else 4 if j == 1 else 2
-        edges += [lo + (hi - lo) * i / n for i in range(1, n + 1)]
-    edges.insert(1, T.Real(Fraction(1, 2 ** LIMBER_OCTAVES)))
-    nodes = _gauss_legendre_nodes(points)
+    edges = _limber_edges(float(z_max), c)
+    nodes, upto = _gauss_legendre_nodes(points), _integrals_to_nodes(points)
     chi_start, total = T.Real(0), T.Real(0)
     for a, b in zip(edges, edges[1:]):
         half, mid = (b - a) / 2, (a + b) / 2
-        for x, w in nodes:
-            t = mid + half * x
-            sub_half, sub_mid = (t - a) / 2, (a + t) / 2
-            chi = chi_start + sub_half * sum((ww * dchi(sub_mid + sub_half * xx) for xx, ww in nodes), T.Real(0))
-            total = total + w * half * integrand(t, chi)
-        chi_start = chi_start + half * sum((w * dchi(mid + half * x) for x, w in nodes), T.Real(0))
+        slopes = [dchi(mid + half * x) for x, _ in nodes]
+        for (x, w), row in zip(nodes, upto):
+            chi = chi_start + half * sum((m * v for m, v in zip(row, slopes)), T.Real(0))
+            total = total + w * half * integrand(mid + half * x, chi)
+        chi_start = chi_start + half * sum((w * v for (_, w), v in zip(nodes, slopes)), T.Real(0))
     return total / (chi_start * chi_start)
 
 

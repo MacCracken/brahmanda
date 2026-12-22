@@ -335,7 +335,24 @@ def power_cases():
                     with_c(MP.sigma_and_log_slope, 2), truth_with_c(lambda r_, z, c: (TH.sigma(r_, z, c), TH.slope(r_, c)), 2),
                     "rr", cost=40, moved=shifted(POWER_IN, 2),
                     old=with_c(lambda r_, z, c: MP.sigma_and_log_slope(r_, z, c, True), 2), loose=True))
+    # R26: n_s from −2.8, near which the truth's own integral still converges, to −1, where `matter` begins.
+    out.append(Case("power.power_spectrum_amplitude.steep", steep, lambda *f: MP.power_spectrum_amplitude(MC.Cosmology(*f)),
+                    lambda *f: aspl(TB.Cosmo(f)), cost=50, moved=tuple(m - 1 for m in SHAPE + (S8,))))
+    out.append(Case("power.sigma_and_log_slope.steep", lambda r: (radius(r), 0.0, *steep(r)), with_c(MP.sigma_and_log_slope, 2),
+                    truth_with_c(lambda r_, z, c: (TH.sigma(r_, z, c), TH.slope(r_, c)), 2), "rr", cost=50, moved=shifted(POWER_IN, 2)))
+    for name, filt in (("sigma_r_gaussian", MC.GAUSSIAN), ("sigma_r_sharp_k", MC.SHARP_K)):
+        out.append(Case(f"power.{name}.steep", lambda r: (radius(r), 0.0, *steep(r)),
+                        with_c(lambda r_, z, c, f=filt: MP.sigma_r_filter(r_, z, c, f), 2),
+                        truth_with_c(lambda r_, z, c, f=filt: TR.sqrt(TP.a_s(c) * TP.sigma2_raw(r_, c, f)) * TB.growth_factor_w(z, c), 2),
+                        cost=50, moved=shifted(POWER_IN, 2)))
     return out
+
+
+def steep(r):
+    """A cosmology whose n_s is between −2.8 and −1."""
+    f = list(cosmo_matter(r, 0.0))
+    f[5] = r.uniform(-2.8, -1.0)
+    return tuple(f)
 
 
 def mass(r):
@@ -446,12 +463,64 @@ def web_cases():
     out.append(Case("power.halofit_nl", cosmo_args(lambda r: (r.choice((0.1, lg(r, 1e-3, 30.0), lg(r, 0.01, 3.0))), redshift_low(r))),
                     with_c(MP.halofit_nl, 2), truth_with_c(TP.halofit, 2), cost=60, moved=shifted(POWER_IN, 2),
                     old=with_c(lambda k, z, c: MP.halofit_nl(k, z, c, True), 2), loose=True))
-    out.append(Case("power.angular_power_spectrum_limber", lambda r: (r.choice((1, 10, 100, r.randint(2, 2000))),
-                                                                     r.choice((1.0, 5.0, r.uniform(0.1, 6.0))), *cosmo_matter(r, 6.0)),
-                    lambda l, zm, *f: MP.angular_power_spectrum_limber(l, zm, MC.Cosmology(*f)),
-                    lambda l, zm, *f: TP.limber(l, zm, TB.Cosmo(f)), cost=200, moved=(1,) + tuple(m + 1 for m in POWER_IN),
-                    old=lambda l, zm, *f: MP.angular_power_spectrum_limber(l, zm, MC.Cosmology(*f), True), loose=True))
+    out.append(Case("power.halofit_nl.steep", lambda r: (lg(r, 1e-3, 30.0), 0.0, *steep(r)), with_c(MP.halofit_nl, 2), truth_with_c(TP.halofit, 2),
+                    cost=60, moved=shifted(POWER_IN, 2)))
+    out.append(Case("background.integrated_sachs_wolfe.loitering", isw_loitering, lambda a, b, *f: MB.integrated_sachs_wolfe(a, b, MC.Cosmology(*f)),
+                    lambda a, b, *f: TB.integrated_sachs_wolfe(a, b, TB.Cosmo(f)), moved=(0, 1) + tuple(m + 1 for m in E_IN[1:]), cost=4))
+    for name, args in (("", limber_args), (".loitering", limber_loitering)):
+        out.append(limber_case("power.angular_power_spectrum_limber" + name, args))
     return out
+
+
+def isw_loitering(r):
+    """Two redshifts on either side of a dip of E², or close together in it."""
+    z, *f = loitering(r)
+    a = r.choice((0.0, z * r.random(), lg(r, 1e-3, 1.0) * z))
+    return a, max(r.choice((z, a + 1e-9 * (1.0 + a), 1.5 * a + 0.1)), math.nextafter(a, math.inf)), *f
+
+
+def limber_args(r):
+    while True:
+        f = cosmo_matter(r, 6.0)
+        if f[5] <= 2.75:                                    # C_l diverges at n_s = 3; from about 2.83 the port refuses it
+            tiny = lg(r, 1e-120, 1e-2) if f[5] <= 1.9 else 1.0   # above, k^n_s overflows sooner for a tiny z_max
+            return r.choice((1, 10, 100, r.randint(2, 2000))), r.choice((1.0, 5.0, r.uniform(0.1, 6.0), tiny)), *f
+
+
+def peaked(om, peak):
+    """(z, a closed ΛCDM universe) in which Ω_m(z) has its greatest value, `peak`, at z: by bisection in Ω_k."""
+    def top(ok):
+        ol, x = 1.0 - om - ok, -2.0 * ok / (3.0 * om)
+        e2 = om * x ** 3 + ok * x * x + ol
+        return math.inf if e2 <= 0.0 else om * x ** 3 / e2
+    lo, hi = 0.0, -5.0
+    for _ in range(100):
+        mid = (lo + hi) / 2.0
+        lo, hi = (mid, hi) if top(mid) < peak else (lo, mid)
+    return -2.0 * lo / (3.0 * om) - 1.0, tuple(MC.new(0.7, om, 0.1 * om, lo, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7255))
+
+
+def limber_loitering(r):
+    """A universe that slows down, but in which Ω_m(z) stays short of the growth fit's pole at 222.8: below 150, or in one row of four
+    peaking between 150 and 221; with a tenth of its matter baryons, since the transfer function has no value for nothing but baryons
+    in so little matter."""
+    if r.random() < 0.25:
+        z, f = peaked(lg(r, 0.03, 0.5), r.uniform(150.0, 221.0))
+        return r.choice((1, 10, 100, r.randint(2, 2000))), z * r.choice((1.0, 1.5, 3.0)), *f
+    while True:
+        z, *f = loitering(r)
+        f[2] = 0.1 * f[1]
+        c, top = MC.Cosmology(*f), math.log1p(z)
+        most = max(MB.N.div(c.omega_m * math.exp(3 * u), MB.e2_of_z(math.expm1(u), c)) for u in (top * k / 400 for k in range(401)))
+        if 3.0 < most < 150.0:
+            return r.choice((1, 10, 100, r.randint(2, 2000))), z, *f
+
+
+def limber_case(name, args):
+    return Case(name, args,
+                lambda l, zm, *f: MP.angular_power_spectrum_limber(l, zm, MC.Cosmology(*f)),
+                lambda l, zm, *f: TP.limber(l, zm, TB.Cosmo(f)), cost=200, moved=(1,) + tuple(m + 1 for m in POWER_IN),
+                old=lambda l, zm, *f: MP.angular_power_spectrum_limber(l, zm, MC.Cosmology(*f), True), loose=True)
 
 
 CASES = background_cases() + window_cases() + record_cases() + power_cases() + halo_cases() + web_cases()
