@@ -2,8 +2,8 @@
 
 > **Plan of record.** The maintainer accepted D1–D20 (§0.2) on 2026-12-20, with D9 changed ("Accept, but keep hisab").
 >
-> **M0 and M1 are done (2026-12-21); M2 is next.** hisab **3.6.0** has the rule this port asked for and passed every check of §5,
-> step 0. The Rust tree is in `rust-old/`, and the foundation is written. Progress is in [`state.md`](state.md).
+> **M0 to M7 are done (2026-12-22), but for `VERSION`**, which the maintainer sets. hisab **3.6.0** has the rule this port asked for and
+> passed every check of §5, step 0. The Rust tree is in `rust-old/`. How each part went is in [`state.md`](state.md).
 >
 > **The goal**, in the maintainer's words (2026-12-20): "Rust is taken as functionality and features - accuracy is the oracle.
 > Moving away from Rust do not make oracles in that language. Bridges can be held until after primary port process."
@@ -451,3 +451,6 @@ code, took 22.
   tests and 3 bench twins. P4's rules for R4 and R12 failed on wider evidence, as R25 foresaw, and are replaced: the first by a closed form,
   the second by the distances' march. M6 found R26, a weakness of R5's rule for n_s below −2, and settled it; and two kinds of cosmology
   whose C_l diverges, which are refused (ADR 003 rows 50 and 51).
+- **2026-12-22**: the maintainer committed M6 ("Committed, go on"). **M7** is done in one part but for `VERSION`, which waits for the
+  maintainer's word: the 145 integration and doc tests, the example, the guides, the migration guide and the release workflow. The test
+  ledger, the surface parity and the literals are checked for completeness in every gate run now, and CI runs the whole gate.

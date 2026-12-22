@@ -1,7 +1,7 @@
 """Every float literal in src/ has the binary64 value of a literal in its Rust counterpart (port plan §2 row 2).
 
     python3 -I -B scripts/literals.py --check .       # every src/*.cyr against the spec's facts
-    python3 -I -B scripts/literals.py --complete .    # also: every literal of a named spec file appears in src/
+    python3 -I -B scripts/literals.py --complete .    # the gate: also, every literal of a named spec file is in src/, or in REPLACED
     python3 -I -B scripts/literals.py --self-test     # the checker catches each kind of slip it is for
 
 Cyrius has no exponent form, so the spec's 55 exponent literals are rewritten positionally, where a dropped or an extra zero
@@ -28,6 +28,24 @@ import gen  # noqa: E402
 import mpfr_ref as M  # noqa: E402
 import rustsrc as R  # noqa: E402
 import vendor_pramana  # noqa: E402
+
+# The spec's literals that no hand-written file has, by its file and fn: which ("*": all that are missing), and what is there instead.
+# An entry that no missing literal needs is an error too.
+REPLACED = {
+    ("cosmic_web.rs", "erfc"): ("*", "ADR 005: pramana's correctly rounded erfc"),
+    ("cosmology.rs", "FilterFunction::window"): ("*", "ADR 003 row 24: the series to x^26, generated"),
+    ("cosmology.rs", "Cosmology::planck2018"): ("*", "ADR 003 rows 19 to 21: the preset is generated from its source"),
+    ("cosmology.rs", "Cosmology::wmap9"): ("*", "ADR 003 rows 17, 19 and 21: the preset is generated from its source"),
+    ("halo.rs", "sham_stellar_mass"): ("16.0", "generated: _BRAHMANDA_LOG_M_HALO_MAX"),
+    ("morphology.rs", "sersic_b"): ("*", "ADR 003 row 39: b_n's polynomials, generated"),
+    ("morphology.rs", "sersic_b_exact"): ("*", "ADR 003 row 40: the same polynomials"),
+    ("morphology.rs", "ln_gamma_1_to_3"): ("*", "ADR 003 row 40: b_n needs no ln Γ"),
+    ("power_spectrum.rs", "growth_w_unnorm"): ("70.0", "ADR 003 row 28: the denominator rearranged"),
+    ("power_spectrum.rs", "growth_factor"): ("70.0", "ADR 003 row 28: the denominator rearranged"),
+    ("power_spectrum.rs", "tophat_window_deriv"): ("*", "ADR 003 row 24: the series to x^26, generated"),
+    ("power_spectrum.rs", "growth_rate"): ("1e-4", "ADR 003 row 25: the fit differentiated, so no step"),
+    ("power_spectrum.rs", "GaussianMoments::moments"): ("700.0", "ADR 003 row 41: the whole moments, so no cut"),
+}
 
 _FLOAT = re.compile(r"(?<![\w.])\d[\d_]*\.\d[\d_]*(?![\w.])")
 _STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
@@ -101,6 +119,22 @@ def check_module(name, text, spec=None):
     return problems, used
 
 
+def missing(spec, used, replaced):
+    """What a named spec file's fns have that no ported file does, `spec` being {file: {fn: its literals}} and `used` {file: bits}:
+    ([problem], how many literals `replaced` answers for)."""
+    problems, answered, needed = [], 0, set()
+    for f in sorted(used):
+        for owner, texts in spec[f].items():
+            which, _ = replaced.get((f, owner), ("", ""))
+            for t in (t for t in texts if value(t) not in used[f]):
+                if which in ("*", t):
+                    answered += 1
+                    needed.add((f, owner))
+                else:
+                    problems.append(f"{f}: fn {owner}'s literal {t} appears in no ported file")
+    return problems + [f"REPLACED names {f}: {fn}, which lacks nothing" for f, fn in sorted(replaced.keys() - needed)], answered
+
+
 def self_test():
     spec = ({"nfw_density": {value("6.67430e-11"), value("0.5")}, "bias": {value("1.2e-3")}},
             {value("6.67430e-11"), value("0.5"), value("1.2e-3"), value("7.25")})
@@ -123,7 +157,15 @@ def self_test():
         got, _ = check_module("case", text, spec)
         if len(got) != want:
             raise SystemExit(f"literals --self-test: case {k} gave {got}, wanted {want} problems")
-    print(f"literals --self-test: {len(cases)} cases pass")
+    text, used = {"a.rs": {"f": ["0.5", "70.0"], "g": ["3.25", "1.5"]}}, {"a.rs": {value("0.5"), value("1.5")}}
+    whole = [({}, 2, 0), ({("a.rs", "f"): ("70.0", "r"), ("a.rs", "g"): ("*", "r")}, 0, 2),
+             ({("a.rs", "f"): ("71.0", "r"), ("a.rs", "g"): ("*", "r")}, 2, 1),                      # another literal's reason
+             ({("a.rs", "f"): ("*", "r"), ("a.rs", "g"): ("*", "r"), ("a.rs", "h"): ("*", "r")}, 1, 2)]       # a stale one
+    for table, want, answers in whole:
+        got = missing(text, used, table)
+        if (len(got[0]), got[1]) != (want, answers):
+            raise SystemExit(f"literals --self-test: missing() with {table} gave {got}, wanted {want} problems and {answers} answered")
+    print(f"literals --self-test: {len(cases) + len(whole)} cases pass")
     return 0
 
 
@@ -147,13 +189,14 @@ def main(argv):
         m = re.search(r"^# spec: (.+)$", text, re.M)
         for f in (x.strip() for x in m.group(1).split(",")) if m else ():
             used.setdefault(f, set()).update(bits)
+    note = ""
     if argv[1] == "--complete":
-        for f in sorted(used):
-            for owner, texts in R.float_literals(f).items():
-                problems += [f"{f}: fn {owner}'s literal {t} appears in no ported file" for t in texts if value(t) not in used[f]]
+        found, answered = missing({f: R.float_literals(f) for f in used}, used, REPLACED)
+        problems += found
+        note = f", {answered} of the spec's replaced"
     for p in problems:
         print("  " + p)
-    print(f"literals {argv[1]}: {count} float literals in src/ ({hand} hand-written files with any), {len(problems)} problems")
+    print(f"literals {argv[1]}: {count} float literals in src/ ({hand} hand-written files with any){note}, {len(problems)} problems")
     return 1 if problems else 0
 
 

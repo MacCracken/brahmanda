@@ -1,0 +1,436 @@
+# adversarial.tcyr — 1.0.1's tests/adversarial.rs, ported (port plan §6): NaN, the infinities, zeros and negative
+# numbers in every argument, and arguments that are extreme and valid. On the bundle, as a consumer takes it. Each test
+# keeps its scenario and holds more than 1.0.1's `is_err()`: a refusal has its own code, and has written nothing.
+
+include "dist/brahmanda.cyr"
+
+# Where the calls that must be refused would write: four numbers, each 7, before and after.
+var _out[4];
+
+# Asserts that a call was refused with the code `want`, and wrote nothing.
+fn refused(code, want, what: cstring): i64 {
+    var kept = 0;
+    var i = 0;
+    while (i < 4) {
+        if (load64(&_out + 8 * i) == 7) { kept = kept + 1; }
+        i = i + 1;
+    }
+    return assert(code == want && kept == 4, what);
+}
+
+# Asserts that a call was refused because a number is NaN or infinite.
+fn poisoned(code, what: cstring): i64 {
+    return refused(code, BRAHMANDA_ERR_NON_FINITE, what);
+}
+
+# Asserts that a call was refused because of a galaxy's parameter.
+fn no_galaxy(code, what: cstring): i64 {
+    return refused(code, BRAHMANDA_ERR_INVALID_GALAXY, what);
+}
+
+# Asserts that a call was refused because of a structure's parameter.
+fn no_structure(code, what: cstring): i64 {
+    return refused(code, BRAHMANDA_ERR_INVALID_STRUCTURE, what);
+}
+
+# 1.0.1's POISON: NaN, ∞ and −∞ for k = 0, 1 and 2.
+#must_use
+fn poison(k): f64 {
+    var zero: f64 = 0.0;
+    if (k == 0) { return zero / zero; }
+    if (k == 1) { return 1.0 / zero; }
+    return -1.0 / zero;
+}
+
+# The f64 at `x` when its call succeeded, or a NaN, so that every check on it fails.
+#must_use
+fn got(code, x): f64 {
+    if (code != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    var v: f64 = load64(x);
+    return v;
+}
+
+# 1 if x is neither a NaN nor infinite.
+#must_use
+fn finite(x: f64): i64 {
+    return brahmanda_require_finite(x, "test", 0) == BRAHMANDA_ERR_NONE;
+}
+
+# rust tests/adversarial.rs: sersic_nan_inf, sersic_zero_and_negative, sersic_r_zero_ok
+fn test_sersic() {
+    test_group("Sersic's profile");
+    var k = 0;
+    while (k < 3) {
+        var bad: f64 = poison(k);
+        poisoned(brahmanda_sersic_profile(&_out, bad, 1.0, 4.0, 0), "R is no number");
+        poisoned(brahmanda_sersic_profile(&_out, 1.0, bad, 4.0, 0), "R_e is no number");
+        poisoned(brahmanda_sersic_profile(&_out, 1.0, 1.0, bad, 0), "n is no number");
+        k = k + 1;
+    }
+    no_galaxy(brahmanda_sersic_profile(&_out, 1.0, 0.0, 4.0, 0), "R_e = 0");
+    no_galaxy(brahmanda_sersic_profile(&_out, 1.0, -1.0, 4.0, 0), "R_e < 0");
+    no_galaxy(brahmanda_sersic_profile(&_out, 1.0, 1.0, 0.0, 0), "n = 0");
+    no_galaxy(brahmanda_sersic_profile(&_out, 1.0, 1.0, -1.0, 0), "n < 0");
+    var x: f64 = 0.0;
+    var i0: f64 = got(brahmanda_sersic_profile(&x, 0.0, 1.0, 4.0, 0), &x);
+    var b4: f64 = _brahmanda_ln(i0);
+    # b₄ from the truth (R13); 1.0.1 asks for 7.669249 to 1e-5.
+    assert(f64_abs(b4 - 7.669249442500805) < 0.00000000000001, "R = 0 has a value, and ln I(0)/I_e is b₄");
+    return 0;
+}
+
+# rust tests/adversarial.rs: faber_jackson_nan_inf, faber_jackson_zero_negative, tully_fisher_nan_inf
+fn test_scaling_relations() {
+    test_group("Faber and Jackson's relation, and Tully and Fisher's");
+    var k = 0;
+    while (k < 3) {
+        var bad: f64 = poison(k);
+        poisoned(brahmanda_faber_jackson_ratio(&_out, bad, 200.0, 0), "σ is no number");
+        poisoned(brahmanda_faber_jackson_ratio(&_out, 200.0, bad, 0), "σ_ref is no number");
+        poisoned(brahmanda_tully_fisher_ratio(&_out, bad, 150.0, 4.0, 0), "v is no number");
+        poisoned(brahmanda_tully_fisher_ratio(&_out, 150.0, bad, 4.0, 0), "v_ref is no number");
+        poisoned(brahmanda_tully_fisher_ratio(&_out, 150.0, 150.0, bad, 0), "α is no number");
+        k = k + 1;
+    }
+    no_galaxy(brahmanda_faber_jackson_ratio(&_out, 0.0, 200.0, 0), "σ = 0");
+    no_galaxy(brahmanda_faber_jackson_ratio(&_out, 200.0, 0.0, 0), "σ_ref = 0");
+    no_galaxy(brahmanda_faber_jackson_ratio(&_out, -1.0, 200.0, 0), "σ < 0");
+    return 0;
+}
+
+# rust tests/adversarial.rs: nfw_density_nan_inf, nfw_density_zero_negative, nfw_enclosed_mass_nan_inf
+# rust tests/adversarial.rs: nfw_circular_velocity_nan_inf
+fn test_nfw() {
+    test_group("the NFW profile");
+    var rho: f64 = 10000000.0;
+    var k = 0;
+    while (k < 3) {
+        var bad: f64 = poison(k);
+        poisoned(brahmanda_nfw_density(&_out, bad, rho, 20.0, 0), "ρ: r is no number");
+        poisoned(brahmanda_nfw_density(&_out, 10.0, bad, 20.0, 0), "ρ: ρ_s is no number");
+        poisoned(brahmanda_nfw_density(&_out, 10.0, rho, bad, 0), "ρ: r_s is no number");
+        poisoned(brahmanda_nfw_enclosed_mass(&_out, bad, rho, 20.0, 0), "M: r is no number");
+        poisoned(brahmanda_nfw_enclosed_mass(&_out, 10.0, bad, 20.0, 0), "M: ρ_s is no number");
+        poisoned(brahmanda_nfw_enclosed_mass(&_out, 10.0, rho, bad, 0), "M: r_s is no number");
+        poisoned(brahmanda_nfw_circular_velocity(&_out, bad, rho, 20.0, 0), "v: r is no number");
+        poisoned(brahmanda_nfw_circular_velocity(&_out, 10.0, bad, 20.0, 0), "v: ρ_s is no number");
+        poisoned(brahmanda_nfw_circular_velocity(&_out, 10.0, rho, bad, 0), "v: r_s is no number");
+        k = k + 1;
+    }
+    no_structure(brahmanda_nfw_density(&_out, 0.0, rho, 20.0, 0), "r = 0");
+    no_structure(brahmanda_nfw_density(&_out, 10.0, 0.0, 20.0, 0), "ρ_s = 0");
+    no_structure(brahmanda_nfw_density(&_out, 10.0, rho, 0.0, 0), "r_s = 0");
+    no_structure(brahmanda_nfw_density(&_out, -5.0, rho, 20.0, 0), "r < 0");
+    return 0;
+}
+
+# rust tests/adversarial.rs: virial_radius_nan_inf, concentration_nan_inf, halo_properties_nan_inf
+fn test_halo_masses(c: *BrahmandaCosmology) {
+    test_group("a halo's mass");
+    var minus: f64 = -1000000000000.0;
+    var k = 0;
+    while (k < 3) {
+        var bad: f64 = poison(k);
+        poisoned(brahmanda_virial_radius(&_out, bad, c, 0), "R_vir of no number");
+        poisoned(brahmanda_concentration_dutton_maccio(&_out, bad, c, 0), "c of no number");
+        poisoned(brahmanda_halo_properties_from_mass(&_out, bad, c, 0), "a halo of no number");
+        k = k + 1;
+    }
+    no_structure(brahmanda_virial_radius(&_out, 0.0, c, 0), "R_vir of 0");
+    no_structure(brahmanda_virial_radius(&_out, minus, c, 0), "R_vir of less");
+    no_structure(brahmanda_concentration_dutton_maccio(&_out, 0.0, c, 0), "c of 0");
+    no_structure(brahmanda_concentration_dutton_maccio(&_out, minus, c, 0), "c of less");
+    return 0;
+}
+
+# The code of the classification of (a, 1, 0.5) at `threshold`, by the tidal tensor (hessian = 0) or the Hessian.
+#must_use
+fn classified(a: f64, threshold: f64, hessian): i64 {
+    var v: f64[3];
+    v[0] = a;
+    v[1] = 1.0;
+    v[2] = 0.5;
+    if (hessian == 1) { return brahmanda_classify_hessian_morphology(&_out, &v, threshold, 0); }
+    return brahmanda_classify_web_environment(&_out, &v, threshold, 0);
+}
+
+# rust tests/adversarial.rs: classify_web_nan_inf, density_contrast_nan_inf, void_radius_nan_inf
+# rust tests/adversarial.rs: two_point_correlation_nan_inf
+fn test_cosmic_web() {
+    test_group("the cosmic web");
+    var k = 0;
+    while (k < 3) {
+        var bad: f64 = poison(k);
+        poisoned(classified(bad, 0.0, 0), "an eigenvalue is no number");
+        poisoned(classified(1.0, bad, 0), "the threshold is no number");
+        poisoned(brahmanda_density_contrast(&_out, bad, 1.0, 0), "ρ is no number");
+        poisoned(brahmanda_density_contrast(&_out, 1.0, bad, 0), "the mean density is no number");
+        poisoned(brahmanda_void_radius_mpc(&_out, bad, 0), "a volume is no number");
+        poisoned(brahmanda_two_point_correlation_power_law(&_out, bad, 5.0, 1.8, 0), "ξ: r is no number");
+        poisoned(brahmanda_two_point_correlation_power_law(&_out, 5.0, bad, 1.8, 0), "ξ: r₀ is no number");
+        poisoned(brahmanda_two_point_correlation_power_law(&_out, 5.0, 5.0, bad, 0), "ξ: γ is no number");
+        k = k + 1;
+    }
+    no_structure(brahmanda_density_contrast(&_out, 1.0, 0.0, 0), "the mean density is 0");
+    no_structure(brahmanda_density_contrast(&_out, 1.0, -1.0, 0), "... or less");
+    no_structure(brahmanda_void_radius_mpc(&_out, 0.0, 0), "a volume of 0");
+    no_structure(brahmanda_void_radius_mpc(&_out, -100.0, 0), "... or less");
+    return 0;
+}
+
+# rust tests/adversarial.rs: transfer_function_nan_inf, transfer_function_zero_negative, primordial_power_nan_inf
+fn test_transfer(c: *BrahmandaCosmology) {
+    test_group("T(k) and the primordial power");
+    var k = 0;
+    while (k < 3) {
+        var bad: f64 = poison(k);
+        poisoned(brahmanda_transfer_function_eh(&_out, bad, 0.315, 0.049, 0.674, 0), "k is no number");
+        poisoned(brahmanda_transfer_function_eh(&_out, 0.1, bad, 0.049, 0.674, 0), "Ω_m is no number");
+        poisoned(brahmanda_transfer_function_eh(&_out, 0.1, 0.315, bad, 0.674, 0), "Ω_b is no number");
+        poisoned(brahmanda_transfer_function_eh(&_out, 0.1, 0.315, 0.049, bad, 0), "h is no number");
+        poisoned(brahmanda_primordial_power(&_out, bad, c, 0), "P(k): k is no number");
+        k = k + 1;
+    }
+    no_structure(brahmanda_transfer_function_eh(&_out, 0.0, 0.315, 0.049, 0.674, 0), "k = 0");
+    no_structure(brahmanda_transfer_function_eh(&_out, -1.0, 0.315, 0.049, 0.674, 0), "k < 0");
+    no_structure(brahmanda_transfer_function_eh(&_out, 0.1, 0.0, 0.049, 0.674, 0), "Ω_m = 0");
+    no_structure(brahmanda_transfer_function_eh(&_out, 0.1, 0.315, 0.049, 0.0, 0), "h = 0");
+    no_structure(brahmanda_primordial_power(&_out, 0.0, c, 0), "P(0)");
+    no_structure(brahmanda_primordial_power(&_out, -1.0, c, 0), "P(−1)");
+    return 0;
+}
+
+# rust tests/adversarial.rs: growth_factor_nan_inf, sigma_r_nan_inf, growth_factor_boundary, very_high_redshift
+fn test_growth_and_sigma(c: *BrahmandaCosmology) {
+    test_group("D(z) and σ(R)");
+    var k = 0;
+    while (k < 3) {
+        var bad: f64 = poison(k);
+        poisoned(brahmanda_growth_factor(&_out, bad, c, 0), "D: z is no number");
+        poisoned(brahmanda_sigma_r(&_out, bad, 0.0, c, 0), "σ: R is no number");
+        k = k + 1;
+    }
+    no_structure(brahmanda_growth_factor(&_out, -2.0, c, 0), "D(−2)");
+    no_structure(brahmanda_sigma_r(&_out, 0.0, 0.0, c, 0), "σ(0)");
+    no_structure(brahmanda_sigma_r(&_out, -1.0, 0.0, c, 0), "σ(−1)");
+    # a = 1/(1 + z) is infinite at z = −1: an invalid input, not a failed computation.
+    no_structure(brahmanda_growth_factor(&_out, -1.0, c, 0), "D(−1)");
+    no_structure(brahmanda_growth_factor_w(&_out, -1.0, c, 0), "D_w(−1)");
+    no_structure(brahmanda_growth_rate(&_out, -1.0, c, 0), "f(−1)");
+    no_structure(brahmanda_hubble_parameter_ratio(&_out, -1.0, c, 0), "E(−1)");
+    var x: f64 = 0.0;
+    var edge: f64 = got(brahmanda_growth_factor(&x, -0.999, c, 0), &x);
+    assert_eq(finite(edge), 1, "D(−0.999) is a number");
+    var early: f64 = got(brahmanda_growth_factor(&x, 100.0, c, 0), &x);
+    assert(early > 0.0 && early < 0.1, "0 < D(100) < 0.1");
+    return 0;
+}
+
+# rust tests/adversarial.rs: extreme_halo_masses, extreme_sersic_indices, extreme_redshifts_stay_finite
+fn test_extremes(c: *BrahmandaCosmology) {
+    test_group("what is extreme and valid");
+    var dwarf: BrahmandaHaloProperties;
+    var cluster: BrahmandaHaloProperties;
+    var e = brahmanda_halo_properties_from_mass(&dwarf, 100000000.0, c, 0);
+    e = e | brahmanda_halo_properties_from_mass(&cluster, 1000000000000000.0, c, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "halos of 1e8 and 1e15 suns");
+    assert(dwarf.r_vir_kpc > 0.0 && dwarf.concentration > 0.0, "the dwarf has a size and a concentration");
+    assert(cluster.r_vir_kpc > dwarf.r_vir_kpc && cluster.concentration > 0.0, "the cluster is the larger");
+    var x: f64 = 0.0;
+    var low: f64 = got(brahmanda_sersic_profile(&x, 1.0, 1.0, 0.5, 0), &x);
+    var high: f64 = got(brahmanda_sersic_profile(&x, 1.0, 1.0, 10.0, 0), &x);
+    assert(finite(low) == 1 && finite(high) == 1, "Sersic's n = 0.5 and 10");
+    var chi: f64 = got(brahmanda_comoving_distance(&x, 10000.0, c, 0), &x);
+    assert(chi > 13000.0 && chi < 15000.0, "χ(10⁴) is about 14 Gpc");
+    var t: f64 = got(brahmanda_age_of_universe(&x, 1000000.0, c, 0), &x);
+    assert(t > 0.0 && t < 0.00000001, "the age at z = 10⁶ is under ten years");
+    var d2: f64 = got(brahmanda_halofit_nl(&x, 1.0, 1000.0, c, 0), &x);
+    assert(d2 > 0.0, "Halofit at z = 1000");
+    # A little of the future is in CPT92's domain. Below z ≈ −0.55, where Ω_m(z) < 0.04, the fit breaks down.
+    var f: f64 = got(brahmanda_growth_rate(&x, -0.4, c, 0), &x);
+    assert(f > 0.0 && f < 0.5, "0 < f(−0.4) < 0.5");
+    f = got(brahmanda_growth_rate(&x, -0.9, c, 0), &x);
+    assert_eq(finite(f), 1, "f(−0.9) is a number");
+    return 0;
+}
+
+# The code of a cosmology of the ten parameters at p.
+#must_use
+fn built(p, err: *BrahmandaError): i64 {
+    var v: f64[10];
+    memcpy(&v, p, 80);
+    var c: BrahmandaCosmology;
+    return brahmanda_cosmology_new(&c, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], err);
+}
+
+# rust tests/adversarial.rs: cosmology_new_rejects_poison_in_every_parameter
+fn test_cosmology_parameters() {
+    test_group("a cosmology's ten parameters");
+    var p: f64[10];
+    p[0] = 0.674;
+    p[1] = 0.315;
+    p[2] = 0.049;
+    p[3] = 0.0;
+    p[4] = 0.0000914;
+    p[5] = 0.965;
+    p[6] = 0.811;
+    p[7] = -1.0;
+    p[8] = 0.0;
+    p[9] = 2.725;
+    assert_eq(built(&p, 0), BRAHMANDA_ERR_NONE, "good ones");
+    var i = 0;
+    while (i < 10) {
+        var was = load64(&p + 8 * i);
+        var k = 0;
+        while (k < 3) {
+            var bad: f64 = poison(k);
+            store64(&p + 8 * i, load64(&bad));
+            assert(built(&p, 0) != BRAHMANDA_ERR_NONE, "one that is no number");
+            k = k + 1;
+        }
+        store64(&p + 8 * i, was);
+        i = i + 1;
+    }
+    p[4] = -0.000001;
+    assert_eq(built(&p, 0), BRAHMANDA_ERR_INVALID_STRUCTURE, "Ω_r < 0");
+    return 0;
+}
+
+const BASE = "{\"h\":0.7,\"omega_m\":0.3,\"omega_b\":0.04,\"omega_k\":0.0,\"omega_r\":0.0,\"n_s\":0.96,"
+    + "\"sigma_8\":0.8,\"w0\":-1.0,\"wa\":0.0,\"t_cmb\":2.7}";
+
+# The code of reading BASE with `new` in place of `old`; −1 if `old` is not in it.
+#must_use
+fn read_with(old: cstring, new: cstring): i64 {
+    var text[512];
+    var at = strstr(BASE, old);
+    if (at < 0) { return -1; }
+    var rest = BASE + at + strlen(old);
+    memcpy(&text, BASE, at);
+    memcpy(&text + at, new, strlen(new));
+    memcpy(&text + at + strlen(new), rest, strlen(rest));
+    var c: BrahmandaCosmology;
+    return brahmanda_cosmology_from_json(&c, &text, strlen(BASE) - strlen(old) + strlen(new), 0);
+}
+
+# rust tests/adversarial.rs: cosmology_deserialize_rejects_invalid
+fn test_cosmology_json() {
+    test_group("a cosmology's JSON");
+    var bad = BRAHMANDA_ERR_DESERIALIZE;
+    assert_eq(read_with("\"h\":0.7", "\"h\":0.7"), BRAHMANDA_ERR_NONE, "a good one");
+    assert_eq(read_with("\"h\":0.7", "\"h\":-0.7"), bad, "h < 0");
+    assert_eq(read_with("\"omega_b\":0.04", "\"omega_b\":0.5"), bad, "Ω_b > Ω_m");
+    assert_eq(read_with("\"sigma_8\":0.8", "\"sigma_8\":0.0"), bad, "σ₈ = 0");
+    assert_eq(read_with("\"t_cmb\":2.7", "\"t_cmb\":-2.7"), bad, "T < 0");
+    assert_eq(read_with("\"omega_r\":0.0", "\"omega_r\":-0.1"), bad, "Ω_r < 0");
+    assert_eq(read_with(",\"t_cmb\":2.7", ""), bad, "no T");
+    return 0;
+}
+
+# rust tests/adversarial.rs: no_matter_fails_fast_for_power_spectrum
+fn test_no_matter() {
+    test_group("a universe without matter");
+    # Ω_m = 0 is a valid background, and has no P(k): what is built on one must fail.
+    var ds: BrahmandaCosmology;
+    var e = brahmanda_cosmology_new(&ds, 0.7, 0.0, 0.0, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "is a cosmology");
+    var a_s: f64 = brahmanda_cosmology_power_spectrum_amplitude(&ds);
+    assert(a_s != a_s, "A_s is a NaN");
+    no_structure(brahmanda_sigma_r(&_out, 8.0, 0.0, &ds, 0), "no σ(R)");
+    no_structure(brahmanda_linear_power_spectrum(&_out, 0.1, 0.0, &ds, 0), "no P(k)");
+    no_structure(brahmanda_halofit_nl(&_out, 0.1, 0.0, &ds, 0), "no Halofit");
+    no_structure(brahmanda_angular_power_spectrum_limber(&_out, 10, 1.0, &ds, 0), "no C_l");
+    # The Lagrangian radius of a mass is infinite here, before any P(k) is asked for.
+    var halos = brahmanda_press_schechter_dndlnm(&_out, 1000000000000.0, 0.0, &ds, 0);
+    refused(halos, BRAHMANDA_ERR_COMPUTATION, "no halos");
+    no_structure(brahmanda_void_abundance_svdw(&_out, 10.0, 0.0, &ds, 0), "no voids");
+    var x: f64 = 0.0;
+    var chi: f64 = got(brahmanda_comoving_distance(&x, 1.0, &ds, 0), &x);
+    var hubble: f64 = 299792.458 / 70.0;
+    assert(f64_abs(chi / hubble - 1.0) < 0.000000000000001, "but distances: χ = (c/H₀) z in de Sitter's");
+    return 0;
+}
+
+# rust tests/adversarial.rs: integrals_reject_poison
+fn test_integrals(c: *BrahmandaCosmology) {
+    test_group("the integrals");
+    var m: f64 = 1000000000000.0;
+    var k = 0;
+    while (k < 3) {
+        var bad: f64 = poison(k);
+        poisoned(brahmanda_halofit_nl(&_out, bad, 0.0, c, 0), "Halofit: k");
+        poisoned(brahmanda_halofit_nl(&_out, 1.0, bad, c, 0), "Halofit: z");
+        poisoned(brahmanda_linear_power_spectrum(&_out, 0.1, bad, c, 0), "P(k): z");
+        poisoned(brahmanda_sigma_r(&_out, 8.0, bad, c, 0), "σ(R): z");
+        poisoned(brahmanda_comoving_distance(&_out, bad, c, 0), "χ: z");
+        poisoned(brahmanda_age_of_universe(&_out, bad, c, 0), "the age: z");
+        poisoned(brahmanda_lookback_time(&_out, bad, c, 0), "the lookback time: z");
+        poisoned(brahmanda_integrated_sachs_wolfe(&_out, bad, 2.0, c, 0), "Sachs and Wolfe's: z_min");
+        poisoned(brahmanda_integrated_sachs_wolfe(&_out, 0.0, bad, c, 0), "Sachs and Wolfe's: z_max");
+        poisoned(brahmanda_angular_power_spectrum_limber(&_out, 10, bad, c, 0), "C_l: z_max");
+        poisoned(brahmanda_tinker08_dndlnm(&_out, bad, 0.0, c, 0), "Tinker's halos: M");
+        poisoned(brahmanda_sheth_tormen_dndlnm(&_out, m, bad, c, 0), "Sheth and Tormen's: z");
+        poisoned(brahmanda_bias_tinker10(&_out, bad, 0.0, c, 0), "Tinker's bias: M");
+        poisoned(brahmanda_void_abundance_svdw(&_out, bad, 0.0, c, 0), "voids: r");
+        poisoned(brahmanda_void_abundance_svdw(&_out, 10.0, bad, c, 0), "voids: z");
+        poisoned(brahmanda_minkowski_functionals(&_out, bad, 1.0, 0.5, 0), "Minkowski's: ν");
+        poisoned(classified(bad, 0.5, 1), "the Hessian's morphology: an eigenvalue");
+        poisoned(brahmanda_sham_stellar_mass(&_out, m, 0.0, 10.65, bad, -1.2, c, 0), "matching: φ*");
+        poisoned(brahmanda_sham_stellar_mass(&_out, m, 0.0, 10.65, 0.0045, bad, c, 0), "matching: α");
+        poisoned(brahmanda_stellar_mass_density(&_out, bad, c, 0), "the stars' density: z");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# rust tests/adversarial.rs: sharp_k_sigma_converges
+fn test_sharp_k(c: *BrahmandaCosmology) {
+    test_group("σ(R) by the sharp-k filter");
+    # 1.0.1's window was 0 at its own cutoff, where rounding fell so, and an adaptive rule could not settle there.
+    var rs: f64[4];
+    rs[0] = 0.1;
+    rs[1] = 1.0;
+    rs[2] = 8.0;
+    rs[3] = 100.0;
+    var x: f64 = 0.0;
+    var i = 0;
+    while (i < 4) {
+        var e = brahmanda_sigma_r_filter(&x, rs[i], 0.0, c, BRAHMANDA_FILTER_FUNCTION_SHARP_K, 0);
+        assert(e == BRAHMANDA_ERR_NONE && x > 0.0, "it has a value");
+        i = i + 1;
+    }
+    # 1.0.1 gives 0 here: 1/R is below its range of k. The whole integral (R5) is the truth's.
+    var far: f64 = got(brahmanda_sigma_r_filter(&x, 100000.0, 0.0, c, BRAHMANDA_FILTER_FUNCTION_SHARP_K, 0), &x);
+    assert(f64_abs(far / 0.000000023478388414253548 - 1.0) < 0.00000000000001, "at R = 10⁵ Mpc/h too");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    var i = 0;
+    while (i < 4) {
+        store64(&_out + 8 * i, 7);
+        i = i + 1;
+    }
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    test_sersic();
+    test_scaling_relations();
+    test_nfw();
+    test_halo_masses(&c);
+    test_cosmic_web();
+    test_transfer(&c);
+    test_growth_and_sigma(&c);
+    test_extremes(&c);
+    test_cosmology_parameters();
+    test_cosmology_json();
+    test_no_matter();
+    test_integrals(&c);
+    test_sharp_k(&c);
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

@@ -1,0 +1,347 @@
+# documentation.tcyr — the code in 1.0.1's documentation, ported (port plan §6): its 71 doc tests, file by file, on the
+# bundle as a consumer takes it. These call public names alone. Where one checks a number that the port repaired, it
+# has the port's.
+
+include "dist/brahmanda.cyr"
+
+const E10 = 10000000000.0;
+const E12 = 1000000000000.0;
+const E14 = 100000000000000.0;
+const E15 = 1000000000000000.0;
+const RHO_S = 10000000.0;
+
+# The f64 at `x` when its call succeeded, or a NaN, so that every check on it fails.
+#must_use
+fn got(code, x): f64 {
+    if (code != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    var v: f64 = load64(x);
+    return v;
+}
+
+# |a − b| < tol.
+#must_use
+fn near(a: f64, b: f64, tol: f64): i64 {
+    var d: f64 = f64_abs(a - b);
+    return d < tol;
+}
+
+# Three f64s at `v`.
+fn three(v, a: f64, b: f64, c: f64): i64 {
+    store64(v, load64(&a));
+    store64(v + 8, load64(&b));
+    store64(v + 16, load64(&c));
+    return v;
+}
+
+# The environment of three eigenvalues at the threshold 0, or −1 where it is refused.
+#must_use
+fn web(a: f64, b: f64, c: f64): i64 {
+    var v: f64[3];
+    var kind = -1;
+    if (brahmanda_classify_web_environment(&kind, three(&v, a, b, c), 0.0, 0) != BRAHMANDA_ERR_NONE) { return -1; }
+    return kind;
+}
+
+# The Hessian's morphology of three eigenvalues at the ridge threshold 0.5, the same way.
+#must_use
+fn ridge(a: f64, b: f64, c: f64): i64 {
+    var v: f64[3];
+    var kind = -1;
+    if (brahmanda_classify_hessian_morphology(&kind, three(&v, a, b, c), 0.5, 0) != BRAHMANDA_ERR_NONE) { return -1; }
+    return kind;
+}
+
+# rust src/lib.rs: doc 33
+# rust src/cosmology.rs: doc 22, doc 32, doc 225, doc 328, doc 343, doc 366
+fn cosmologies(c: *BrahmandaCosmology) {
+    test_group("the library's page, and cosmologies");
+    var halo: BrahmandaHaloProperties;
+    var e = brahmanda_halo_properties_from_mass(&halo, E12, c, 0);
+    assert(e == BRAHMANDA_ERR_NONE && halo.r_vir_kpc > 150.0 && halo.r_vir_kpc < 350.0, "a halo of 150 to 350 kpc");
+    assert(halo.concentration > 5.0 && halo.concentration < 15.0, "... and a concentration of 5 to 15");
+    assert(c.h == 0.674 && c.omega_m == 0.315, "Planck's h and Ω_m");
+    assert(c.sigma_8 == 0.811, "... and σ₈");
+    var own: BrahmandaCosmology;
+    e = brahmanda_cosmology_new(&own, 0.7, 0.3, 0.045, 0.0, 0.00009, 0.96, 0.8, -1.0, 0.0, 2.725, 0);
+    assert(e == BRAHMANDA_ERR_NONE && own.omega_lambda > 0.69, "one of our own, Ω_Λ worked out");
+    e = brahmanda_cosmology_new(&own, 0.674, 0.315, 0.049, 0.0, 0.0000914, 0.965, 0.811, -1.0, 0.0, 2.725, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "1.0.1's Planck parameters are valid");
+    e = brahmanda_cosmology_wmap9(&own);
+    assert(e == BRAHMANDA_ERR_NONE && own.h == 0.6932, "WMAP9's h, Hinshaw's 0.6932 (R16) for 1.0.1's 0.693");
+    var a_s: f64 = brahmanda_cosmology_power_spectrum_amplitude(c);
+    assert(a_s > 0.0, "A_s is positive");
+    return 0;
+}
+
+# rust src/cosmology.rs: doc 152, doc 171
+# rust src/error.rs: doc 39, doc 57, doc 73
+fn windows_and_checks() {
+    test_group("windows, and the checks for finite numbers");
+    var hat: f64 = brahmanda_filter_window(BRAHMANDA_FILTER_FUNCTION_TOP_HAT, 0.0);
+    var bell: f64 = brahmanda_filter_window(BRAHMANDA_FILTER_FUNCTION_GAUSSIAN, 0.0);
+    assert(hat == 1.0, "the top hat's W(0) = 1");
+    assert(bell == 1.0, "the Gaussian's too");
+    var nan: f64 = 0.0;
+    nan = nan / nan;
+    var inf: f64 = 0.0;
+    inf = 1.0 / inf;
+    var bad = BRAHMANDA_ERR_NON_FINITE;
+    assert_eq(brahmanda_require_finite(1.0, "test", 0), BRAHMANDA_ERR_NONE, "1 is finite");
+    assert_eq(brahmanda_require_finite(nan, "test", 0), bad, "a NaN is not");
+    assert_eq(brahmanda_require_finite(inf, "test", 0), bad, "... nor ∞");
+    var v: f64[3];
+    var all = brahmanda_require_all_finite(three(&v, 1.0, 2.0, 3.0), 3, "test", 0);
+    assert_eq(all, BRAHMANDA_ERR_NONE, "1, 2 and 3 are");
+    all = brahmanda_require_all_finite(three(&v, 1.0, nan, 3.0), 2, "test", 0);
+    assert_eq(all, bad, "1 and a NaN are not");
+    var x: f64 = 0.0;
+    var kept: f64 = got(brahmanda_ensure_finite(&x, 42.0, "test", 0), &x);
+    assert(kept == 42.0, "a finite result is given on");
+    assert_eq(brahmanda_ensure_finite(&x, inf, "test", 0), BRAHMANDA_ERR_COMPUTATION, "an infinite one is an error");
+    return 0;
+}
+
+# rust src/halo.rs: doc 29, doc 54, doc 81, doc 106, doc 131, doc 171, doc 199, doc 222
+fn halos(c: *BrahmandaCosmology) {
+    test_group("halos");
+    var x: f64 = 0.0;
+    var inner: f64 = got(brahmanda_nfw_density(&x, 10.0, RHO_S, 20.0, 0), &x);
+    var outer: f64 = got(brahmanda_nfw_density(&x, 100.0, RHO_S, 20.0, 0), &x);
+    assert(inner > outer && outer > 0.0, "the density falls outward");
+    inner = got(brahmanda_nfw_enclosed_mass(&x, 10.0, RHO_S, 20.0, 0), &x);
+    outer = got(brahmanda_nfw_enclosed_mass(&x, 100.0, RHO_S, 20.0, 0), &x);
+    assert(outer > inner && inner > 0.0, "the mass grows");
+    var v: f64 = got(brahmanda_nfw_circular_velocity(&x, 8.0, RHO_S, 30.0, 0), &x);
+    assert(v > 0.0, "a circular velocity");
+    var r: f64 = got(brahmanda_virial_radius(&x, E12, c, 0), &x);
+    assert(r > 150.0 && r < 350.0, "a virial radius of 150 to 350 kpc");
+    var conc: f64 = got(brahmanda_concentration_dutton_maccio(&x, E12, c, 0), &x);
+    assert(conc > 5.0 && conc < 15.0, "a concentration of 5 to 15");
+    var halo: BrahmandaHaloProperties;
+    var e = brahmanda_halo_properties_from_mass(&halo, E12, c, 0);
+    assert(e == BRAHMANDA_ERR_NONE && halo.r_vir_kpc == r && halo.concentration == conc, "a halo has both");
+    r = got(brahmanda_lagrangian_radius(&x, E12, c, 0), &x);
+    assert(r > 0.0, "a Lagrangian radius");
+    var nu: f64 = got(brahmanda_peak_height(&x, E12, 0.0, c, 0), &x);
+    assert(nu > 0.0, "a peak height");
+    return 0;
+}
+
+# rust src/halo.rs: doc 262, doc 294, doc 320, doc 347, doc 373, doc 422
+fn counts_and_biases(c: *BrahmandaCosmology) {
+    test_group("mass functions and biases");
+    var x: f64 = 0.0;
+    var low: f64 = got(brahmanda_press_schechter_dndlnm(&x, E10, 0.0, c, 0), &x);
+    var high: f64 = got(brahmanda_press_schechter_dndlnm(&x, E14, 0.0, c, 0), &x);
+    assert(low > high && high > 0.0, "Press and Schechter have fewer heavy halos");
+    low = got(brahmanda_tinker08_dndlnm(&x, E10, 0.0, c, 0), &x);
+    high = got(brahmanda_tinker08_dndlnm(&x, E14, 0.0, c, 0), &x);
+    assert(low > high && high > 0.0, "... and Tinker too");
+    var ps: f64 = got(brahmanda_press_schechter_dndlnm(&x, E15, 0.0, c, 0), &x);
+    var st: f64 = got(brahmanda_sheth_tormen_dndlnm(&x, E15, 0.0, c, 0), &x);
+    assert(st > ps && ps > 0.0, "Sheth and Tormen have more of the heaviest");
+    var b: f64 = got(brahmanda_bias_mo_white(&x, E15, 0.0, c, 0), &x);
+    assert(b > 2.0, "Mo and White's bias of the heaviest is over 2");
+    b = got(brahmanda_bias_sheth_tormen(&x, E14, 0.0, c, 0), &x);
+    assert(b > 1.0, "Sheth and Tormen's of a cluster is over 1");
+    b = got(brahmanda_bias_tinker10(&x, E14, 0.0, c, 0), &x);
+    assert(b > 1.0, "... and Tinker's");
+    return 0;
+}
+
+# rust src/halo.rs: doc 460, doc 490, doc 511, doc 550, doc 582, doc 619
+fn histories_and_matching(c: *BrahmandaCosmology) {
+    test_group("accretion histories, the Schechter function and abundance matching");
+    var x: f64 = 0.0;
+    var m: f64 = got(brahmanda_mass_accretion_wechsler(&x, E12, 0.0, 1.0, 0), &x);
+    assert(m == E12, "Wechsler's mass at z = 0 is today's");
+    var alpha: f64 = got(brahmanda_accretion_rate_from_concentration(&x, 8.2, 0), &x);
+    assert(near(alpha, 1.0, 0.000000000000001) == 1, "a concentration of 8.2 is α = 1");
+    m = got(brahmanda_mass_accretion_mcbride(&x, E12, 0.0, 0.1, 0.8, 0), &x);
+    assert(m == E12, "McBride's mass at z = 0 is today's");
+    var phi: f64 = got(brahmanda_schechter_smf(&x, 10.0, 10.65, 0.0045, -1.2, 0), &x);
+    assert(phi > 0.0, "galaxies of 10¹⁰ suns");
+    var n1: f64 = got(brahmanda_schechter_cumulative(&x, 10.0, 10.65, 0.0045, -1.2, 0), &x);
+    var n2: f64 = got(brahmanda_schechter_cumulative(&x, 11.0, 10.65, 0.0045, -1.2, 0), &x);
+    assert(n1 > n2 && n2 > 0.0, "more galaxies are over 10¹⁰ suns than over 10¹¹");
+    var stars: f64 = got(brahmanda_sham_stellar_mass(&x, E12, 0.0, 10.65, 0.0045, -1.2, c, 0), &x);
+    assert(stars > 9.0 && stars < 12.0, "a halo of 10¹² suns has a galaxy of 10⁹ to 10¹²");
+    return 0;
+}
+
+# rust src/cosmic_web.rs: doc 49, doc 80, doc 106, doc 134, doc 180
+fn environments_and_voids() {
+    test_group("environments, densities and voids");
+    assert_eq(web(2.0, 1.0, 0.5), BRAHMANDA_WEB_ENVIRONMENT_NODE, "three positive eigenvalues are a node");
+    assert_eq(web(-0.1, -0.5, -0.8), BRAHMANDA_WEB_ENVIRONMENT_VOID, "three negative ones a void");
+    var x: f64 = 0.0;
+    var r: f64 = got(brahmanda_void_radius_mpc(&x, 1000.0, 0), &x);
+    assert(r > 5.0 && r < 7.0, "1000 Mpc³ is a void of about 6.2 Mpc");
+    var delta: f64 = got(brahmanda_density_contrast(&x, 2.0, 1.0, 0), &x);
+    assert(delta == 1.0, "twice the mean density is δ = 1");
+    delta = got(brahmanda_density_contrast(&x, 0.5, 1.0, 0), &x);
+    assert(delta == -0.5, "half of it is δ = −0.5");
+    var xi: f64 = got(brahmanda_two_point_correlation_power_law(&x, 5.0, 5.0, 1.8, 0), &x);
+    var far: f64 = got(brahmanda_two_point_correlation_power_law(&x, 10.0, 5.0, 1.8, 0), &x);
+    assert(xi == 1.0, "ξ(r₀) = 1");
+    assert(far < xi && far > 0.0, "... and less farther out");
+    delta = got(brahmanda_void_density_profile_hsw(&x, 0.0, 20.0, -0.8, 2.0, 8.0, 18.0, 0), &x);
+    assert(delta < 0.0, "a void is empty at its centre");
+    delta = got(brahmanda_void_density_profile_hsw(&x, 100.0, 20.0, -0.8, 2.0, 8.0, 18.0, 0), &x);
+    assert(f64_abs(delta) < 0.1, "... and of the mean density far outside");
+    return 0;
+}
+
+# rust src/cosmic_web.rs: doc 266, doc 374, doc 431, doc 485
+fn void_counts_and_shapes(c: *BrahmandaCosmology) {
+    test_group("the void abundance and shapes");
+    var x: f64 = 0.0;
+    var n: f64 = got(brahmanda_void_abundance_svdw(&x, 10.0, 0.0, c, 0), &x);
+    var big: f64 = got(brahmanda_void_abundance_svdw(&x, 30.0, 0.0, c, 0), &x);
+    assert(n > 0.000001 && n < 0.001, "voids of 10 Mpc/h: 1e-6 to 1e-3 h³/Mpc³");
+    assert(big < n && big > 0.0, "fewer of 30");
+    var filament = BRAHMANDA_HESSIAN_MORPHOLOGY_FILAMENT;
+    assert_eq(ridge(-10.0, -8.0, -0.1), filament, "two that are large and negative: a filament");
+    assert_eq(ridge(-10.0, -8.0, 0.1), filament, "... whatever the small one's sign");
+    assert_eq(ridge(-10.0, -9.0, -8.0), BRAHMANDA_HESSIAN_MORPHOLOGY_BLOB, "three: a blob");
+    var v: f64[4];
+    var f: f64 = got(brahmanda_filamentarity(&x, three(&v, -10.0, -9.0, -0.1), 0), &x);
+    assert(f > 0.8, "a strong filament");
+    f = got(brahmanda_filamentarity(&x, three(&v, -10.0, -10.0, -10.0), 0), &x);
+    assert(f < 0.01, "a round blob is none");
+    var e = brahmanda_minkowski_functionals(&v, 0.0, 1.0, 0.5, 0);
+    assert(e == BRAHMANDA_ERR_NONE && v[0] == 0.5, "half of space is above the mean");
+    assert(v[1] > 0.0 && v[2] == 0.0 && v[3] < 0.0, "its surface has area, no mean curvature, and a sponge's topology");
+    return 0;
+}
+
+# rust src/morphology.rs: doc 69, doc 174, doc 198, doc 229, doc 254, doc 277, doc 310
+fn galaxies(c: *BrahmandaCosmology) {
+    test_group("galaxies");
+    var x: f64 = 0.0;
+    var i: f64 = got(brahmanda_sersic_profile(&x, 1.0, 1.0, 4.0, 0), &x);
+    var outer: f64 = got(brahmanda_sersic_profile(&x, 3.0, 1.0, 4.0, 0), &x);
+    assert(i == 1.0, "Sersic's I(R_e) = 1");
+    assert(outer < i && outer > 0.0, "... and less outward");
+    var ratio: f64 = got(brahmanda_faber_jackson_ratio(&x, 400.0, 200.0, 0), &x);
+    assert(ratio == 16.0, "twice the dispersion is 16 times the light");
+    ratio = got(brahmanda_tully_fisher_ratio(&x, 300.0, 150.0, 4.0, 0), &x);
+    assert(ratio == 16.0, "... and twice the rotation, for α = 4");
+    var z_met: f64 = got(brahmanda_mass_metallicity_tremonti(&x, 10.5, 0), &x);
+    var dwarf: f64 = got(brahmanda_mass_metallicity_tremonti(&x, 8.0, 0), &x);
+    assert(z_met > 8.5 && z_met < 9.3, "12 + log(O/H) is 8.5 to 9.3 for 10^10.5 suns");
+    assert(dwarf < z_met, "a dwarf has less");
+    var z0: f64 = got(brahmanda_mass_metallicity_z(&x, 10.5, 0.0, 0), &x);
+    var z1: f64 = got(brahmanda_mass_metallicity_z(&x, 10.5, 1.0, 0), &x);
+    assert(z0 > z1 && near(z0 - z1, 0.3, 0.01) == 1, "0.3 dex less at z = 1");
+    var sfr0: f64 = got(brahmanda_sfr_density_madau_dickinson(&x, 0.0, 0), &x);
+    var sfr2: f64 = got(brahmanda_sfr_density_madau_dickinson(&x, 2.0, 0), &x);
+    var sfr5: f64 = got(brahmanda_sfr_density_madau_dickinson(&x, 5.0, 0), &x);
+    assert(sfr2 > sfr0 && sfr2 > sfr5, "star formation peaked at about z = 2");
+    var rho0: f64 = got(brahmanda_stellar_mass_density(&x, 0.0, c, 0), &x);
+    var rho2: f64 = got(brahmanda_stellar_mass_density(&x, 2.0, c, 0), &x);
+    assert(rho0 > rho2 && rho2 > 0.0, "there are more stars today than at z = 2");
+    assert(rho0 > RHO_S, "... over 1e7 M☉/Mpc³");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: doc 327, doc 359, doc 384, doc 448, doc 489, doc 632, doc 652
+fn power(c: *BrahmandaCosmology) {
+    test_group("the linear power spectrum");
+    var x: f64 = 0.0;
+    var t: f64 = got(brahmanda_transfer_function_eh(&x, 0.001, c.omega_m, c.omega_b, c.h, 0), &x);
+    assert(t > 0.8, "T(0.001) is near 1");
+    t = got(brahmanda_transfer_function_eh_wiggle(&x, 0.001, c.omega_m, c.omega_b, c.h, 0), &x);
+    assert(t > 0.8, "... with the baryons' wiggles too");
+    var p: f64 = got(brahmanda_primordial_power(&x, 1.0, c, 0), &x);
+    assert(p == 1.0, "1 h/Mpc is the primordial power's unit");
+    var d: f64 = got(brahmanda_growth_factor(&x, 0.0, c, 0), &x);
+    var d1: f64 = got(brahmanda_growth_factor(&x, 1.0, c, 0), &x);
+    assert(d == 1.0 && d1 < d && d1 > 0.0, "D(0) = 1, and D(1) is less");
+    p = got(brahmanda_linear_power_spectrum(&x, 0.1, 0.0, c, 0), &x);
+    assert(p > 0.0, "P(0.1) is positive");
+    var s: f64 = got(brahmanda_sigma_r(&x, 8.0, 0.0, c, 0), &x);
+    assert(near(s, 0.811, 0.000000000000001) == 1, "σ(8 Mpc/h) = σ₈");
+    var hat: f64 = got(brahmanda_sigma_r_filter(&x, 8.0, 0.0, c, BRAHMANDA_FILTER_FUNCTION_TOP_HAT, 0), &x);
+    assert(hat == s, "... which is the top hat's");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: doc 683, doc 701, doc 722, doc 747, doc 1083
+fn expansion(c: *BrahmandaCosmology) {
+    test_group("the expansion and the growth");
+    var x: f64 = 0.0;
+    var w: f64 = got(brahmanda_dark_energy_eos(&x, 0.5, c, 0), &x);
+    assert(w == -1.0, "a cosmological constant has w = −1");
+    var ratio: f64 = got(brahmanda_dark_energy_density_ratio(&x, 1.0, c, 0), &x);
+    assert(ratio == 1.0, "... and one density");
+    var e: f64 = got(brahmanda_hubble_parameter_ratio(&x, 0.0, c, 0), &x);
+    assert(near(e, 1.0, 0.000000000000001) == 1, "E(0) = 1");
+    var d: f64 = got(brahmanda_growth_factor_w(&x, 1.0, c, 0), &x);
+    assert(d > 0.0 && d < 1.0, "0 < D(1) < 1");
+    var f: f64 = got(brahmanda_growth_rate(&x, 0.0, c, 0), &x);
+    assert(f > 0.4 && f < 0.7, "0.4 < f(0) < 0.7");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: doc 765, doc 894, doc 911, doc 933, doc 951, doc 980, doc 1031
+fn distances_and_times(c: *BrahmandaCosmology) {
+    test_group("distances and times");
+    var x: f64 = 0.0;
+    var chi: f64 = got(brahmanda_comoving_distance(&x, 0.0, c, 0), &x);
+    assert(chi == 0.0, "χ(0) = 0");
+    chi = got(brahmanda_comoving_distance(&x, 1.0, c, 0), &x);
+    assert(chi > 2000.0 && chi < 5000.0, "χ(1) is 2 to 5 Gpc");
+    var dl: f64 = got(brahmanda_luminosity_distance(&x, 0.0, c, 0), &x);
+    assert(dl == 0.0, "d_L(0) = 0");
+    var mu: f64 = got(brahmanda_distance_modulus(&x, 1.0, c, 0), &x);
+    assert(mu > 42.0 && mu < 46.0, "μ(1) is 42 to 46");
+    var da: f64 = got(brahmanda_angular_diameter_distance(&x, 1.0, c, 0), &x);
+    assert(da > 1000.0 && da < 2500.0, "d_A(1) is 1 to 2.5 Gpc");
+    var dv: f64 = got(brahmanda_comoving_volume_element(&x, 1.0, c, 0), &x);
+    assert(dv > 0.0, "dV/dz/dΩ is positive");
+    var t: f64 = got(brahmanda_lookback_time(&x, 1.0, c, 0), &x);
+    assert(t > 6.0 && t < 10.0, "z = 1 was 6 to 10 Gyr ago");
+    var age: f64 = got(brahmanda_age_of_universe(&x, 0.0, c, 0), &x);
+    assert(age > 12.0 && age < 15.0, "the age is 12 to 15 Gyr");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: doc 809, doc 1246, doc 1331, doc 1353
+fn halofit_and_the_sky(c: *BrahmandaCosmology) {
+    test_group("Halofit and the sky");
+    var x: f64 = 0.0;
+    var cl: f64 = got(brahmanda_angular_power_spectrum_limber(&x, 10, 1.0, c, 0), &x);
+    assert(cl > 0.0, "C_10 is positive");
+    var d2: f64 = got(brahmanda_halofit_nl(&x, 0.1, 0.0, c, 0), &x);
+    assert(d2 > 0.0, "Δ²(0.1) is positive");
+    var third: f64 = got(brahmanda_sachs_wolfe(&x, 0.00001, 0), &x);
+    assert(near(third, 0.00001 / 3.0, 0.00000000000000000001) == 1, "Sachs and Wolfe's ΔT/T = Φ/3");
+    var isw: f64 = got(brahmanda_integrated_sachs_wolfe(&x, 0.0, 2.0, c, 0), &x);
+    assert(isw < 0.0, "the integrated effect is negative, in units of today's potential");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    cosmologies(&c);
+    windows_and_checks();
+    halos(&c);
+    counts_and_biases(&c);
+    histories_and_matching(&c);
+    environments_and_voids();
+    void_counts_and_shapes(&c);
+    galaxies(&c);
+    power(&c);
+    expansion(&c);
+    distances_and_times(&c);
+    halofit_and_the_sky(&c);
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

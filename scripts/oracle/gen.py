@@ -11,7 +11,8 @@ Generated and committed:
   source is that source's exact value rounded once (constants.py, probe P3); a guard keeps 1.0.1's number. 1.0.1's guards that P4's
   repairs replace, and the tables of its own kernels, are not ported;
 - src/cosmology_data.cyr, cosmology.rs's tables: P3's presets and R2's top-hat series (model/cosmology.py);
-- tests/parity_const.cyr, which reads each constant and table back for the replay.
+- tests/parity_const.cyr, which reads each constant and table back for the replay;
+- docs/examples/*.expected, what each example prints (emit/examples.py).
 src/special.cyr and src/special_data.cyr are scripts/vendor_pramana.py's. No Rust is run.
 
 The golden modules, one tests/golden/<name>.tsv each, replayed by tests/parity.tcyr. modules.txt lists them:
@@ -45,7 +46,7 @@ import golden as G  # noqa: E402
 import mpfr_ref as M  # noqa: E402
 import sersic_fit as SF  # noqa: E402
 import rustsrc as R  # noqa: E402
-from emit import error, json, logging, physics  # noqa: E402
+from emit import error, examples, json, logging, physics  # noqa: E402
 from model import background as MB  # noqa: E402
 from model import cosmology as MC  # noqa: E402
 from model import halo as MH  # noqa: E402
@@ -418,7 +419,8 @@ COMMITTED = {"src/constants.cyr": constants_file, "src/cosmology_data.cyr": cosm
              "src/halo_data.cyr": halo_data, "src/morphology_data.cyr": morphology_data,
              "src/halofit_data.cyr": halofit_data, "src/angular_data.cyr": angular_data,
              "tests/parity_const.cyr": parity_const,
-             "tests/parity_fns.cyr": lambda: physics.parity_fns(MARK)}
+             "tests/parity_fns.cyr": lambda: physics.parity_fns(MARK),
+             **{f"docs/examples/{n}.expected": lambda n=n: examples.text(n) for n in examples.NAMES}}
 MODULES = (constant_rows, math_rows, text_rows, error.emit, json.emit, logging.emit, *physics.MODULES)
 
 

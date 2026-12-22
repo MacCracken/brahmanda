@@ -119,7 +119,7 @@ docs/:
   architecture/overview.md           — module map, data flow, consumers
   adr/NNN-title.md                   — architectural decision records
   guides/                            — task-oriented how-tos
-  examples/                          — runnable Cyrius examples (from M7)
+  examples/                          — runnable Cyrius examples, each with the output it must print (from the model)
 rust-old/ — the Rust 1.0.1 crate: the functional spec, read as text
 ```
 

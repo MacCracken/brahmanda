@@ -5,8 +5,8 @@
 
 ## Version
 
-**1.0.1** in `VERSION`, which stays there until the port's release milestone (M7) sets 2.0.0. The Rust crate 1.0.1 (tag
-`1.0.1`, commit affa1b5, crates.io 2026-12-14) is the last Rust release and the port's functional spec.
+**1.0.1** in `VERSION`. All else of 2.0.0 is ready: it is set on the maintainer's word, with the CHANGELOG's section named for it. The Rust
+crate 1.0.1 (tag `1.0.1`, commit affa1b5, crates.io 2026-12-14) is the last Rust release and the port's functional spec.
 
 ## Port progress
 
@@ -33,10 +33,27 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M4 part 2: the Schechter function and SHAM; M4's close | done 2026-12-21 (`386c0bb`). **M4 is complete** |
 | M5 Web and galaxies: classification, voids, Minkowski functionals; Sersic, scaling relations, star formation | done 2026-12-21 (`0b2b048`). **M5 is complete** |
 | R25: the distances' and times' panels for loitering cosmologies, found by M5 | done 2026-12-21 (`8b4d472`) |
-| M6 Nonlinear and angular: Halofit, Limber, Sachs-Wolfe; and R26, steep spectra | done 2026-12-22, awaiting the maintainer's commit. **M6 is complete** |
-| M7 Release: the integration and doc tests, examples, guides | next |
+| M6 Nonlinear and angular: Halofit, Limber, Sachs-Wolfe; and R26, steep spectra | done 2026-12-22 (`ca51c6b`). **M6 is complete** |
+| M7 Release: the integration and doc tests, the example, the guides, the workflows | done 2026-12-22 but for `VERSION`, awaiting the maintainer's commit |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M7, 2026-12-22: the release, but for `VERSION`
+
+- **The tests**: 1.0.1's 74 integration tests and 71 doc tests, in five suites on the bundle as a consumer takes it: `tests/adversarial.tcyr` (262
+  assertions), `integration.tcyr` (20), `invariants.tcyr` (115), `roundtrip.tcyr` (45) and `documentation.tcyr` (89). The ledger is at 369 of 369:
+  343 tests, 25 benches and the example. No port code changed in M7.
+- **The example**, `docs/examples/basic.cyr`: its output is the model's on three targets (`scripts/oracle/emit/examples.py`).
+- **The guides**: the [migration guide](../guides/migration-2.0.md), a new [getting-started guide](../guides/getting-started.md), and the README.
+  `scripts/doc_code.py` builds and runs their nine pieces of Cyrius, and holds a number in a comment to what is printed.
+- **How far results move** from 1.0.1's: `scripts/probes/m7_moved.py`, recorded in [port-parity.md](port-parity.md).
+- **The gate asks for completeness** now: every test accounted for, every public item carried (156 of 156), and every literal of 1.0.1's in the
+  port or in `scripts/literals.py`'s table of the 71 replaced, each with its reason. A missing example, guide checker or bundle fails, where
+  it was skipped while the port was under way.
+- **The workflows**: CI runs `scripts/gates.sh` whole. A release publishes the source, the bundle with its sidecar, and their checksums, and is
+  refused without a CHANGELOG section. Neither has run on GitHub yet.
+- **The gate**: every gate passed, 60 steps in 674 s, and in 1,281 s on four cores, as a GitHub runner has, with nothing skipped: the 21 suites on ELF, with bounds, on aarch64 under qemu and as PE
+  under wine, and with logging; the truth gate's 7,774 rows in 76 cases within K = 16; and coverage 97 of 97.
 
 ### M6, 2026-12-22: M6 is complete, and with it the surface
 
@@ -466,14 +483,14 @@ The probes' records are in [`port-parity.md`](port-parity.md).
 
 - **Rust spec**: 5,602 lines in `src/`, of which 1,987 are library code (plan, facts table), and 1,230 in `tests/`, `examples/` and
   `benches/`. Frozen at `rust-old/`.
-- **Cyrius port**: 28 files in `dist/brahmanda.cyr`, 6,743 lines, of which 1,120 are pramana's special functions and 1,563 constants and tables,
+- **Cyrius port**: 28 files in `dist/brahmanda.cyr`, 6,836 lines, of which 1,120 are pramana's special functions and 1,563 constants and tables,
   nearly all generated; and the scaffold binary (`src/main.cyr`).
 
 ## Tests
 
-16 suites with 796 assertions, among them the replay of 28,511 golden rows on the three targets and of 554 log levels; 9 fuzz harnesses; and
-7 bench files. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts for 198 of 343 tests, one of them not carried,
-all 25 benches and 0 of 1 example. The 145 tests left (integration and doc tests) and the example are M7's.
+21 suites with 1,327 assertions, among them the replay of 28,511 golden rows on the three targets and of 554 log levels; 9 fuzz harnesses; and
+7 bench files. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts for all 343 tests, one of them not carried,
+all 25 benches and the example.
 
 ## Dependencies
 
@@ -487,9 +504,9 @@ done (plan §11).
 
 ## Next
 
-M7, the release (plan §7): the 74 integration and 71 doc tests, the example, the guides and the migration guide. `VERSION` changes only on the
-maintainer's word.
+`VERSION` and the CHANGELOG's section for 2.0.0, on the maintainer's word; then the tag, which is the maintainer's. After the release: the audit, its
+repairs, and then the bridges and consumers (plan §11).
 
-For the maintainer to decide in M7: pramana's incomplete gamma has had no caller since M5. It is kept because D12 was accepted.
+For the maintainer to decide: pramana's incomplete gamma has had no caller since M5. It is kept because D12 was accepted.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

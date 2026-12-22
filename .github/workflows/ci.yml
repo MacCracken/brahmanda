@@ -7,24 +7,47 @@ on:
     branches: [main]
   workflow_call:   # reusable: release.yml gates on this CI workflow
 
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels its older run; a run on main always finishes.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# CI is the gate: it runs scripts/gates.sh whole, on the three targets, as the maintainer does. Three things need what a runner
+# has not, and the log names each: the checks against the published sources (fetched once by hand), src/special*.cyr against a
+# checkout of pramana, and the upstream ledger's look into ../cyrius and ../ganita.
 jobs:
-  build-and-test:
-    name: Build & Test
+  gates:
+    name: Gates (scripts/gates.sh)
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4 (pinned — the release-integrity hardening item)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (pinned, as falak's)
+
+      - name: Python 3.14
+        # The oracle's tooling is Python 3, standard library only (no Rust anywhere, CLAUDE.md), written and verified on 3.14.
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (pinned)
+        with:
+          python-version: "3.14"
+
+      - name: MPFR, qemu and wine
+        # MPFR 4.x is the accurate reference: through ctypes in Python, and with its header in scripts/oracle/truth/sigma.c, which
+        # the runner's own gcc builds. qemu-user runs the aarch64 builds and wine the PE ones, which the kernel hands to it through
+        # a binfmt entry for the MZ magic. The wine prefix is made here, so its first-run messages stay out of the gate's logs.
+        # (falak's CI recipe, with MPFR's header.)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libmpfr6 libmpfr-dev qemu-user wine >/dev/null
+          mountpoint -q /proc/sys/fs/binfmt_misc || sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc
+          [ -e /proc/sys/fs/binfmt_misc/DOSWin ] || echo ':DOSWin:M::MZ::/usr/bin/wine:' | \
+            sudo tee /proc/sys/fs/binfmt_misc/register >/dev/null
+          WINEDEBUG=-all WINEDLLOVERRIDES='mscoree=;mshtml=' wine wineboot --init
 
       - name: Install Cyrius toolchain
-        # The cyrius.cyml [package].cyrius pin is the single source of
-        # truth for the toolchain version — never hardcode it here. Read
-        # the pin and hand it to the canonical upstream installer, which
-        # fetches + lays out $HOME/.cyrius/{bin,lib}. Do NOT hand-roll
-        # curl+tar+cp — scripts/install.sh is the supported entry point
-        # (matches patra / sigil).
+        # The cyrius.cyml [package].cyrius pin is the single source of truth for the toolchain version: never hardcode it here.
+        # scripts/install.sh of the cyrius repository is the supported entry point.
         run: |
           set -e
           CYRIUS_VERSION="$(grep '^cyrius = ' cyrius.cyml | head -1 | sed 's/cyrius = "\(.*\)"/\1/')"
@@ -33,37 +56,19 @@ jobs:
             CYRIUS_VERSION="$CYRIUS_VERSION" sh
           echo "$HOME/.cyrius/bin" >> "$GITHUB_PATH"
 
-      - name: Python 3.14
-        # The oracle's tooling is Python 3, standard library only (no Rust anywhere, CLAUDE.md), written and verified on 3.14.
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (pinned, as falak's)
-        with:
-          python-version: "3.14"
-
-      - name: MPFR
-        # The oracle calls MPFR 4.x (libmpfr.so.6) through ctypes.
+      - name: Gates
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libmpfr6 >/dev/null
-
-      - name: Resolve dependencies
-        run: cyrius deps
-
-      - name: Golden corpus
-        # tests/golden/ is generated, not committed: gen.py writes it from the binary64 models, and --digests holds it to the
-        # digests committed in scripts/oracle/digests.txt. tests/parity.tcyr and tests/logging.tcyr replay it.
-        run: |
-          python3 -I -B scripts/oracle/gen.py --write .
-          python3 -I -B scripts/oracle/gen.py --digests .
-
-      - name: Build
-        run: |
+          set -o pipefail
           mkdir -p build
-          cyrius build src/main.cyr build/${{ github.event.repository.name }}
+          bash scripts/gates.sh 2>&1 | tee build/gates.log
 
-      - name: Test
-        # v5.6.28: bare `cyrius test` picks up the [build].test entry
-        # AND auto-discovers tests/*.tcyr — avoids the previous
-        # `cyrius test src/test.cyr` form that hard-failed when the
-        # stub didn't exist (Issue 1) and also wouldn't ever exercise
-        # tests/${proj}.tcyr.
-        run: cyrius test
+      - name: The gate's logs, on failure or a timeout
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (pinned)
+        with:
+          name: gates-logs
+          path: |
+            build/gates.log
+            build/gates/steps/
+            build/probes/
+          retention-days: 14

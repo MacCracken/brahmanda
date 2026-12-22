@@ -516,3 +516,15 @@ form are held by both libraries, and `{:.N}` by `float_text` at N = 0, 1, 4 and 
 - **`lib/float_text.cyr` has every form brahmanda prints**, so M1 takes numbers' text from it alone. bayan stays for the JSON tree.
 - 1.0.1 puts an f64 in a message in two places, and both times it is a NaN or an infinity. So no repaired value can appear in a message, and
   D8's exception for them is empty.
+
+## M7 — how far results move from 1.0.1's (2026-12-22)
+
+`scripts/probes/m7_moved.py` runs 1.0.1's formulas, constants and presets on the binary64 models (`old=True`), and 2.0.0's beside them: 22 values at
+each preset, and once more with 1.0.1's ten parameters given to 2.0.0. The [migration guide](../guides/migration-2.0.md) has ten of them.
+
+- **The presets move results the most** (R16, R17): A_s by +0.48 % for Planck's and −2.3 % for WMAP9's, and the voids of 30 Mpc/h by +1.2 % for Planck's.
+- **With 1.0.1's parameters** the linear and nonlinear power are within 2.0e-8, and the distances and times within 1.8e-10. σ(300 Mpc/h) moves by
+  5.6e-6, from 1.0.1's cut at k = 1e-4 (R5).
+- **What is left past 1e-5** has three causes, each found by putting that one constant back: M☉ (R15), 9.9e-5 in a virial radius and up to 8.2e-4 in
+  the halos of 1e15 M☉; T_CMB (R17), 4.1e-4 in the public transfer functions, which take no cosmology; and δ_v (R19), 4.3e-4 in the voids of
+  10 Mpc/h and 2.5e-3 in those of 30.

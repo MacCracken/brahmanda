@@ -1,0 +1,396 @@
+# invariants.tcyr — 1.0.1's tests/invariants.rs, ported (port plan §6): what must hold whatever the last digits are,
+# monotonic runs, bounds, scaling relations and conserved sums, on the bundle as a consumer takes it. Each test keeps
+# its scenario. Where the port's repairs made an identity hold closer than 1.0.1 asks, the bound is the port's.
+
+include "dist/brahmanda.cyr"
+
+const RHO_S = 10000000.0;                     # M☉/kpc³
+const R_S = 20.0;                             # kpc
+const MILKY_WAY = 1000000000000.0;            # M☉
+const CLUSTER = 1000000000000000.0;           # M☉
+
+var RADII: f64[6] = { 1.0, 5.0, 10.0, 50.0, 100.0, 500.0 };
+var REDSHIFTS: f64[8] = { 0.0, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 50.0 };
+var MASSES: f64[5] = { 100000000.0, 10000000000.0, 1000000000000.0, 100000000000000.0, 1000000000000000.0 };
+var SPHERES: f64[9] = { 0.05, 0.2, 1.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0 };
+
+# The f64 at `x` when its call succeeded, or a NaN, so that every check on it fails.
+#must_use
+fn got(code, x): f64 {
+    if (code != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    var v: f64 = load64(x);
+    return v;
+}
+
+# σ(R, z), or a NaN where it is refused.
+#must_use
+fn sigma(r: f64, z: f64, c: *BrahmandaCosmology): f64 {
+    var x: f64 = 0.0;
+    return got(brahmanda_sigma_r(&x, r, z, c, 0), &x);
+}
+
+# rust tests/invariants.rs: nfw_enclosed_mass_monotonic, nfw_density_monotonic_decreasing
+fn test_nfw() {
+    test_group("the NFW profile's mass grows with r, and its density falls");
+    var x: f64 = 0.0;
+    var mass: f64 = got(brahmanda_nfw_enclosed_mass(&x, RADII[0], RHO_S, R_S, 0), &x);
+    var density: f64 = got(brahmanda_nfw_density(&x, RADII[0], RHO_S, R_S, 0), &x);
+    var i = 1;
+    while (i < 6) {
+        var m: f64 = got(brahmanda_nfw_enclosed_mass(&x, RADII[i], RHO_S, R_S, 0), &x);
+        var d: f64 = got(brahmanda_nfw_density(&x, RADII[i], RHO_S, R_S, 0), &x);
+        assert(m > mass, "more mass");
+        assert(d < density, "less density");
+        mass = m;
+        density = d;
+        i = i + 1;
+    }
+    return 0;
+}
+
+# rust tests/invariants.rs: growth_factor_monotonically_decreasing_with_z, growth_factor_bounded
+fn test_growth(c: *BrahmandaCosmology) {
+    test_group("D(z) falls from 1");
+    var x: f64 = 0.0;
+    var last: f64 = got(brahmanda_growth_factor(&x, 0.0, c, 0), &x);
+    assert(last == 1.0, "D(0) = 1 (1.0.1's test: to 1e-10)");
+    var i = 1;
+    while (i < 8) {
+        var d: f64 = got(brahmanda_growth_factor(&x, REDSHIFTS[i], c, 0), &x);
+        assert(d < last && d > 0.0, "less, and positive");
+        last = d;
+        i = i + 1;
+    }
+    last = got(brahmanda_growth_factor(&x, 100.0, c, 0), &x);
+    assert(last > 0.0, "positive at z = 100");
+    return 0;
+}
+
+# rust tests/invariants.rs: sigma_r_scales_with_radius, sigma_r_decreases_with_redshift
+# rust tests/invariants.rs: sigma_r_strictly_decreasing_in_radius, sigma_r_scales_with_growth
+fn test_sigma(c: *BrahmandaCosmology) {
+    test_group("σ(R, z)");
+    assert(sigma(2.0, 0.0, c) > sigma(8.0, 0.0, c), "σ(2) > σ(8)");
+    assert(sigma(8.0, 0.0, c) > sigma(32.0, 0.0, c), "σ(8) > σ(32)");
+    var r: f64 = 2.0;
+    while (r <= 32.0) {                                                      # 2, 8 and 32
+        var s0: f64 = sigma(r, 0.0, c);
+        var s1: f64 = sigma(r, 1.0, c);
+        var s3: f64 = sigma(r, 3.0, c);
+        assert(s0 > s1 && s1 > s3, "it falls with z");
+        r = r * 4.0;
+    }
+    var last: f64 = sigma(SPHERES[0], 0.0, c);
+    var i = 1;
+    while (i < 9) {
+        var s: f64 = sigma(SPHERES[i], 0.0, c);
+        assert(s < last && s > 0.0, "it falls with R");
+        last = s;
+        i = i + 1;
+    }
+    return 0;
+}
+
+# σ(R, z) = σ(R, 0) D(z) for R = 1, 8 and 30, at one z.
+fn grows(z: f64, c: *BrahmandaCosmology) {
+    var x: f64 = 0.0;
+    var d: f64 = got(brahmanda_growth_factor_w(&x, z, c, 0), &x);
+    var rs: f64[3];
+    rs[0] = 1.0;
+    rs[1] = 8.0;
+    rs[2] = 30.0;
+    var i = 0;
+    while (i < 3) {
+        var ratio: f64 = sigma(rs[i], z, c) / (sigma(rs[i], 0.0, c) * d);
+        assert(f64_abs(ratio - 1.0) < 0.000000000000001, "σ(R, z) = σ(R, 0) D(z)");
+        i = i + 1;
+    }
+    return 0;
+}
+
+# rust tests/invariants.rs: virial_radius_increases_with_mass, concentration_decreases_with_mass
+fn test_masses(c: *BrahmandaCosmology) {
+    test_group("a heavier halo is larger, and less concentrated");
+    var x: f64 = 0.0;
+    var radius: f64 = 0.0;
+    var conc: f64 = 1000000.0;
+    var i = 0;
+    while (i < 5) {
+        var r: f64 = got(brahmanda_virial_radius(&x, MASSES[i], c, 0), &x);
+        var k: f64 = got(brahmanda_concentration_dutton_maccio(&x, MASSES[i], c, 0), &x);
+        assert(r > radius, "larger");
+        assert(k < conc, "less concentrated");
+        radius = r;
+        conc = k;
+        i = i + 1;
+    }
+    return 0;
+}
+
+# rust tests/invariants.rs: sersic_profile_at_r_e_is_unity, transfer_function_bounded
+# rust tests/invariants.rs: correlation_function_at_r0_is_unity, void_radius_scales_as_cube_root
+fn test_unities() {
+    test_group("what is 1 where it is defined to be");
+    var x: f64 = 0.0;
+    var n: f64 = 0.5;
+    while (n <= 8.0) {                                                       # 0.5, 1, 2, 4 and 8
+        var at_r_e: f64 = got(brahmanda_sersic_profile(&x, 10.0, 10.0, n, 0), &x);
+        assert(at_r_e == 1.0, "Sersic's I(R_e) (1.0.1's test: to 0.05)");
+        n = n * 2.0;
+    }
+    var k: f64 = 0.001;
+    while (k < 20.0) {                                                       # 0.001 to 10
+        var t: f64 = got(brahmanda_transfer_function_eh(&x, k, 0.315, 0.049, 0.674, 0), &x);
+        assert(t > 0.0 && t <= 1.0, "0 < T(k) ≤ 1");
+        k = k * 10.0;
+    }
+    var gammas: f64[5];
+    gammas[0] = 1.0;
+    gammas[1] = 1.5;
+    gammas[2] = 1.8;
+    gammas[3] = 2.0;
+    gammas[4] = 3.0;
+    var i = 0;
+    while (i < 5) {
+        var xi: f64 = got(brahmanda_two_point_correlation_power_law(&x, 5.0, 5.0, gammas[i], 0), &x);
+        assert(xi == 1.0, "ξ(r₀) (1.0.1's test: to 1e-10)");
+        i = i + 1;
+    }
+    var r1: f64 = got(brahmanda_void_radius_mpc(&x, 1000.0, 0), &x);
+    var r2: f64 = got(brahmanda_void_radius_mpc(&x, 2000.0, 0), &x);
+    var root: f64 = _brahmanda_cbrt(2.0);
+    assert(f64_abs(r2 / r1 / root - 1.0) < 0.000000000000001, "a void of twice the volume is ∛2 times as wide");
+    return 0;
+}
+
+# rust tests/invariants.rs: comoving_distance_planck_z1, luminosity_distance_z1, etherington_distance_duality
+fn test_distances(c: *BrahmandaCosmology) {
+    test_group("the distances");
+    var x: f64 = 0.0;
+    var chi: f64 = got(brahmanda_comoving_distance(&x, 1.0, c, 0), &x);
+    assert(f64_abs(chi - 3364.0) / 3364.0 < 0.05, "χ(1) is near 3364 Mpc");
+    var dl: f64 = got(brahmanda_luminosity_distance(&x, 1.0, c, 0), &x);
+    assert(f64_abs(dl - 6728.0) / 6728.0 < 0.05, "d_L(1) is near 6728 Mpc");
+    var zs: f64[4];
+    zs[0] = 0.1;
+    zs[1] = 1.0;
+    zs[2] = 5.0;
+    zs[3] = 1100.0;
+    var i = 0;
+    while (i < 4) {
+        dl = got(brahmanda_luminosity_distance(&x, zs[i], c, 0), &x);
+        var da: f64 = got(brahmanda_angular_diameter_distance(&x, zs[i], c, 0), &x);
+        var a: f64 = 1.0 + zs[i];
+        assert(f64_abs(dl / da / (a * a) - 1.0) < 0.000000000000001, "Etherington's d_L = (1 + z)² d_A");
+        i = i + 1;
+    }
+    return 0;
+}
+
+# rust tests/invariants.rs: nfw_circular_velocity_mw, press_schechter_value_range, sfr_density_z0_value
+fn test_values(c: *BrahmandaCosmology) {
+    test_group("values in the ranges that are observed");
+    var h: BrahmandaHaloProperties;
+    var e = brahmanda_halo_properties_from_mass(&h, MILKY_WAY, c, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "the Milky Way's halo");
+    var conc: f64 = h.concentration;
+    var r_s: f64 = h.r_s_kpc;
+    var g_c: f64 = _brahmanda_ln(1.0 + conc) - conc / (1.0 + conc);
+    var rho_s: f64 = h.m_vir_msun / (4.0 * _BRAHMANDA_PI * r_s * r_s * r_s * g_c);
+    var x: f64 = 0.0;
+    var v: f64 = got(brahmanda_nfw_circular_velocity(&x, 8.0, rho_s, r_s, 0), &x);
+    assert(v > 100.0 && v < 400.0, "turns at 100 to 400 km/s where the Sun is");
+    var n: f64 = got(brahmanda_press_schechter_dndlnm(&x, MILKY_WAY, 0.0, c, 0), &x);
+    assert(n > 0.000001 && n < 1.0, "Press and Schechter's halos of its mass");
+    var sfr: f64 = got(brahmanda_sfr_density_madau_dickinson(&x, 0.0, 0), &x);
+    assert(f64_abs(sfr - 0.015) / 0.015 < 0.3, "stars form at about 0.015 M☉/yr/Mpc³ today");
+    return 0;
+}
+
+# rust tests/invariants.rs: halofit_exceeds_linear_on_small_scales
+fn test_halofit(c: *BrahmandaCosmology) {
+    test_group("nonlinear collapse adds power on small scales");
+    var ks: f64[5];
+    ks[0] = 0.3;
+    ks[1] = 0.5;
+    ks[2] = 1.0;
+    ks[3] = 3.0;
+    ks[4] = 10.0;
+    var x: f64 = 0.0;
+    var last: f64 = 0.0;
+    var i = 0;
+    while (i < 5) {
+        var k: f64 = ks[i];
+        var nl: f64 = got(brahmanda_halofit_nl(&x, k, 0.0, c, 0), &x);
+        var p: f64 = got(brahmanda_linear_power_spectrum(&x, k, 0.0, c, 0), &x);
+        var lin: f64 = k * k * k * p / (2.0 * _BRAHMANDA_PI * _BRAHMANDA_PI);
+        assert(nl > lin && lin > 0.0, "Δ²_NL > Δ²_L");
+        assert(nl > last, "... and it grows with k");
+        last = nl;
+        i = i + 1;
+    }
+    var now: f64 = got(brahmanda_halofit_nl(&x, 1.0, 0.0, c, 0), &x);
+    var then: f64 = got(brahmanda_halofit_nl(&x, 1.0, 1.0, c, 0), &x);
+    assert(now > then && then > 0.0, "clustering grows with time");
+    return 0;
+}
+
+# rust tests/invariants.rs: age_plus_lookback_constant_wcdm, isw_zero_in_einstein_de_sitter
+fn test_times() {
+    test_group("times and potentials");
+    # It holds for any background, one with curvature and evolving dark energy too.
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_new(&c, 0.7, 0.3, 0.045, 0.02, 0.00008, 0.96, 0.8, -0.9, 0.2, 2.725, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "a cosmology");
+    var x: f64 = 0.0;
+    var t0: f64 = got(brahmanda_age_of_universe(&x, 0.0, &c, 0), &x);
+    var zs: f64[4];
+    zs[0] = 0.1;
+    zs[1] = 0.5;
+    zs[2] = 2.0;
+    zs[3] = 10.0;
+    var i = 0;
+    while (i < 4) {
+        var age: f64 = got(brahmanda_age_of_universe(&x, zs[i], &c, 0), &x);
+        var back: f64 = got(brahmanda_lookback_time(&x, zs[i], &c, 0), &x);
+        var sum: f64 = age + back;
+        assert(f64_abs(sum / t0 - 1.0) < 0.000000000000001, "the age then and the time since make today's age");
+        i = i + 1;
+    }
+    var eds: BrahmandaCosmology;
+    e = brahmanda_cosmology_new(&eds, 0.7, 1.0, 0.05, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.725, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "Einstein and de Sitter's universe");
+    # D ∝ a there, so the potentials do not change.
+    var isw: f64 = got(brahmanda_integrated_sachs_wolfe(&x, 0.0, 5.0, &eds, 0), &x);
+    assert(isw == 0.0, "... has no integrated Sachs-Wolfe effect (1.0.1's test: to 1e-12)");
+    return 0;
+}
+
+# rust tests/invariants.rs: mass_functions_ordered_at_cluster_scale
+fn test_clusters(c: *BrahmandaCosmology) {
+    test_group("rare halos");
+    var x: f64 = 0.0;
+    var ps: f64 = got(brahmanda_press_schechter_dndlnm(&x, CLUSTER, 0.0, c, 0), &x);
+    var st: f64 = got(brahmanda_sheth_tormen_dndlnm(&x, CLUSTER, 0.0, c, 0), &x);
+    var t08: f64 = got(brahmanda_tinker08_dndlnm(&x, CLUSTER, 0.0, c, 0), &x);
+    assert(ps > 0.0 && st > ps && t08 > ps, "Sheth and Tormen's and Tinker's are more than Press and Schechter's");
+    return 0;
+}
+
+# The part of space above the peak height of the mass M, V₀ = (1 − erf(ν/√2))/2.
+#must_use
+fn above(m: f64, c: *BrahmandaCosmology): f64 {
+    var nu: f64 = 0.0;
+    var v: f64[4];
+    var e = brahmanda_peak_height(&nu, m, 0.0, c, 0);
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_minkowski_functionals(&v, nu, 1.0, 1.0, 0); }
+    return got(e, &v);
+}
+
+# rust tests/invariants.rs: press_schechter_mass_conservation
+fn test_mass_conservation(c: *BrahmandaCosmology) {
+    test_group("Press and Schechter's halos hold the mass they should");
+    # From ln M to ν: ∫ (M/ρ̄) dn/dlnM dlnM over [M₁, M₂] is ∫ f(ν) dlnν = erf(ν₂/√2) − erf(ν₁/√2). It tests the
+    # Jacobian |dlnσ/dlnM|. The sum is 1.0.1's, Simpson's with 320 panels over log₁₀ M from 8 to 16.
+    var mpc: f64 = BRAHMANDA_MPC_M;
+    var h3: f64 = c.h * c.h * c.h;
+    var rho_m: f64 = c.omega_m * c.rho_crit * mpc * mpc * mpc / BRAHMANDA_M_SUN / h3;
+    var step: f64 = 0.025;
+    var total: f64 = 0.0;
+    var x: f64 = 0.0;
+    var i = 0;
+    while (i <= 320) {
+        var at: f64 = f64_from(i);
+        var m: f64 = _brahmanda_powf(10.0, 8.0 + at * step);
+        var w: f64 = 2.0;
+        if (i % 2 == 1) { w = 4.0; }
+        if (i == 0 || i == 320) { w = 1.0; }
+        var n: f64 = got(brahmanda_press_schechter_dndlnm(&x, m, 0.0, c, 0), &x);
+        total = total + w * m / rho_m * n;
+        i = i + 1;
+    }
+    total = total * step / 3.0 * _BRAHMANDA_LN_10;
+    var want: f64 = 2.0 * (above(100000000.0, c) - above(10000000000000000.0, c));
+    assert(want > 0.0 && want < 1.0, "a part of all mass");
+    assert(f64_abs(total / want - 1.0) < 0.00001, "... to 1e-5, Simpson's error");
+    return 0;
+}
+
+# rust tests/invariants.rs: minkowski_parity
+fn test_minkowski() {
+    test_group("Minkowski's functionals of ν and −ν");
+    var nus: f64[3];
+    nus[0] = 0.3;
+    nus[1] = 1.0;
+    nus[2] = 2.5;
+    var a: f64[4];
+    var b: f64[4];
+    var i = 0;
+    while (i < 3) {
+        var nu: f64 = nus[i];
+        var minus: f64 = -nu;
+        var e = brahmanda_minkowski_functionals(&a, nu, 1.0, 0.4, 0);
+        e = e | brahmanda_minkowski_functionals(&b, minus, 1.0, 0.4, 0);
+        assert_eq(e, BRAHMANDA_ERR_NONE, "both have values");
+        assert(f64_abs(a[0] + b[0] - 1.0) < 0.000000000000001, "V₀(ν) + V₀(−ν) = 1");
+        assert(a[1] == b[1], "V₁ is even");
+        assert(a[2] == -b[2], "V₂ is odd");
+        assert(a[3] == b[3], "V₃ is even");
+        i = i + 1;
+    }
+    return 0;
+}
+
+# rust tests/invariants.rs: void_volume_fraction_below_unity
+fn test_void_volume(c: *BrahmandaCosmology) {
+    test_group("voids fill a part of space");
+    # The excursion set keeps Lagrangian volume: ∫ V(r_L) dn/dln r dln r over 1 to 60 Mpc/h (Eulerian) is a part of
+    # space. The Eulerian volume is 1.7³ times as large and more than all of it, as is known of Sheth and van de
+    # Weygaert's voids. The sum is 1.0.1's, 120 trapezoids over ln r.
+    var widening: f64 = BRAHMANDA_VOID_EXPANSION * BRAHMANDA_VOID_EXPANSION * BRAHMANDA_VOID_EXPANSION;
+    var step: f64 = _brahmanda_ln(60.0) / 120.0;
+    var part: f64 = 0.0;
+    var x: f64 = 0.0;
+    var i = 0;
+    while (i <= 120) {
+        var at: f64 = f64_from(i);
+        var r: f64 = _brahmanda_exp(at * step);
+        var w: f64 = 1.0;
+        if (i == 0 || i == 120) { w = 0.5; }
+        var n: f64 = got(brahmanda_void_abundance_svdw(&x, r, 0.0, c, 0), &x);
+        part = part + w * (4.0 / 3.0 * _BRAHMANDA_PI * r * r * r) / widening * n;
+        i = i + 1;
+    }
+    part = part * step;
+    assert(part > 0.01 && part < 1.0, "in their Lagrangian volumes");
+    assert(part * widening > 1.0, "and more than all of it in their Eulerian ones");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    test_nfw();
+    test_growth(&c);
+    test_sigma(&c);
+    grows(0.5, &c);
+    grows(1.0, &c);
+    grows(3.0, &c);
+    test_masses(&c);
+    test_unities();
+    test_distances(&c);
+    test_values(&c);
+    test_halofit(&c);
+    test_times();
+    test_clusters(&c);
+    test_mass_conservation(&c);
+    test_minkowski();
+    test_void_volume(&c);
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

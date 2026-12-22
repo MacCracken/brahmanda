@@ -12,7 +12,8 @@
 # - the read-only Python and C checks run beside them, a few at once, and every one is joined before anything that benchmarks.
 #   A step's order in the log is not its order in time;
 # - a wine run can lose its output and still exit 0, so each target's test log must equal ELF's, and every warning counts;
-# - a step whose tooling or sources are missing, or that a later milestone brings, is SKIPped by name, never passed silently;
+# - a check whose sources are not here (rust-old/, the published ones, a checkout of pramana) is SKIPped by name, never passed
+#   silently; a part of the library that is missing fails;
 # - everything is written under build/ and tests/golden/; nothing is staged; no Rust is compiled or run.
 #
 # Not here, because they are measured and never gated: scripts/oracle/ref128.py (the __float128 integrals, ADR 004),
@@ -144,11 +145,11 @@ beside constants-self-test '^constants --self-test: [1-9][0-9]* numbers .* 0 not
 beside truth-check '^truth_check: [1-9][0-9]* cases, [1-9][0-9]* rows, 0 past the bound K = 16\.0$' \
     $PY scripts/oracle/truth_check.py . --rows 200 --floor 8 --workers "$HALF"
 beside literals-self-test 'cases pass$' $PY scripts/literals.py --self-test
-beside literals '^literals --check: .* 0 problems$' $PY scripts/literals.py --check .
+beside literals '^literals --complete: .* 0 problems$' $PY scripts/literals.py --complete .
 beside surface-self-test 'ok \(' $PY scripts/surface_parity.py --self-test
-beside surface-parity '^surface parity: .* 0 problems$' $PY scripts/surface_parity.py .
+beside surface-parity '^surface parity: .* 0 problems$' $PY scripts/surface_parity.py . --complete
 beside test-ledger-self-test 'ok \(' $PY scripts/rust_test_ledger.py --self-test
-beside test-ledger '^rust test ledger: .* 0 problems$' $PY scripts/rust_test_ledger.py . --check
+beside test-ledger '^rust test ledger: .* 0 problems$' $PY scripts/rust_test_ledger.py . --complete
 beside upstream-self-test 'ok \(' $PY scripts/upstream_ledger.py --self-test
 beside upstream-ledger '^upstream ledger: .* 0 problems' $PY scripts/upstream_ledger.py --check
 beside doc-links '^doc links: [1-9][0-9]* .* 0 broken, [0-9]* names, 0 unknown$' $PY scripts/doc_links.py .
@@ -187,7 +188,7 @@ EOF
         esac
         for d in plain logging; do
             if [ $d = logging ] && ! [ -f src/logging.cyr ]; then
-                [ $t = elf ] && skip "the bundle with logging (src/logging.cyr comes in M1 part 2)"
+                [ $t = elf ] && fail "the bundle with logging (there is no src/logging.cyr)"
                 continue
             fi
             [ $d = plain ] && define=() || define=(-D BRAHMANDA_LOGGING)
@@ -200,12 +201,12 @@ EOF
         done
     done
 else
-    skip "the bundle and its consumers (cyrius.cyml has no [lib] until M1)"
+    fail "the bundle and its consumers (cyrius.cyml has no [lib])"
 fi
 
 # The examples, as a consumer builds them: no warning, and on each target the output the model gives.
 examples=(docs/examples/*.expected)
-[ "${#examples[@]}" -gt 0 ] || skip "the examples (none until M7)"
+[ "${#examples[@]}" -gt 0 ] || fail "the examples (docs/examples has no .expected)"
 for e in "${examples[@]}"; do
     e=$(basename "$e" .expected)
     for t in elf aarch64 pe; do
@@ -222,12 +223,8 @@ for e in "${examples[@]}"; do
         fi
     done
 done
-if [ -f scripts/doc_code.py ]; then
-    run doc-code-self-test '^doc_code --self-test: [1-9][0-9]* of [1-9][0-9]* cases pass$' $PY scripts/doc_code.py . --self-test
-    run doc-code '^doc code: [1-9][0-9]* blocks, 0 problems$' $PY scripts/doc_code.py .
-else
-    skip "doc_code.py, the guides' code blocks (it comes with the first guide that shows a call)"
-fi
+run doc-code-self-test '^doc_code --self-test: [1-9][0-9]* of [1-9][0-9]* cases pass$' $PY scripts/doc_code.py . --self-test
+run doc-code '^doc code: [1-9][0-9]* blocks, 0 problems$' $PY scripts/doc_code.py .
 
 # ── 3. The suites: ELF, ELF --bounds, aarch64 (qemu), PE (wine) ─────────────────────────────────────────────────────
 suites=$(find tests -name '*.tcyr' | wc -l)
@@ -267,7 +264,7 @@ clean fuzz
 if grep -qE '^(pub(lic)? )?fn brahmanda_' src/*.cyr; then
     run coverage 'Functions executed' cyrius coverage --exec --min 80
 else
-    skip "coverage (src/ has no public function until M1 part 2: there is nothing to measure)"
+    fail "coverage (src/ has no public function: there is nothing to measure)"
 fi
 run audit 'ok: lint clean' cyrius audit
 

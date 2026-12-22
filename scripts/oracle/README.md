@@ -52,7 +52,7 @@ bash scripts/gates.sh                                      # the whole gate run,
 | `ref128.c`, `ref128.py` | the third reference: every integral in C `__float128`, by tanh-sinh and Levin's u-transform, which the truth does not use. Measured, never gated |
 | `model/jsontext.py` | serde_json's text of 1.0.1's serde types, from their recorded declarations: P5's documents, and the JSON golden rows from M1 |
 | `milestones.py` | which milestone carries each item, test and bench of the spec, and which have landed: the ledgers read it |
-| `emit/` | the golden modules `error`, `json` and `logging`, and the models of serde_json's reader and tracing-subscriber's filter they rest on; `emit/physics.py`, the numeric functions' modules, one a Cyrius file, and `tests/parity_fns.cyr`, the dispatcher that calls them |
+| `emit/` | the golden modules `error`, `json` and `logging`, and the models of serde_json's reader and tracing-subscriber's filter they rest on; `emit/physics.py`, the numeric functions' modules, one a Cyrius file, and `tests/parity_fns.cyr`, the dispatcher that calls them; and `emit/examples.py`, what each example prints |
 
 K = 16 since P4 (ADR 004). The truth gate passes every input to a truth as an exact `Real` (4d).
 The ledgers are `scripts/surface_parity.py`, `scripts/rust_test_ledger.py` (which writes `docs/development/rust-test-ledger.md`) and

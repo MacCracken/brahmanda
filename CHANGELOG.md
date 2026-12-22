@@ -5,10 +5,15 @@ is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/brahmanda-port-plan.md)). `VERSION` stays at 1.0.1 until the release milestone.
+2.0.0, the port of the Rust crate 1.0.1 to Cyrius ([port plan](docs/development/brahmanda-port-plan.md)): every public item, test, benchmark and example, correct by two accuracy gates, and the same to the bit on x86_64, aarch64 and Windows. `VERSION` stays at 1.0.1 until the maintainer sets it.
+
+### Breaking
+
+- **brahmanda is a Cyrius library.** The Rust crate ends at 1.0.1, on crates.io. Names, results and errors are written another way, and corrections move values: the [migration guide](docs/guides/migration-2.0.md) takes them one by one, and [ADR 003](docs/adr/003-port-divergences.md) has both values of each. The presets move results the most: with `brahmanda_cosmology_wmap9`, A_s is 2.3% lower than 1.0.1's, and with `brahmanda_cosmology_planck2018` 0.5% higher.
 
 ### Added
 
+- **M7, the release**: 1.0.1's four files of integration tests and the 71 tests in its documentation, in five suites on the bundle as a consumer takes it (`tests/adversarial.tcyr`, `tests/integration.tcyr`, `tests/invariants.tcyr`, `tests/roundtrip.tcyr` and `tests/documentation.tcyr`), with which all 343 tests, 25 benches and the example are accounted for; `docs/examples/basic.cyr`, whose output the gates compare with the accurate model's on three targets; the [migration guide](docs/guides/migration-2.0.md) and a new [getting-started guide](docs/guides/getting-started.md); and `scripts/doc_code.py`, which builds and runs every piece of Cyrius in the README and the guides, and holds the numbers they show to what they print.
 - **M0 part 1, the scaffold** (`cyrius port`, toolchain 6.7.24): `cyrius.cyml` and its lock, the vendored stdlib leaves in `lib/`, the scaffold binary and its test, bench and fuzz stubs, and Cyrius CI and release workflows.
 - ADRs 002–007: the port and its decisions, the divergence register, the two accuracy gates, correct rounding, JSON compatibility, and quadrature by hisab's 16-point rule, which supersedes ADR 001 for 2.0.0.
 - `docs/benchmarks-rust-v-cyrius.md`, holding 1.0.1's recorded 25 benchmarks as the Rust column.
@@ -35,10 +40,12 @@ The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/brahmanda
 
 ### Fixed
 
+- **release workflow** — a release publishes the source tarball, the bundle with its dependency sidecar, and their checksums, in place of the scaffold binary. A tag with no section in this file is refused.
 - **power** — A_s, σ(R) and its slope for n_s below about −2 (R26): up to 3e-11 off, relative, in M3's code, near the end of the range. For n_s of −1.5 and above, no bit has moved. 1.0.1's A_s is 59% too large at n_s = −2.8 ([ADR 003](docs/adr/003-port-divergences.md) row 32).
 
 ### Changed
 
+- CI runs `scripts/gates.sh` whole, on the three targets, where it only built and ran the suites on x86_64.
 - The Rust 1.0.1 crate moved to `rust-old/`, unchanged. It is the port's functional spec, read as text and never built.
 - `CLAUDE.md`, `CONTRIBUTING.md`, the README, the roadmap and the architecture overview describe the port.
 

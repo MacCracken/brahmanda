@@ -1,0 +1,101 @@
+# integration.tcyr — 1.0.1's tests/integration.rs, ported (port plan §6): several modules at once, on the bundle as a
+# consumer takes it. These call public names alone.
+
+include "dist/brahmanda.cyr"
+
+# rust tests/integration.rs: test_milky_way_halo_and_galaxy
+fn test_milky_way(c: *BrahmandaCosmology) {
+    test_group("the Milky Way's halo");
+    var halo: BrahmandaHaloProperties;
+    var e = brahmanda_halo_properties_from_mass(&halo, 1000000000000.0, c, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "a halo of 1e12 suns");
+    assert(halo.r_vir_kpc > 150.0 && halo.r_vir_kpc < 350.0, "its virial radius is 150 to 350 kpc");
+    var v: f64 = 0.0;
+    e = brahmanda_nfw_circular_velocity(&v, 8.0, 10000000.0, halo.r_s_kpc, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "the circular velocity where the Sun is");
+    assert(v > 50.0 && v < 500.0, "... is 50 to 500 km/s");
+    return 0;
+}
+
+# rust tests/integration.rs: test_structure_formation_consistency
+fn test_structure_formation(c: *BrahmandaCosmology) {
+    test_group("structure forms");
+    var now: f64 = 0.0;
+    var then: f64 = 0.0;
+    var e = brahmanda_sigma_r(&now, 8.0, 0.0, c, 0) | brahmanda_sigma_r(&then, 8.0, 2.0, c, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "σ(8 Mpc/h) at z = 0 and 2");
+    assert(now > then && then > 0.0, "there was less structure at z = 2");
+    return 0;
+}
+
+# rust tests/integration.rs: test_cosmic_web_overdense_is_node
+fn test_overdense_node() {
+    test_group("what is overdense is a node");
+    var v: f64[3];
+    v[0] = 2.0;
+    v[1] = 1.5;
+    v[2] = 0.5;
+    var kind = -1;
+    var e = brahmanda_classify_web_environment(&kind, &v, 0.0, 0);
+    assert(e == BRAHMANDA_ERR_NONE && kind == BRAHMANDA_WEB_ENVIRONMENT_NODE, "three axes that collapse make a node");
+    var delta: f64 = 0.0;
+    e = brahmanda_density_contrast(&delta, 10.0, 1.0, 0);
+    assert(e == BRAHMANDA_ERR_NONE && delta > 0.0, "nodes are overdense");
+    return 0;
+}
+
+# rust tests/integration.rs: test_sersic_elliptical_vs_spiral
+fn test_ellipticals_and_spirals() {
+    test_group("ellipticals and spirals");
+    var elliptical: f64 = 0.0;
+    var spiral: f64 = 0.0;
+    var e = brahmanda_sersic_profile(&elliptical, 0.1, 1.0, 4.0, 0);
+    e = e | brahmanda_sersic_profile(&spiral, 0.1, 1.0, 1.0, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "Sersic's profile at a tenth of R_e, n = 4 and 1");
+    assert(elliptical > spiral, "the elliptical is the brighter near the centre");
+    return 0;
+}
+
+# Asserts that `text`, which a call returned `code` for, is `want`, and empties it.
+fn says(code, text: *BrahmandaBuf, want: cstring): i64 {
+    var same = text.len == strlen(want) && memeq(text.ptr, want, text.len) == 1;
+    assert(code == BRAHMANDA_ERR_NONE && same, want);
+    return brahmanda_buf_drop(text);
+}
+
+# rust tests/integration.rs: hubble_type_display, web_environment_display, hessian_morphology_display
+fn test_display() {
+    test_group("the enums' names");
+    var t: BrahmandaBuf;
+    brahmanda_buf_init(&t, 0);
+    says(brahmanda_hubble_type_display(BRAHMANDA_HUBBLE_TYPE_ELLIPTICAL, &t), &t, "Elliptical");
+    says(brahmanda_hubble_type_display(BRAHMANDA_HUBBLE_TYPE_BARRED_SPIRAL, &t), &t, "Barred Spiral");
+    says(brahmanda_hubble_type_display(BRAHMANDA_HUBBLE_TYPE_IRREGULAR, &t), &t, "Irregular");
+    says(brahmanda_web_environment_display(BRAHMANDA_WEB_ENVIRONMENT_NODE, &t), &t, "Node");
+    says(brahmanda_web_environment_display(BRAHMANDA_WEB_ENVIRONMENT_VOID, &t), &t, "Void");
+    says(brahmanda_hessian_morphology_display(BRAHMANDA_HESSIAN_MORPHOLOGY_BLOB, &t), &t, "Blob");
+    says(brahmanda_hessian_morphology_display(BRAHMANDA_HESSIAN_MORPHOLOGY_FILAMENT, &t), &t, "Filament");
+    says(brahmanda_hessian_morphology_display(BRAHMANDA_HESSIAN_MORPHOLOGY_WALL, &t), &t, "Wall");
+    says(brahmanda_hessian_morphology_display(BRAHMANDA_HESSIAN_MORPHOLOGY_BACKGROUND, &t), &t, "Background");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();          # so that fl_live_count counts
+    var live = fl_live_count();
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    test_milky_way(&c);
+    test_structure_formation(&c);
+    test_overdense_node();
+    test_ellipticals_and_spirals();
+    test_display();
+    assert_eq(fl_live_count(), live, "nothing is left behind");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

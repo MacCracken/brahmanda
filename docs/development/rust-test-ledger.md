@@ -5,7 +5,7 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**198 of 343 tests, 25 of 25 benches, 0 of 1 examples accounted for**, 1 of them as not carried, by an ADR row.
+**343 of 343 tests, 25 of 25 benches, 1 of 1 examples accounted for**, 1 of them as not carried, by an ADR row.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
@@ -14,7 +14,7 @@
 | M4 | 37 of 37 | 6 of 6 |  |
 | M5 | 57 of 57 | 5 of 5 |  |
 | M6 | 16 of 16 | 3 of 3 |  |
-| M7 | 0 of 145 |  | 0 of 1 |
+| M7 | 145 of 145 |  | 1 of 1 |
 
 | File | Name | Milestone | Ported by |
 |---|---|---|---|
@@ -216,151 +216,151 @@
 | `src/power_spectrum.rs` | `test_tophat_window_deriv` | M3 | `tests/transfer.tcyr:199` |
 | `src/power_spectrum.rs` | `test_sigma_log_slope` | M3 | `tests/power.tcyr:262` |
 | `src/power_spectrum.rs` | `test_age_infinite_for_pure_lambda` | M2 | `tests/background.tcyr:405` |
-| `tests/adversarial.rs` | `sersic_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `sersic_zero_and_negative` | M7 | — |
-| `tests/adversarial.rs` | `sersic_r_zero_ok` | M7 | — |
-| `tests/adversarial.rs` | `faber_jackson_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `faber_jackson_zero_negative` | M7 | — |
-| `tests/adversarial.rs` | `tully_fisher_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `nfw_density_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `nfw_density_zero_negative` | M7 | — |
-| `tests/adversarial.rs` | `nfw_enclosed_mass_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `nfw_circular_velocity_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `virial_radius_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `concentration_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `halo_properties_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `classify_web_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `density_contrast_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `void_radius_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `two_point_correlation_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `transfer_function_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `transfer_function_zero_negative` | M7 | — |
-| `tests/adversarial.rs` | `primordial_power_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `growth_factor_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `sigma_r_nan_inf` | M7 | — |
-| `tests/adversarial.rs` | `extreme_halo_masses` | M7 | — |
-| `tests/adversarial.rs` | `extreme_sersic_indices` | M7 | — |
-| `tests/adversarial.rs` | `growth_factor_boundary` | M7 | — |
-| `tests/adversarial.rs` | `very_high_redshift` | M7 | — |
-| `tests/adversarial.rs` | `cosmology_new_rejects_poison_in_every_parameter` | M7 | — |
-| `tests/adversarial.rs` | `cosmology_deserialize_rejects_invalid` | M7 | — |
-| `tests/adversarial.rs` | `no_matter_fails_fast_for_power_spectrum` | M7 | — |
-| `tests/adversarial.rs` | `integrals_reject_poison` | M7 | — |
-| `tests/adversarial.rs` | `extreme_redshifts_stay_finite` | M7 | — |
-| `tests/adversarial.rs` | `sharp_k_sigma_converges` | M7 | — |
-| `tests/integration.rs` | `test_milky_way_halo_and_galaxy` | M7 | — |
-| `tests/integration.rs` | `test_structure_formation_consistency` | M7 | — |
-| `tests/integration.rs` | `test_cosmic_web_overdense_is_node` | M7 | — |
-| `tests/integration.rs` | `test_sersic_elliptical_vs_spiral` | M7 | — |
-| `tests/integration.rs` | `hubble_type_display` | M7 | — |
-| `tests/integration.rs` | `web_environment_display` | M7 | — |
-| `tests/integration.rs` | `hessian_morphology_display` | M7 | — |
-| `tests/invariants.rs` | `nfw_enclosed_mass_monotonic` | M7 | — |
-| `tests/invariants.rs` | `nfw_density_monotonic_decreasing` | M7 | — |
-| `tests/invariants.rs` | `growth_factor_monotonically_decreasing_with_z` | M7 | — |
-| `tests/invariants.rs` | `growth_factor_bounded` | M7 | — |
-| `tests/invariants.rs` | `sigma_r_scales_with_radius` | M7 | — |
-| `tests/invariants.rs` | `sigma_r_decreases_with_redshift` | M7 | — |
-| `tests/invariants.rs` | `virial_radius_increases_with_mass` | M7 | — |
-| `tests/invariants.rs` | `concentration_decreases_with_mass` | M7 | — |
-| `tests/invariants.rs` | `sersic_profile_at_r_e_is_unity` | M7 | — |
-| `tests/invariants.rs` | `transfer_function_bounded` | M7 | — |
-| `tests/invariants.rs` | `correlation_function_at_r0_is_unity` | M7 | — |
-| `tests/invariants.rs` | `void_radius_scales_as_cube_root` | M7 | — |
-| `tests/invariants.rs` | `comoving_distance_planck_z1` | M7 | — |
-| `tests/invariants.rs` | `luminosity_distance_z1` | M7 | — |
-| `tests/invariants.rs` | `nfw_circular_velocity_mw` | M7 | — |
-| `tests/invariants.rs` | `press_schechter_value_range` | M7 | — |
-| `tests/invariants.rs` | `sfr_density_z0_value` | M7 | — |
-| `tests/invariants.rs` | `sigma_r_strictly_decreasing_in_radius` | M7 | — |
-| `tests/invariants.rs` | `sigma_r_scales_with_growth` | M7 | — |
-| `tests/invariants.rs` | `halofit_exceeds_linear_on_small_scales` | M7 | — |
-| `tests/invariants.rs` | `age_plus_lookback_constant_wcdm` | M7 | — |
-| `tests/invariants.rs` | `etherington_distance_duality` | M7 | — |
-| `tests/invariants.rs` | `isw_zero_in_einstein_de_sitter` | M7 | — |
-| `tests/invariants.rs` | `mass_functions_ordered_at_cluster_scale` | M7 | — |
-| `tests/invariants.rs` | `press_schechter_mass_conservation` | M7 | — |
-| `tests/invariants.rs` | `minkowski_parity` | M7 | — |
-| `tests/invariants.rs` | `void_volume_fraction_below_unity` | M7 | — |
-| `tests/serde_roundtrip.rs` | `hubble_type_roundtrip` | M7 | — |
-| `tests/serde_roundtrip.rs` | `galaxy_properties_roundtrip` | M7 | — |
-| `tests/serde_roundtrip.rs` | `web_environment_roundtrip` | M7 | — |
-| `tests/serde_roundtrip.rs` | `halo_properties_roundtrip` | M7 | — |
-| `tests/serde_roundtrip.rs` | `hessian_morphology_roundtrip` | M7 | — |
-| `tests/serde_roundtrip.rs` | `cosmology_roundtrip` | M7 | — |
-| `tests/serde_roundtrip.rs` | `cosmology_reads_1_0_0_json` | M7 | — |
-| `tests/serde_roundtrip.rs` | `cosmology_wcdm_roundtrip_keeps_cached_results_consistent` | M7 | — |
-| `src/cosmic_web.rs` | `doc 49` | M7 | — |
-| `src/cosmic_web.rs` | `doc 80` | M7 | — |
-| `src/cosmic_web.rs` | `doc 106` | M7 | — |
-| `src/cosmic_web.rs` | `doc 134` | M7 | — |
-| `src/cosmic_web.rs` | `doc 180` | M7 | — |
-| `src/cosmic_web.rs` | `doc 266` | M7 | — |
-| `src/cosmic_web.rs` | `doc 374` | M7 | — |
-| `src/cosmic_web.rs` | `doc 431` | M7 | — |
-| `src/cosmic_web.rs` | `doc 485` | M7 | — |
-| `src/cosmology.rs` | `doc 22` | M7 | — |
-| `src/cosmology.rs` | `doc 32` | M7 | — |
-| `src/cosmology.rs` | `doc 152` | M7 | — |
-| `src/cosmology.rs` | `doc 171` | M7 | — |
-| `src/cosmology.rs` | `doc 225` | M7 | — |
-| `src/cosmology.rs` | `doc 328` | M7 | — |
-| `src/cosmology.rs` | `doc 343` | M7 | — |
-| `src/cosmology.rs` | `doc 366` | M7 | — |
-| `src/error.rs` | `doc 39` | M7 | — |
-| `src/error.rs` | `doc 57` | M7 | — |
-| `src/error.rs` | `doc 73` | M7 | — |
-| `src/halo.rs` | `doc 29` | M7 | — |
-| `src/halo.rs` | `doc 54` | M7 | — |
-| `src/halo.rs` | `doc 81` | M7 | — |
-| `src/halo.rs` | `doc 106` | M7 | — |
-| `src/halo.rs` | `doc 131` | M7 | — |
-| `src/halo.rs` | `doc 171` | M7 | — |
-| `src/halo.rs` | `doc 199` | M7 | — |
-| `src/halo.rs` | `doc 222` | M7 | — |
-| `src/halo.rs` | `doc 262` | M7 | — |
-| `src/halo.rs` | `doc 294` | M7 | — |
-| `src/halo.rs` | `doc 320` | M7 | — |
-| `src/halo.rs` | `doc 347` | M7 | — |
-| `src/halo.rs` | `doc 373` | M7 | — |
-| `src/halo.rs` | `doc 422` | M7 | — |
-| `src/halo.rs` | `doc 460` | M7 | — |
-| `src/halo.rs` | `doc 490` | M7 | — |
-| `src/halo.rs` | `doc 511` | M7 | — |
-| `src/halo.rs` | `doc 550` | M7 | — |
-| `src/halo.rs` | `doc 582` | M7 | — |
-| `src/halo.rs` | `doc 619` | M7 | — |
-| `src/lib.rs` | `doc 33` | M7 | — |
-| `src/morphology.rs` | `doc 69` | M7 | — |
-| `src/morphology.rs` | `doc 174` | M7 | — |
-| `src/morphology.rs` | `doc 198` | M7 | — |
-| `src/morphology.rs` | `doc 229` | M7 | — |
-| `src/morphology.rs` | `doc 254` | M7 | — |
-| `src/morphology.rs` | `doc 277` | M7 | — |
-| `src/morphology.rs` | `doc 310` | M7 | — |
-| `src/power_spectrum.rs` | `doc 327` | M7 | — |
-| `src/power_spectrum.rs` | `doc 359` | M7 | — |
-| `src/power_spectrum.rs` | `doc 384` | M7 | — |
-| `src/power_spectrum.rs` | `doc 448` | M7 | — |
-| `src/power_spectrum.rs` | `doc 489` | M7 | — |
-| `src/power_spectrum.rs` | `doc 632` | M7 | — |
-| `src/power_spectrum.rs` | `doc 652` | M7 | — |
-| `src/power_spectrum.rs` | `doc 683` | M7 | — |
-| `src/power_spectrum.rs` | `doc 701` | M7 | — |
-| `src/power_spectrum.rs` | `doc 722` | M7 | — |
-| `src/power_spectrum.rs` | `doc 747` | M7 | — |
-| `src/power_spectrum.rs` | `doc 765` | M7 | — |
-| `src/power_spectrum.rs` | `doc 809` | M7 | — |
-| `src/power_spectrum.rs` | `doc 894` | M7 | — |
-| `src/power_spectrum.rs` | `doc 911` | M7 | — |
-| `src/power_spectrum.rs` | `doc 933` | M7 | — |
-| `src/power_spectrum.rs` | `doc 951` | M7 | — |
-| `src/power_spectrum.rs` | `doc 980` | M7 | — |
-| `src/power_spectrum.rs` | `doc 1031` | M7 | — |
-| `src/power_spectrum.rs` | `doc 1083` | M7 | — |
-| `src/power_spectrum.rs` | `doc 1246` | M7 | — |
-| `src/power_spectrum.rs` | `doc 1331` | M7 | — |
-| `src/power_spectrum.rs` | `doc 1353` | M7 | — |
+| `tests/adversarial.rs` | `sersic_nan_inf` | M7 | `tests/adversarial.tcyr:59` |
+| `tests/adversarial.rs` | `sersic_zero_and_negative` | M7 | `tests/adversarial.tcyr:59` |
+| `tests/adversarial.rs` | `sersic_r_zero_ok` | M7 | `tests/adversarial.tcyr:59` |
+| `tests/adversarial.rs` | `faber_jackson_nan_inf` | M7 | `tests/adversarial.tcyr:82` |
+| `tests/adversarial.rs` | `faber_jackson_zero_negative` | M7 | `tests/adversarial.tcyr:82` |
+| `tests/adversarial.rs` | `tully_fisher_nan_inf` | M7 | `tests/adversarial.tcyr:82` |
+| `tests/adversarial.rs` | `nfw_density_nan_inf` | M7 | `tests/adversarial.tcyr:101` |
+| `tests/adversarial.rs` | `nfw_density_zero_negative` | M7 | `tests/adversarial.tcyr:101` |
+| `tests/adversarial.rs` | `nfw_enclosed_mass_nan_inf` | M7 | `tests/adversarial.tcyr:101` |
+| `tests/adversarial.rs` | `nfw_circular_velocity_nan_inf` | M7 | `tests/adversarial.tcyr:102` |
+| `tests/adversarial.rs` | `virial_radius_nan_inf` | M7 | `tests/adversarial.tcyr:127` |
+| `tests/adversarial.rs` | `concentration_nan_inf` | M7 | `tests/adversarial.tcyr:127` |
+| `tests/adversarial.rs` | `halo_properties_nan_inf` | M7 | `tests/adversarial.tcyr:127` |
+| `tests/adversarial.rs` | `classify_web_nan_inf` | M7 | `tests/adversarial.tcyr:157` |
+| `tests/adversarial.rs` | `density_contrast_nan_inf` | M7 | `tests/adversarial.tcyr:157` |
+| `tests/adversarial.rs` | `void_radius_nan_inf` | M7 | `tests/adversarial.tcyr:157` |
+| `tests/adversarial.rs` | `two_point_correlation_nan_inf` | M7 | `tests/adversarial.tcyr:158` |
+| `tests/adversarial.rs` | `transfer_function_nan_inf` | M7 | `tests/adversarial.tcyr:181` |
+| `tests/adversarial.rs` | `transfer_function_zero_negative` | M7 | `tests/adversarial.tcyr:181` |
+| `tests/adversarial.rs` | `primordial_power_nan_inf` | M7 | `tests/adversarial.tcyr:181` |
+| `tests/adversarial.rs` | `growth_factor_nan_inf` | M7 | `tests/adversarial.tcyr:203` |
+| `tests/adversarial.rs` | `sigma_r_nan_inf` | M7 | `tests/adversarial.tcyr:203` |
+| `tests/adversarial.rs` | `extreme_halo_masses` | M7 | `tests/adversarial.tcyr:229` |
+| `tests/adversarial.rs` | `extreme_sersic_indices` | M7 | `tests/adversarial.tcyr:229` |
+| `tests/adversarial.rs` | `growth_factor_boundary` | M7 | `tests/adversarial.tcyr:203` |
+| `tests/adversarial.rs` | `very_high_redshift` | M7 | `tests/adversarial.tcyr:203` |
+| `tests/adversarial.rs` | `cosmology_new_rejects_poison_in_every_parameter` | M7 | `tests/adversarial.tcyr:266` |
+| `tests/adversarial.rs` | `cosmology_deserialize_rejects_invalid` | M7 | `tests/adversarial.tcyr:316` |
+| `tests/adversarial.rs` | `no_matter_fails_fast_for_power_spectrum` | M7 | `tests/adversarial.tcyr:330` |
+| `tests/adversarial.rs` | `integrals_reject_poison` | M7 | `tests/adversarial.tcyr:354` |
+| `tests/adversarial.rs` | `extreme_redshifts_stay_finite` | M7 | `tests/adversarial.tcyr:229` |
+| `tests/adversarial.rs` | `sharp_k_sigma_converges` | M7 | `tests/adversarial.tcyr:386` |
+| `tests/integration.rs` | `test_milky_way_halo_and_galaxy` | M7 | `tests/integration.tcyr:6` |
+| `tests/integration.rs` | `test_structure_formation_consistency` | M7 | `tests/integration.tcyr:20` |
+| `tests/integration.rs` | `test_cosmic_web_overdense_is_node` | M7 | `tests/integration.tcyr:31` |
+| `tests/integration.rs` | `test_sersic_elliptical_vs_spiral` | M7 | `tests/integration.tcyr:47` |
+| `tests/integration.rs` | `hubble_type_display` | M7 | `tests/integration.tcyr:66` |
+| `tests/integration.rs` | `web_environment_display` | M7 | `tests/integration.tcyr:66` |
+| `tests/integration.rs` | `hessian_morphology_display` | M7 | `tests/integration.tcyr:66` |
+| `tests/invariants.rs` | `nfw_enclosed_mass_monotonic` | M7 | `tests/invariants.tcyr:32` |
+| `tests/invariants.rs` | `nfw_density_monotonic_decreasing` | M7 | `tests/invariants.tcyr:32` |
+| `tests/invariants.rs` | `growth_factor_monotonically_decreasing_with_z` | M7 | `tests/invariants.tcyr:51` |
+| `tests/invariants.rs` | `growth_factor_bounded` | M7 | `tests/invariants.tcyr:51` |
+| `tests/invariants.rs` | `sigma_r_scales_with_radius` | M7 | `tests/invariants.tcyr:69` |
+| `tests/invariants.rs` | `sigma_r_decreases_with_redshift` | M7 | `tests/invariants.tcyr:69` |
+| `tests/invariants.rs` | `virial_radius_increases_with_mass` | M7 | `tests/invariants.tcyr:111` |
+| `tests/invariants.rs` | `concentration_decreases_with_mass` | M7 | `tests/invariants.tcyr:111` |
+| `tests/invariants.rs` | `sersic_profile_at_r_e_is_unity` | M7 | `tests/invariants.tcyr:130` |
+| `tests/invariants.rs` | `transfer_function_bounded` | M7 | `tests/invariants.tcyr:130` |
+| `tests/invariants.rs` | `correlation_function_at_r0_is_unity` | M7 | `tests/invariants.tcyr:131` |
+| `tests/invariants.rs` | `void_radius_scales_as_cube_root` | M7 | `tests/invariants.tcyr:131` |
+| `tests/invariants.rs` | `comoving_distance_planck_z1` | M7 | `tests/invariants.tcyr:166` |
+| `tests/invariants.rs` | `luminosity_distance_z1` | M7 | `tests/invariants.tcyr:166` |
+| `tests/invariants.rs` | `nfw_circular_velocity_mw` | M7 | `tests/invariants.tcyr:190` |
+| `tests/invariants.rs` | `press_schechter_value_range` | M7 | `tests/invariants.tcyr:190` |
+| `tests/invariants.rs` | `sfr_density_z0_value` | M7 | `tests/invariants.tcyr:190` |
+| `tests/invariants.rs` | `sigma_r_strictly_decreasing_in_radius` | M7 | `tests/invariants.tcyr:70` |
+| `tests/invariants.rs` | `sigma_r_scales_with_growth` | M7 | `tests/invariants.tcyr:70` |
+| `tests/invariants.rs` | `halofit_exceeds_linear_on_small_scales` | M7 | `tests/invariants.tcyr:210` |
+| `tests/invariants.rs` | `age_plus_lookback_constant_wcdm` | M7 | `tests/invariants.tcyr:238` |
+| `tests/invariants.rs` | `etherington_distance_duality` | M7 | `tests/invariants.tcyr:166` |
+| `tests/invariants.rs` | `isw_zero_in_einstein_de_sitter` | M7 | `tests/invariants.tcyr:238` |
+| `tests/invariants.rs` | `mass_functions_ordered_at_cluster_scale` | M7 | `tests/invariants.tcyr:269` |
+| `tests/invariants.rs` | `press_schechter_mass_conservation` | M7 | `tests/invariants.tcyr:290` |
+| `tests/invariants.rs` | `minkowski_parity` | M7 | `tests/invariants.tcyr:319` |
+| `tests/invariants.rs` | `void_volume_fraction_below_unity` | M7 | `tests/invariants.tcyr:344` |
+| `tests/serde_roundtrip.rs` | `hubble_type_roundtrip` | M7 | `tests/roundtrip.tcyr:12` |
+| `tests/serde_roundtrip.rs` | `galaxy_properties_roundtrip` | M7 | `tests/roundtrip.tcyr:47` |
+| `tests/serde_roundtrip.rs` | `web_environment_roundtrip` | M7 | `tests/roundtrip.tcyr:12` |
+| `tests/serde_roundtrip.rs` | `halo_properties_roundtrip` | M7 | `tests/roundtrip.tcyr:47` |
+| `tests/serde_roundtrip.rs` | `hessian_morphology_roundtrip` | M7 | `tests/roundtrip.tcyr:12` |
+| `tests/serde_roundtrip.rs` | `cosmology_roundtrip` | M7 | `tests/roundtrip.tcyr:82` |
+| `tests/serde_roundtrip.rs` | `cosmology_reads_1_0_0_json` | M7 | `tests/roundtrip.tcyr:82` |
+| `tests/serde_roundtrip.rs` | `cosmology_wcdm_roundtrip_keeps_cached_results_consistent` | M7 | `tests/roundtrip.tcyr:83` |
+| `src/cosmic_web.rs` | `doc 49` | M7 | `tests/documentation.tcyr:172` |
+| `src/cosmic_web.rs` | `doc 80` | M7 | `tests/documentation.tcyr:172` |
+| `src/cosmic_web.rs` | `doc 106` | M7 | `tests/documentation.tcyr:172` |
+| `src/cosmic_web.rs` | `doc 134` | M7 | `tests/documentation.tcyr:172` |
+| `src/cosmic_web.rs` | `doc 180` | M7 | `tests/documentation.tcyr:172` |
+| `src/cosmic_web.rs` | `doc 266` | M7 | `tests/documentation.tcyr:195` |
+| `src/cosmic_web.rs` | `doc 374` | M7 | `tests/documentation.tcyr:195` |
+| `src/cosmic_web.rs` | `doc 431` | M7 | `tests/documentation.tcyr:195` |
+| `src/cosmic_web.rs` | `doc 485` | M7 | `tests/documentation.tcyr:195` |
+| `src/cosmology.rs` | `doc 22` | M7 | `tests/documentation.tcyr:55` |
+| `src/cosmology.rs` | `doc 32` | M7 | `tests/documentation.tcyr:55` |
+| `src/cosmology.rs` | `doc 152` | M7 | `tests/documentation.tcyr:76` |
+| `src/cosmology.rs` | `doc 171` | M7 | `tests/documentation.tcyr:76` |
+| `src/cosmology.rs` | `doc 225` | M7 | `tests/documentation.tcyr:55` |
+| `src/cosmology.rs` | `doc 328` | M7 | `tests/documentation.tcyr:55` |
+| `src/cosmology.rs` | `doc 343` | M7 | `tests/documentation.tcyr:55` |
+| `src/cosmology.rs` | `doc 366` | M7 | `tests/documentation.tcyr:55` |
+| `src/error.rs` | `doc 39` | M7 | `tests/documentation.tcyr:77` |
+| `src/error.rs` | `doc 57` | M7 | `tests/documentation.tcyr:77` |
+| `src/error.rs` | `doc 73` | M7 | `tests/documentation.tcyr:77` |
+| `src/halo.rs` | `doc 29` | M7 | `tests/documentation.tcyr:104` |
+| `src/halo.rs` | `doc 54` | M7 | `tests/documentation.tcyr:104` |
+| `src/halo.rs` | `doc 81` | M7 | `tests/documentation.tcyr:104` |
+| `src/halo.rs` | `doc 106` | M7 | `tests/documentation.tcyr:104` |
+| `src/halo.rs` | `doc 131` | M7 | `tests/documentation.tcyr:104` |
+| `src/halo.rs` | `doc 171` | M7 | `tests/documentation.tcyr:104` |
+| `src/halo.rs` | `doc 199` | M7 | `tests/documentation.tcyr:104` |
+| `src/halo.rs` | `doc 222` | M7 | `tests/documentation.tcyr:104` |
+| `src/halo.rs` | `doc 262` | M7 | `tests/documentation.tcyr:130` |
+| `src/halo.rs` | `doc 294` | M7 | `tests/documentation.tcyr:130` |
+| `src/halo.rs` | `doc 320` | M7 | `tests/documentation.tcyr:130` |
+| `src/halo.rs` | `doc 347` | M7 | `tests/documentation.tcyr:130` |
+| `src/halo.rs` | `doc 373` | M7 | `tests/documentation.tcyr:130` |
+| `src/halo.rs` | `doc 422` | M7 | `tests/documentation.tcyr:130` |
+| `src/halo.rs` | `doc 460` | M7 | `tests/documentation.tcyr:152` |
+| `src/halo.rs` | `doc 490` | M7 | `tests/documentation.tcyr:152` |
+| `src/halo.rs` | `doc 511` | M7 | `tests/documentation.tcyr:152` |
+| `src/halo.rs` | `doc 550` | M7 | `tests/documentation.tcyr:152` |
+| `src/halo.rs` | `doc 582` | M7 | `tests/documentation.tcyr:152` |
+| `src/halo.rs` | `doc 619` | M7 | `tests/documentation.tcyr:152` |
+| `src/lib.rs` | `doc 33` | M7 | `tests/documentation.tcyr:54` |
+| `src/morphology.rs` | `doc 69` | M7 | `tests/documentation.tcyr:218` |
+| `src/morphology.rs` | `doc 174` | M7 | `tests/documentation.tcyr:218` |
+| `src/morphology.rs` | `doc 198` | M7 | `tests/documentation.tcyr:218` |
+| `src/morphology.rs` | `doc 229` | M7 | `tests/documentation.tcyr:218` |
+| `src/morphology.rs` | `doc 254` | M7 | `tests/documentation.tcyr:218` |
+| `src/morphology.rs` | `doc 277` | M7 | `tests/documentation.tcyr:218` |
+| `src/morphology.rs` | `doc 310` | M7 | `tests/documentation.tcyr:218` |
+| `src/power_spectrum.rs` | `doc 327` | M7 | `tests/documentation.tcyr:248` |
+| `src/power_spectrum.rs` | `doc 359` | M7 | `tests/documentation.tcyr:248` |
+| `src/power_spectrum.rs` | `doc 384` | M7 | `tests/documentation.tcyr:248` |
+| `src/power_spectrum.rs` | `doc 448` | M7 | `tests/documentation.tcyr:248` |
+| `src/power_spectrum.rs` | `doc 489` | M7 | `tests/documentation.tcyr:248` |
+| `src/power_spectrum.rs` | `doc 632` | M7 | `tests/documentation.tcyr:248` |
+| `src/power_spectrum.rs` | `doc 652` | M7 | `tests/documentation.tcyr:248` |
+| `src/power_spectrum.rs` | `doc 683` | M7 | `tests/documentation.tcyr:270` |
+| `src/power_spectrum.rs` | `doc 701` | M7 | `tests/documentation.tcyr:270` |
+| `src/power_spectrum.rs` | `doc 722` | M7 | `tests/documentation.tcyr:270` |
+| `src/power_spectrum.rs` | `doc 747` | M7 | `tests/documentation.tcyr:270` |
+| `src/power_spectrum.rs` | `doc 765` | M7 | `tests/documentation.tcyr:287` |
+| `src/power_spectrum.rs` | `doc 809` | M7 | `tests/documentation.tcyr:310` |
+| `src/power_spectrum.rs` | `doc 894` | M7 | `tests/documentation.tcyr:287` |
+| `src/power_spectrum.rs` | `doc 911` | M7 | `tests/documentation.tcyr:287` |
+| `src/power_spectrum.rs` | `doc 933` | M7 | `tests/documentation.tcyr:287` |
+| `src/power_spectrum.rs` | `doc 951` | M7 | `tests/documentation.tcyr:287` |
+| `src/power_spectrum.rs` | `doc 980` | M7 | `tests/documentation.tcyr:287` |
+| `src/power_spectrum.rs` | `doc 1031` | M7 | `tests/documentation.tcyr:287` |
+| `src/power_spectrum.rs` | `doc 1083` | M7 | `tests/documentation.tcyr:270` |
+| `src/power_spectrum.rs` | `doc 1246` | M7 | `tests/documentation.tcyr:310` |
+| `src/power_spectrum.rs` | `doc 1331` | M7 | `tests/documentation.tcyr:310` |
+| `src/power_spectrum.rs` | `doc 1353` | M7 | `tests/documentation.tcyr:310` |
 | `benches/benchmarks.rs` | `nfw_density` | M4 | `tests/halo.bcyr:4` |
 | `benches/benchmarks.rs` | `sersic_profile` | M5 | `tests/web.bcyr:4` |
 | `benches/benchmarks.rs` | `growth_factor` | M2 | `tests/background.bcyr:4` |
@@ -386,4 +386,4 @@
 | `benches/benchmarks.rs` | `slow/bias_tinker10` | M4 | `tests/halo.bcyr:5` |
 | `benches/benchmarks.rs` | `slow/void_abundance_svdw` | M5 | `tests/web.bcyr:5` |
 | `benches/benchmarks.rs` | `slow/sham_stellar_mass` | M4 | `tests/halo.bcyr:5` |
-| `examples/basic.rs` | `main` | M7 | — |
+| `examples/basic.rs` | `main` | M7 | `docs/examples/basic.cyr` |

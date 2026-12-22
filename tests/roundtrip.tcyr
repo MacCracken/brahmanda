@@ -1,0 +1,127 @@
+# roundtrip.tcyr — 1.0.1's tests/serde_roundtrip.rs, ported (port plan §6): every type written as JSON and read back,
+# on the bundle as a consumer takes it. 1.0.1 allows some fields a difference; the port reads every number back to the
+# bit (ADR 003 row 13), so here the records are equal. The golden rows of `json` hold the bytes to serde_json's.
+
+include "dist/brahmanda.cyr"
+
+# Asserts that `text`, which a write returned `code` for, holds a document.
+fn written(code, text: *BrahmandaBuf, what: cstring): i64 {
+    return assert(code == BRAHMANDA_ERR_NONE && text.len > 0, what);
+}
+
+# rust tests/serde_roundtrip.rs: hubble_type_roundtrip, web_environment_roundtrip, hessian_morphology_roundtrip
+fn test_enums(text: *BrahmandaBuf) {
+    test_group("the enums");
+    var back = -1;
+    var k = 0;
+    while (k < 5) {
+        written(brahmanda_hubble_type_to_json(k, text), text, "a Hubble type");
+        var e = brahmanda_hubble_type_from_json(&back, text.ptr, text.len, 0);
+        assert(e == BRAHMANDA_ERR_NONE && back == k, "... is read back");
+        brahmanda_buf_drop(text);
+        k = k + 1;
+    }
+    k = 0;
+    while (k < 4) {
+        written(brahmanda_web_environment_to_json(k, text), text, "an environment");
+        var e = brahmanda_web_environment_from_json(&back, text.ptr, text.len, 0);
+        assert(e == BRAHMANDA_ERR_NONE && back == k, "... is read back");
+        brahmanda_buf_drop(text);
+        written(brahmanda_hessian_morphology_to_json(k, text), text, "a morphology");
+        e = brahmanda_hessian_morphology_from_json(&back, text.ptr, text.len, 0);
+        assert(e == BRAHMANDA_ERR_NONE && back == k, "... is read back");
+        brahmanda_buf_drop(text);
+        k = k + 1;
+    }
+    k = 0;
+    while (k < 3) {
+        written(brahmanda_filter_function_to_json(k, text), text, "a filter, which 1.0.1's tests leave out");
+        var e = brahmanda_filter_function_from_json(&back, text.ptr, text.len, 0);
+        assert(e == BRAHMANDA_ERR_NONE && back == k, "... is read back");
+        brahmanda_buf_drop(text);
+        k = k + 1;
+    }
+    return 0;
+}
+
+# rust tests/serde_roundtrip.rs: galaxy_properties_roundtrip, halo_properties_roundtrip
+fn test_records(text: *BrahmandaBuf, c: *BrahmandaCosmology) {
+    test_group("a galaxy and a halo");
+    var g: BrahmandaGalaxyProperties;
+    var g2: BrahmandaGalaxyProperties;
+    g.hubble_type = BRAHMANDA_HUBBLE_TYPE_SPIRAL;
+    g.stellar_mass_msun = 50000000000.0;
+    g.effective_radius_kpc = 3.5;
+    g.sersic_index = 1.0;
+    g.velocity_dispersion_km_s = 100.0;
+    written(brahmanda_galaxy_properties_to_json(&g, text), text, "a galaxy");
+    var e = brahmanda_galaxy_properties_from_json(&g2, text.ptr, text.len, 0);
+    assert(e == BRAHMANDA_ERR_NONE && brahmanda_galaxy_properties_eq(&g, &g2) == 1, "... is read back, equal");
+    brahmanda_buf_drop(text);
+    var h: BrahmandaHaloProperties;
+    var h2: BrahmandaHaloProperties;
+    e = brahmanda_halo_properties_from_mass(&h, 1000000000000.0, c, 0);
+    written(e | brahmanda_halo_properties_to_json(&h, text), text, "a halo");
+    e = brahmanda_halo_properties_from_json(&h2, text.ptr, text.len, 0);
+    assert(e == BRAHMANDA_ERR_NONE && brahmanda_halo_properties_eq(&h, &h2) == 1, "... is read back, equal");
+    brahmanda_buf_drop(text);
+    return 0;
+}
+
+# 1 if `text` has `want` in it.
+#must_use
+fn holds(text: *BrahmandaBuf, want: cstring): i64 {
+    var i = 0;
+    while (i + strlen(want) <= text.len) {
+        if (memeq(text.ptr + i, want, strlen(want)) == 1) { return 1; }
+        i = i + 1;
+    }
+    return 0;
+}
+
+# rust tests/serde_roundtrip.rs: cosmology_roundtrip, cosmology_reads_1_0_0_json
+# rust tests/serde_roundtrip.rs: cosmology_wcdm_roundtrip_keeps_cached_results_consistent
+fn test_cosmology(text: *BrahmandaBuf, c: *BrahmandaCosmology) {
+    test_group("a cosmology");
+    var back: BrahmandaCosmology;
+    written(brahmanda_cosmology_to_json(c, text), text, "Planck's");
+    var both = holds(text, "\"h0_si\"") == 1 && holds(text, "\"omega_lambda\"") == 1;
+    assert(both, "... with the derived fields, as 1.0.0 wrote it");
+    var e = brahmanda_cosmology_from_json(&back, text.ptr, text.len, 0);
+    assert(e == BRAHMANDA_ERR_NONE && brahmanda_cosmology_eq(c, &back) == 1, "... is read back, equal");
+    var derived = back.h0_si == c.h0_si && back.rho_crit == c.rho_crit && back.omega_lambda == c.omega_lambda;
+    assert(derived, "... its derived fields too");
+    brahmanda_buf_drop(text);
+    var w: BrahmandaCosmology;
+    e = brahmanda_cosmology_new(&w, 0.7, 0.3, 0.045, 0.0, 0.00008, 0.96, 0.8, -0.9, 0.1, 2.725, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "one whose dark energy evolves");
+    var a_s: f64 = brahmanda_cosmology_power_spectrum_amplitude(&w);
+    written(brahmanda_cosmology_to_json(&w, text), text, "... is written once its A_s is kept");
+    e = brahmanda_cosmology_from_json(&back, text.ptr, text.len, 0);
+    assert(e == BRAHMANDA_ERR_NONE && brahmanda_cosmology_eq(&w, &back) == 1, "... and read back, equal");
+    # A_s is not in the document. It is worked out again, to the same bits.
+    var again: f64 = brahmanda_cosmology_power_spectrum_amplitude(&back);
+    assert(a_s > 0.0 && again == a_s, "... with the same A_s");
+    brahmanda_buf_drop(text);
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();          # so that fl_live_count counts
+    var live = fl_live_count();
+    var text: BrahmandaBuf;
+    brahmanda_buf_init(&text, 0);
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    test_enums(&text);
+    test_records(&text, &c);
+    test_cosmology(&text, &c);
+    assert_eq(fl_live_count(), live, "nothing is left behind");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

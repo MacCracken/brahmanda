@@ -2,10 +2,10 @@
 
 > Brahmanda — large-scale structure physics for AGNOS
 
-Brahmanda is mid-port from Rust to Cyrius. This page gives the Cyrius library's planned modules, then the map of the Rust 1.0.1 crate they
-are ported from. What has landed is in [`state.md`](../development/state.md).
+This page gives the Cyrius library's modules, then the map of the Rust 1.0.1 crate they were ported from. How each milestone went is in
+[`state.md`](../development/state.md).
 
-## Module map: Cyrius 2.0.0 (planned)
+## Module map: Cyrius 2.0.0
 
 One bundle, `dist/brahmanda.cyr`. The order is the dependency order in `cyrius.cyml` `[lib]`, and no `src/` file includes another.
 

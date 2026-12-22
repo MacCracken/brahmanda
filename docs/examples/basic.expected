@@ -1,0 +1,16 @@
+Milky Way dark matter halo:
+  Virial mass:   1e12 M_sun
+  Virial radius: 212 kpc
+  Scale radius:  25 kpc
+  Concentration: 8.4
+
+Faber-Jackson: σ=300 vs σ=100 → L ratio = 81×
+
+Cosmic web: [2,1,0.5] → Node, [-0.5,-0.8,-1] → Void
+
+Growth factor D(z)/D(0):
+  z=0.0: D = 1.0000
+  z=0.5: D = 0.7702
+  z=1.0: D = 0.6076
+  z=2.0: D = 0.4176
+  z=5.0: D = 0.2114

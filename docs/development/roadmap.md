@@ -1,10 +1,11 @@
 # Brahmanda Roadmap
 
-> **The port to Cyrius is under way** (M0 began 2026-12-21). 1.0.1 is the final Rust release; it stays on crates.io and receives no new
-> features. The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md), and progress is in [`state.md`](state.md). Nothing from
-> P7 on folds into the port (D17): each item lands afterwards with its own ADR, golden rows and benchmark numbers.
+> **The port to Cyrius is done** (M0 to M7, 2026-12-21 to 2026-12-22), and its release waits for the maintainer. 1.0.1 is the final Rust release;
+> it stays on crates.io and receives no new features. The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md), and the state
+> is in [`state.md`](state.md). Nothing from P7 on is in the port (D17): each item lands afterwards with its own ADR, golden rows and
+> benchmark numbers.
 
-## 2.0.0 — the Cyrius port
+## 2.0.0 — the Cyrius port (complete)
 
 Everything 1.0.1 does, accurate by two gates ([ADR 004](../adr/004-two-gates-truth-and-bits.md)), f64 only.
 

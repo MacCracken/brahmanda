@@ -8,57 +8,102 @@
 
 ## Status
 
-**Brahmanda is being ported from Rust to Cyrius. Every public item of 1.0.1 is carried in Cyrius now; the integration and doc tests, the
-examples and the migration guide are still to come.** It ships as 2.0.0. Progress is in
-[`state.md`](docs/development/state.md), and the [port plan](docs/development/brahmanda-port-plan.md) says what comes when.
+**2.0.0 is the port of the Rust crate 1.0.1 to Cyrius.** It has every public item, test, benchmark and example of 1.0.1. Where 1.0.1 was not
+accurate, 2.0.0 is: [ADR 003](docs/adr/003-port-divergences.md) lists every difference, with both values. Every transcendental function is
+correctly rounded, so results are the same to the bit on x86_64, aarch64 and Windows.
 
-Until then, use the Rust crate. 1.0.1 is the final Rust release; it stays on crates.io and receives no new features. Its documentation and
-examples are on [docs.rs](https://docs.rs/brahmanda/1.0.1).
+1.0.1 is the final Rust release. It stays on crates.io and receives no new features.
+
+## Use it
 
 ```toml
-[dependencies]
-brahmanda = { version = "1", features = ["logging"] }
+[deps.brahmanda]
+git = "https://github.com/MacCracken/brahmanda.git"
+tag = "2.0.0"
+modules = ["dist/brahmanda.cyr"]
 ```
 
-The modules below are 1.0.1's, which is the port's functional spec. Where 1.0.1 is not accurate, 2.0.0 is:
-[ADR 003](docs/adr/003-port-divergences.md) will list every difference.
+- [Getting started](docs/guides/getting-started.md), and a runnable [example](docs/examples/basic.cyr)
+- [Migrating from 1.x](docs/guides/migration-2.0.md), with what each part of the Rust crate became
+
+A function that can fail returns a code, `BRAHMANDA_ERR_NONE` (0) when it did not, and puts its result at its first argument. Every cosmological
+function takes a cosmology.
+
+### A halo like the Milky Way's
+
+```cyrius
+var c: BrahmandaCosmology;
+var halo: BrahmandaHaloProperties;
+if (brahmanda_cosmology_planck2018(&c) != BRAHMANDA_ERR_NONE) { return 1; }
+if (brahmanda_halo_properties_from_mass(&halo, 1000000000000.0, &c, 0) != BRAHMANDA_ERR_NONE) { return 1; }
+fmt_float(halo.r_vir_kpc, 1);                 # 211.6
+println(" kpc across its virial radius");
+```
+
+### How lumpy the universe is
+
+```cyrius
+var c: BrahmandaCosmology;
+if (brahmanda_cosmology_planck2018(&c) != BRAHMANDA_ERR_NONE) { return 1; }
+
+# σ(R) in spheres of 8 Mpc/h, today and at z = 1
+var now: f64 = 0.0;
+var then: f64 = 0.0;
+if (brahmanda_sigma_r(&now, 8.0, 0.0, &c, 0) != BRAHMANDA_ERR_NONE) { return 1; }
+if (brahmanda_sigma_r(&then, 8.0, 1.0, &c, 0) != BRAHMANDA_ERR_NONE) { return 1; }
+fmt_float(now, 3);                            # 0.811
+println("");
+fmt_float(then, 3);                           # 0.493
+println("");
+
+# Δ²(k) at 1 h/Mpc, by Halofit
+var d2: f64 = 0.0;
+if (brahmanda_halofit_nl(&d2, 1.0, 0.0, &c, 0) != BRAHMANDA_ERR_NONE) { return 1; }
+fmt_float(d2, 2);                             # 18.56
+println("");
+```
 
 ## Modules
 
-### Cosmology (`cosmology`)
+### Cosmology (`cosmology`, `background`)
 
-Parameterized cosmology with presets (Planck 2018, WMAP9). Every cosmological function takes a cosmology.
+A cosmology of ten parameters with presets (Planck 2018, WMAP9). Expansion, CPL dark energy, growth factor and rate, distances (comoving,
+luminosity, angular diameter), lookback time and the age of the universe.
 
-### Galaxy Morphology (`morphology`)
+### Power Spectrum (`transfer`, `power`, `halofit`, `angular`)
 
-Hubble classification, Sersic surface brightness profiles, Faber-Jackson (elliptical) and Tully-Fisher (spiral) scaling relations, mass-metallicity relation, Madau-Dickinson SFR density.
+Eisenstein-Hu transfer functions (with BAO), σ(R) as the whole integral for three filters, linear P(k) normalized to σ₈, Halofit nonlinear P(k),
+Limber's angular C_l, Sachs-Wolfe.
 
-### Dark Matter Halos (`halo`)
+### Dark Matter Halos (`halo`, `mass_function`, `sham`)
 
-NFW density profiles, enclosed mass, circular velocity curves, virial radius, concentration-mass (Dutton & Maccio 2014). Mass functions (Press-Schechter, Sheth-Tormen, Tinker 2008), halo bias (Mo-White, ST, Tinker 2010), mass accretion history, SHAM.
+NFW density profiles, enclosed mass, circular velocity curves, virial radius, concentration-mass (Dutton & Maccio 2014), mass accretion histories.
+Mass functions (Press-Schechter, Sheth-Tormen, Tinker 2008), halo bias (Mo-White, ST, Tinker 2010), subhalo abundance matching.
 
 ### Cosmic Web (`cosmic_web`)
 
-Tidal tensor eigenvalue classification (node/filament/sheet/void), density contrast, correlation function, void profiles, Hessian morphology, Minkowski functionals.
+Tidal tensor eigenvalue classification (node/filament/sheet/void), density contrast, correlation function, void profiles and abundance, Hessian
+morphology, Minkowski functionals.
 
-### Power Spectrum (`power_spectrum`)
+### Galaxy Morphology (`morphology`)
 
-Eisenstein-Hu transfer function (with BAO), exact sigma(R) integration, linear P(k) normalized to sigma_8, Halofit nonlinear P(k), growth factor & rate, dark energy EoS, distances (comoving, luminosity, angular diameter), lookback time, age of universe, angular C_l, Sachs-Wolfe.
+Hubble classification, Sersic surface brightness profiles, Faber-Jackson (elliptical) and Tully-Fisher (spiral) scaling relations, mass-metallicity
+relation, Madau-Dickinson star formation density, stellar mass density.
 
 ### Errors and logging (`error`, `logging`)
 
-One error type with five kinds. Rejected inputs log at `warn` and failed computations at `error`, filtered by `BRAHMANDA_LOG`. In 1.0.1 the
-`logging` feature turns the subscriber on; in 2.0.0 it is the build flag `-D BRAHMANDA_LOGGING`.
+Codes, and `BrahmandaError` for the message of one. With `-D BRAHMANDA_LOGGING`, rejected inputs log at `warn` and failed computations at `error`, and
+the expensive functions have spans, by way of the stdlib's sakshi and at the level `BRAHMANDA_LOG` asks for.
 
-## Building the port
+Everything is in one bundle, and a program built with `dce = true` carries only what it calls.
+
+## Building
 
 ```sh
-cyrius deps                                  # vendors the pinned stdlib into lib/
-cyrius build src/main.cyr build/brahmanda    # compile
-python3 -I -B scripts/oracle/gen.py --write . # the golden corpus that tests/parity.tcyr replays (never committed)
-cyrius test                                  # run the suites
-cyrius distlib                               # dist/brahmanda.cyr, the one bundle
-bash scripts/gates.sh                        # every gate, as each milestone ends
+cyrius deps                                     # vendors the pinned stdlib and hisab into lib/
+python3 -I -B scripts/oracle/gen.py --write .   # the golden corpus that tests/parity.tcyr replays (never committed)
+cyrius test                                     # run the suites
+bash scripts/gates.sh                           # every gate, on three targets
 ```
 
 ## Relationship to AGNOS Science Stack
@@ -80,6 +125,7 @@ hisab (math foundation)
 ## Documentation
 
 - [Architecture overview](docs/architecture/overview.md): module map, data flow
+- [Benchmarks](docs/benchmarks-rust-v-cyrius.md) beside 1.0.1's
 - [Roadmap](docs/development/roadmap.md)
 - [Port plan](docs/development/brahmanda-port-plan.md) and [state](docs/development/state.md): the move to Cyrius
 - [Decision records](docs/adr/README.md)
