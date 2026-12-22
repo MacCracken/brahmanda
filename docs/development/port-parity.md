@@ -176,7 +176,7 @@ The rows reach z = 1e10 and the far future (z → −1), with cosmologies around
   1.0.1's switch at 0.1 leaves the closed form cancelling just above it, by up to 2.6e-14 in W and 6.8e-11 in W′, relative.
 - **R3 (`growth_rate`)**: the CPT92 fit differentiated, in closed form. d ln Ω_m(z)/d ln a = (r₄ − k₂ + 3w l₀)/E², which does not cancel
   in matter domination. 1.0.1's central difference is 5.4e-10 off at Planck's z = 0, and far more elsewhere.
-- **R8 (distances and lookback time)**: hisab's rule over u = ln(1 + z), in max(8, ⌈u/0.75⌉) panels. That is 128 evaluations to z = 402,
+- **R8 (distances and lookback time; its panels, and R9's, are replaced by R25's march, below)**: hisab's rule over u = ln(1 + z), in max(8, ⌈u/0.75⌉) panels. That is 128 evaluations to z = 402,
   160 at z = 1100, and 496 at z = 1e10, against 1.0.1's 401. 1.0.1's Simpson is off by up to 3e-9 at z = 1e5, and by far more at 1e9.
 - **R9 (the age)**: a graded mesh over s = √a, 912 evaluations (1.0.1: 801). No uniform mesh holds the rule within an ulp for every
   cosmology: 64 uniform panels still reach 1.1e3 ulp ([ADR 007](../adr/007-quadrature-by-hisabs-rule.md) has the probe's table).
@@ -329,9 +329,28 @@ halos from 1e8 M☉ to 1e16 and z = 0 to 20 in cosmologies drawn as the gate dra
   from 0.001. That showed the truth's own Newton stopping early where b is below 1e-140; it now solves in ln b.
 - **`stellar_mass_density` (R10)**: 76 at worst on 316 rows, where P4 saw 0.98 on fewer. Its 8 even panels in z are too coarse for Ω_m
   above about 1.5. Over ln((1 + z′)/(1 + z)), at most 0.2 a panel: 1.3.
-- **R8's distances, open (R25)**: the same sweep over them (`scripts/probes/m5_meshes.py`) finds 10 of 4,800 cosmologies above 8 units of
-  2^-53, and up to 1.5e-6, relative, over two sweeps. In each E² dips near 0 between z = 0 and the redshift asked for. Four times the panels
-  bring every one within 7 units.
+- **R8's distances (R25)**: the same sweep over them found 10 of 4,800 cosmologies above 8 units of 2^-53, and up to 1.5e-6, relative,
+  over two sweeps. In each E² dips near 0 between z = 0 and the redshift asked for. Settled next:
+
+**R25, the march (2026-12-21).** The distances, the times and the stellar mass density no longer have fixed panels
+([ADR 007](../adr/007-quadrature-by-hisabs-rule.md) says why the march follows ln E²):
+- **The probe** (`scripts/probes/m5_meshes.py`, 10 s): P4's fixed panels and the march against panels far finer, over 925 of the truth
+  gate's draws and 288 cosmologies tuned to loiter, whose E² falls to between 0.1 and 1e-6 of its terms' size. A unit is 2^-53,
+  relative, times that share, since a term's rounding is 1/share of E².
+
+  | Integral | Drawn, fixed → march | Loitering, fixed → march |
+  |---|---|---|
+  | distance | 6.7e7 → 5 | 1.2e11 → 0.18 |
+  | age | 2.4e4 → 10 | 2.2e10 → 0.59 |
+  | stellar mass density | 62 → 5 | 9.6e9 → 0.18 |
+
+- **The truth gate** has four cases that loiter, two for the times, and all are at 0.6 or less, of K = 16. Its own integrals are now
+  split at E²'s dips, without which tanh-sinh does not converge there.
+- **The age's ends**: written over 1 + z, the march gave an age of 0 from z = 1e77 on, where E² overflows, and refused dark energy alone
+  with w near −1. No row had reached either. Over a²E², with dark energy's tail in closed form, both are right, and a truth case,
+  `background.age_of_universe.far`, draws them: 2.4 at worst, on 120 rows. 1.0.1 is right in the first and gives 138 Gyr for 233 in the second.
+- **An example**: Ω_m = 0.05, Ω_k = −0.274391, h = 0.7. χ(10) is 95,519.907 Mpc; 1.0.1 gives 95,413.302, and M2's panels gave
+  91,380.025, 4.3% low.
 
 ## P5 — 1.x JSON documents read back (2026-12-21, bayan 1.11.7 in cyrius 6.7.24)
 

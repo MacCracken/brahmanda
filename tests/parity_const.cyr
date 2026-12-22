@@ -106,8 +106,8 @@ fn _par_const(p, n, k): (i64, i64) {
         x = _BRAHMANDA_TOPHAT_SWITCH;
         return (1, load64(&x));
     }
-    if (_par_eq(p, n, "power_spectrum.rs::DISTANCE_WIDTH") == 1) {
-        x = _BRAHMANDA_DISTANCE_WIDTH;
+    if (_par_eq(p, n, "power_spectrum.rs::MARCH_CAP") == 1) {
+        x = _BRAHMANDA_MARCH_CAP;
         return (1, load64(&x));
     }
     if (_par_eq(p, n, "power_spectrum.rs::G_SERIES_FROM") == 1) {

@@ -1,8 +1,10 @@
 """power_spectrum.rs's expansion, growth, distances and times in binary64 (ADR 004): 1.0.1's formulas in its operation order,
-but for the repairs P4 settled: the integrals use hisab's 16-point rule with the panels below (R8, R9), and growth_rate is the
+but for the repairs P4 settled: the integrals use hisab's 16-point rule in panels that follow E² (R8, R9, R25), and growth_rate is the
 CPT92 fit differentiated (R3). The `_101` functions keep 1.0.1's own forms, to measure what the repairs change (class F). A
 division that can meet a zero is N.div: the infinity or NaN of binary64, where Python's `/` raises.
 """
+import math
+
 import constants as P3
 
 from . import num as N
@@ -10,10 +12,10 @@ from .quad import gauss_legendre
 
 C_KM_S, GYR_S = P3.value("C_KM_S"), P3.value("GYR_S")
 
-DISTANCE_WIDTH = 0.75           # R8: 16-point panels over u = ln(1 + z), none wider than this, and at least
-DISTANCE_MIN_PANELS = 8         #     this many (P4)
-AGE_OCTAVES = 24                # R9: s = √a in octaves [s_max 2^-(k+1), s_max 2^-k], k < AGE_OCTAVES, then one panel to 0
-AGE_OCTAVE_PANELS = (8, 4, 2)   #     with these panels from the top octave down, the last repeated (P4)
+MARCH_CAP = 0.75                # R25: the widest panel of an integral over ln(1 + z)
+MARCH_FLOOR = 2.0 ** -12        #     the narrowest a panel is halved to
+MARCH_BEND = 0.5                #     the most ln E² may bend over one: |L″| w² and |L‴| w³
+END_OF_ALONE = 40.0             #     where dark energy alone has become a power of a, in ln(1 + z)
 
 
 def require_redshift(z, context, reason):
@@ -145,19 +147,61 @@ def simpson(f, a, b, n):
     return s * h / 6.0
 
 
-def distance_panels(z):
-    """max(8, ⌈ln(1 + z)/0.75⌉): 8 panels to z = 402, 10 at 1100, 31 at 1e10."""
-    return max(DISTANCE_MIN_PANELS, int(N.ceil(N.ln_1p(z) / DISTANCE_WIDTH)))
+def a4_e2(a, c):
+    """1.0.1's a⁴E²(a), for its age (`old`)."""
+    a2 = a * a
+    if c.w0 == -1.0 and c.wa == 0.0:
+        de = a2 * a2
+    else:
+        de = N.powf(a, 1.0 - 3.0 * (c.w0 + c.wa)) * N.exp(-3.0 * c.wa * (1.0 - a))
+    return c.omega_r + c.omega_m * a + c.omega_k * a2 + c.omega_lambda * de
 
 
-def graded_age(f, s_max):
-    """R9: the bottom panel [0, s_max 2^-24], then each octave upward, summed in that order."""
-    lo = s_max * 2.0 ** -AGE_OCTAVES
-    total = gauss_legendre(f, 0.0, lo, 1)
-    for k in range(AGE_OCTAVES - 1, -1, -1):
-        n = AGE_OCTAVE_PANELS[min(k, len(AGE_OCTAVE_PANELS) - 1)]
-        total += gauss_legendre(f, s_max * 2.0 ** -(k + 1), s_max * 2.0 ** -k, n)
-    return total
+def a2_terms(a, c):
+    """a²E²(a) by its terms: Ω_r/a², Ω_m/a, Ω_k and Ω_DE a² ρ_DE(a)/ρ_DE(1). Between E²'s, whose radiation overflows from z = 1e77 on, and
+    a⁴E²'s, whose dark energy underflows there, these stay in range to z = 1e154."""
+    if c.w0 == -1.0 and c.wa == 0.0:
+        de = a * a
+    else:
+        de = N.powf(a, -1.0 - 3.0 * (c.w0 + c.wa)) * N.exp(-3.0 * c.wa * (1.0 - a))
+    return N.div(N.div(c.omega_r, a), a), N.div(c.omega_m, a), c.omega_k, c.omega_lambda * de
+
+
+def log_bend(a, c):
+    """(|L″|, |L‴|) at the scale factor a, for L = ln E² as a function of ln(1 + z). They come from a²E²'s terms, whose logarithm
+    differs from L by a straight line. A term is a power of 1 + z, but for CPL dark energy,
+    whose logarithm has the slope d₁ = 3(1 + w(z)). As sums over E²'s complex zeros of 1/(distance)² and 2/(distance)³, they are large
+    near a zero, and 0 for a single power."""
+    d1 = d2 = 0.0
+    if not (c.w0 == -1.0 and c.wa == 0.0):
+        d2 = 3.0 * c.wa * a
+        d1 = 3.0 * (1.0 + c.w0 + c.wa) - d2
+    r4, m3, k2, l0 = a2_terms(a, c)
+    e2 = r4 + m3 + k2 + l0
+    p = N.div(4.0 * r4 + 3.0 * m3 + 2.0 * k2 + d1 * l0, e2)
+    q = N.div(16.0 * r4 + 9.0 * m3 + 4.0 * k2 + (d1 * d1 + d2) * l0, e2)
+    t = N.div(64.0 * r4 + 27.0 * m3 + 8.0 * k2 + (d1 * d1 * d1 + 3.0 * d1 * d2 - d2) * l0, e2)
+    return abs(q - p * p), abs(t - 3.0 * p * q + 2.0 * p * p * p)
+
+
+def march(f, a0, c, end, cap=MARCH_CAP):
+    """R25: ∫₀^end f(t) dt over t = ln((1 + z′)/(1 + z)), from the scale factor a0 = 1/(1 + z) down, for an f made of 1/E: hisab's rule in
+    panels that march up from t = 0, each `cap` wide, halved until ln E² bends by no more than MARCH_BEND over it. The rule's error is
+    set by how near E²'s zeros come in the complex plane: a cosmology whose E² dips towards 0 inside the range has a pair of them
+    beside it, and the bend sees them coming. It ends at `end`, which may be infinite, at a panel that does not change the sum, or at
+    a sum that is not finite."""
+    total = t = 0.0
+    while True:
+        l2, l3 = log_bend(a0 * N.exp(-t), c)
+        w = cap
+        while w > MARCH_FLOOR and (l2 * w * w > MARCH_BEND or l3 * w * w * w > MARCH_BEND):
+            w *= 0.5
+        last = not w < end - t
+        hi = end if last else t + w
+        new = total + gauss_legendre(f, t, hi, 1)
+        if last or new == total or not math.isfinite(new):
+            return new
+        total, t = new, hi
 
 
 def _chi_integral(z, c, old):
@@ -166,7 +210,7 @@ def _chi_integral(z, c, old):
         return N.div(1.0 + zz, N.sqrt(e2_of_z(zz, c)))
     if old:
         return simpson(f, 0.0, N.ln_1p(z), 200)
-    return gauss_legendre(f, 0.0, N.ln_1p(z), distance_panels(z))
+    return march(f, 1.0, c, N.ln_1p(z))
 
 
 def comoving_distance(z, c, old=False):
@@ -217,36 +261,35 @@ def lookback_time(z, c, old=False):
     if old:
         integral = simpson(f, 0.0, N.ln_1p(z), 200)
     else:
-        integral = gauss_legendre(f, 0.0, N.ln_1p(z), distance_panels(z))
+        integral = march(f, 1.0, c, N.ln_1p(z))
     return N.ensure_finite(N.div(integral, c.h0_si * GYR_S), "lookback_time")
 
 
-def a4_e2(a, c):
-    a2 = a * a
-    if c.w0 == -1.0 and c.wa == 0.0:
-        de = a2 * a2
-    else:
-        de = N.powf(a, 1.0 - 3.0 * (c.w0 + c.wa)) * N.exp(-3.0 * c.wa * (1.0 - a))
-    return c.omega_r + c.omega_m * a + c.omega_k * a2 + c.omega_lambda * de
-
-
 def age_of_universe(z, c, old=False):
+    """(1/H₀) ∫₀^∞ dt/E over t = ln((1 + z′)/(1 + z)), as a₀ ∫ e^(−t)/√(a²E²) dt, whose terms stay in range (a2_terms). Dark energy
+    alone decays no faster than its own power, as slowly as one likes: by t = END_OF_ALONE it is that power to the last bit, and
+    the rest of the integral is the integrand there over 3(1 + w₀ + w_a)/2."""
     N.require_finite(z, "age_of_universe")
     if z < 0.0:
         raise N.invalid_structure("age_of_universe: z must be non-negative")
-    if c.omega_m == 0.0 and c.omega_r == 0.0 and c.omega_k == 0.0 and c.w0 + c.wa <= -1.0:
+    alone = c.omega_m == 0.0 and c.omega_r == 0.0 and c.omega_k == 0.0
+    if alone and c.w0 + c.wa <= -1.0:
         raise N.invalid_structure("age_of_universe: infinite without matter, radiation or curvature")
-    s_max = N.sqrt(1.0 / (1.0 + z))
-
-    def f(s):
-        if s == 0.0:
-            return 0.0
-        return N.div(2.0 * s * s * s, N.sqrt(a4_e2(s * s, c)))
     if old:
-        integral = simpson(f, 0.0, s_max, 400)
+        def f(s):
+            return 0.0 if s == 0.0 else N.div(2.0 * s * s * s, N.sqrt(a4_e2(s * s, c)))
+        return N.ensure_finite(N.div(simpson(f, 0.0, N.sqrt(1.0 / (1.0 + z)), 400), c.h0_si * GYR_S), "age_of_universe")
+    a0 = 1.0 / (1.0 + z)
+
+    def g(t):
+        r = N.exp(-t)
+        r4, m3, k2, l0 = a2_terms(a0 * r, c)
+        return N.div(r, N.sqrt(r4 + m3 + k2 + l0))
+    if alone:
+        integral = march(g, a0, c, END_OF_ALONE) + N.div(g(END_OF_ALONE), 1.5 * (1.0 + c.w0 + c.wa))
     else:
-        integral = graded_age(f, s_max)
-    return N.ensure_finite(N.div(integral, c.h0_si * GYR_S), "age_of_universe")
+        integral = march(g, a0, c, math.inf)
+    return N.ensure_finite(N.div(a0 * integral, c.h0_si * GYR_S), "age_of_universe")
 
 
 # ── the Sachs-Wolfe effects (R4) ────────────────────────────────────────────────────────────────────────────────────

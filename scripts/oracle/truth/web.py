@@ -75,4 +75,4 @@ def stellar_mass_density(z, c):
     """∫_z^10 ψ(z′)/((1 + z′) H₀ E(z′)) dz′, H₀ in yr⁻¹ (the Julian year)."""
     h0_yr = c.h0_si * T.Real("3.15576e7")
     f = lambda x: sfr(x) / ((1 + x) * h0_yr * T.sqrt(TB.e2(1 + x, c)))  # noqa: E731
-    return I.integrate(f, z, 10, splits=[1, 2, 4])
+    return I.integrate(f, z, 10, splits=sorted({1, 2, 4, *TB._dips(z, 10.0, c)}))

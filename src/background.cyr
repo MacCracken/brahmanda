@@ -2,11 +2,11 @@
 # background expansion, D18).
 # spec: power_spectrum.rs
 #
-# 1.0.1's formulas in its order of operations, but for P4's repairs: CPT92's denominator without its cancellation (R20,
-# ADR 003 row 28), growth_rate as the fit differentiated (R3, row 25), and the integrals by hisab's 16-point rule, the
-# distances and the lookback time in max(8, ⌈ln(1 + z)/0.75⌉) panels over ln(1 + z) (R8, row 26) and the age on a
-# graded mesh over √a (R9, row 27; ADR 007), whose meshes are in the generated src/background_data.cyr. Every function
-# that can fail returns a BRAHMANDA_ERR_* code and writes its value at `out`; on a failure `out` is as it was.
+# 1.0.1's formulas in its order of operations, but for these repairs: CPT92's denominator without its cancellation (R20,
+# ADR 003 row 28), growth_rate as the fit differentiated (R3, row 25), and the integrals over ln(1 + z) by hisab's rule
+# in panels that follow E² (R8, R9, R25, rows 26 and 27; ADR 007), whose widths are in the generated
+# src/background_data.cyr. Every function that can fail returns a BRAHMANDA_ERR_* code and writes its value at `out`; on
+# a failure `out` is as it was.
 
 # BRAHMANDA_ERR_NONE for a finite z above −1. Otherwise BRAHMANDA_ERR_NON_FINITE, which names `context`, or
 # BRAHMANDA_ERR_INVALID_STRUCTURE with `reason`: 1.0.1's require_redshift.
@@ -157,16 +157,94 @@ fn _brahmanda_gl(f, ctx, a: f64, b: f64, panels): f64 {
     return out;
 }
 
-# R8's panels for the integral to z over ln(1 + z): max(8, ⌈ln(1 + z)/0.75⌉), 8 to z = 402, 10 at 1100, 31 at 1e10.
-#must_use
-fn _brahmanda_distance_panels(z: f64): i64 {
-    var u: f64 = _brahmanda_log1p(z);
-    var n = f64_to(f64_ceil(u / _BRAHMANDA_DISTANCE_WIDTH));
-    if (n < _BRAHMANDA_DISTANCE_MIN_PANELS) { return _BRAHMANDA_DISTANCE_MIN_PANELS; }
-    return n;
+# a²E²(a) by its terms, the four f64s at `out`: Ω_r/a², Ω_m/a, Ω_k and Ω_DE a² ρ_DE(a)/ρ_DE(1). Between E²'s, whose
+# radiation overflows from z = 1e77 on, and a⁴E²'s, whose dark energy underflows there, these stay in range to
+# z = 1e154.
+fn _brahmanda_a2_terms(out, a: f64, c: *BrahmandaCosmology): i64 {
+    var de: f64 = a * a;
+    if (c.w0 != -1.0 || c.wa != 0.0) {
+        var p: f64 = _brahmanda_powf(a, -1.0 - 3.0 * (c.w0 + c.wa));
+        var x: f64 = _brahmanda_exp(-3.0 * c.wa * (1.0 - a));
+        de = p * x;
+    }
+    var r4: f64 = c.omega_r / a / a;
+    var m3: f64 = c.omega_m / a;
+    var k2: f64 = c.omega_k;
+    var l0: f64 = c.omega_lambda * de;
+    store64(out, load64(&r4));
+    store64(out + 8, load64(&m3));
+    store64(out + 16, load64(&k2));
+    store64(out + 24, load64(&l0));
+    return 0;
 }
 
-# The comoving distance's integrand in u = ln(1 + z): (1 + z)/E(z).
+# |L″| and |L‴| at the scale factor a, the two f64s at `out`, for L = ln E² as a function of ln(1 + z). They come from
+# a²E²'s terms, whose logarithm differs from L by a straight line. A term is a power of 1 + z, but for CPL dark energy,
+# whose logarithm has the slope d₁ = 3(1 + w(z)). As sums over E²'s complex zeros of 1/(distance)² and 2/(distance)³,
+# they are large near a zero, and 0 for a single power.
+fn _brahmanda_log_bend(out, a: f64, c: *BrahmandaCosmology): i64 {
+    var d1: f64 = 0.0;
+    var d2: f64 = 0.0;
+    if (c.w0 != -1.0 || c.wa != 0.0) {
+        d2 = 3.0 * c.wa * a;
+        d1 = 3.0 * (1.0 + c.w0 + c.wa) - d2;
+    }
+    var term: f64[4];
+    _brahmanda_a2_terms(&term, a, c);
+    var r4: f64 = term[0];
+    var m3: f64 = term[1];
+    var k2: f64 = term[2];
+    var l0: f64 = term[3];
+    var e2: f64 = r4 + m3 + k2 + l0;
+    var d11: f64 = d1 * d1 + d2;
+    var d111: f64 = d1 * d1 * d1 + 3.0 * d1 * d2 - d2;
+    var p: f64 = (4.0 * r4 + 3.0 * m3 + 2.0 * k2 + d1 * l0) / e2;                     # lit: R25, each power's slope
+    var q: f64 = (16.0 * r4 + 9.0 * m3 + 4.0 * k2 + d11 * l0) / e2;                   # lit: R25, ... squared
+    var t: f64 = (64.0 * r4 + 27.0 * m3 + 8.0 * k2 + d111 * l0) / e2;                 # lit: R25, ... and cubed
+    var second: f64 = f64_abs(q - p * p);
+    var third: f64 = f64_abs(t - 3.0 * p * q + 2.0 * p * p * p);
+    store64(out, load64(&second));
+    store64(out + 8, load64(&third));
+    return 0;
+}
+
+# ∫₀^end f(ctx, t) dt over t = ln((1 + z′)/(1 + z)), from the scale factor a0 = 1/(1 + z) down, for an f made of 1/E
+# (R25). hisab's rule marches up from t = 0 in panels of `cap`, each halved until ln E² bends by no more than
+# _BRAHMANDA_MARCH_BEND over it, and to _BRAHMANDA_MARCH_FLOOR at the narrowest. The rule's error is set by how near
+# E²'s zeros come in the complex plane: a cosmology whose E² dips towards 0 inside the range has a pair of them beside
+# it, and the bend sees them coming. The march ends at `end`, which may be infinite, at a panel that does not change
+# the sum, or at a sum that is not finite.
+#must_use
+fn _brahmanda_march(f, ctx, a0: f64, c: *BrahmandaCosmology, end: f64, cap: f64): f64 {
+    var total: f64 = 0.0;
+    var t: f64 = 0.0;
+    var bend: f64[2];
+    while (1 == 1) {
+        var shrink: f64 = _brahmanda_exp(-t);
+        _brahmanda_log_bend(&bend, a0 * shrink, c);
+        var l2: f64 = bend[0];
+        var l3: f64 = bend[1];
+        var w: f64 = cap;
+        while (w > _BRAHMANDA_MARCH_FLOOR
+          && (l2 * w * w > _BRAHMANDA_MARCH_BEND || l3 * w * w * w > _BRAHMANDA_MARCH_BEND)) {
+            w = w * 0.5;
+        }
+        var hi: f64 = end;
+        var last = 1;
+        if (w < end - t) {
+            hi = t + w;
+            last = 0;
+        }
+        var piece: f64 = _brahmanda_gl(f, ctx, t, hi, 1);
+        var grown: f64 = total + piece;
+        if (last == 1 || grown == total || _brahmanda_is_finite(grown) == 0) { return grown; }
+        total = grown;
+        t = hi;
+    }
+    return total;
+}
+
+# (1 + z)/E(z) at u = ln(1 + z): the comoving distance's integrand.
 #must_use
 fn _brahmanda_distance_integrand(c: *BrahmandaCosmology, u: f64): f64 {
     var zz: f64 = _brahmanda_expm1(u);
@@ -174,15 +252,7 @@ fn _brahmanda_distance_integrand(c: *BrahmandaCosmology, u: f64): f64 {
     return (1.0 + zz) / f64_sqrt(e2);
 }
 
-# The lookback time's: 1/E(z).
-#must_use
-fn _brahmanda_lookback_integrand(c: *BrahmandaCosmology, u: f64): f64 {
-    var zz: f64 = _brahmanda_expm1(u);
-    var e2: f64 = _brahmanda_e2_of_z(zz, c);
-    return 1.0 / f64_sqrt(e2);
-}
-
-# χ(z) in Mpc, not h⁻¹ Mpc: (c/H₀) ∫ (1 + z′)/E du over u = ln(1 + z′) from 0 to ln(1 + z), by R8's panels.
+# χ(z) in Mpc, not h⁻¹ Mpc: (c/H₀) ∫ (1 + z′)/E du over u = ln(1 + z′) from 0 to ln(1 + z), by the march.
 fn brahmanda_comoving_distance(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING
     _brahmanda_span(SK_TRACE, "brahmanda::power_spectrum::comoving_distance");
@@ -196,7 +266,7 @@ fn brahmanda_comoving_distance(out, z: f64, c: *BrahmandaCosmology, err: *Brahma
         return BRAHMANDA_ERR_NONE;
     }
     var u: f64 = _brahmanda_log1p(z);
-    var integral: f64 = _brahmanda_gl(&_brahmanda_distance_integrand, c, 0.0, u, _brahmanda_distance_panels(z));
+    var integral: f64 = _brahmanda_march(&_brahmanda_distance_integrand, c, 1.0, c, u, _BRAHMANDA_MARCH_CAP);
     return brahmanda_ensure_finite(out, _BRAHMANDA_C_KM_S / (100.0 * c.h) * integral, "comoving_distance", err);
 }
 
@@ -243,7 +313,15 @@ fn brahmanda_comoving_volume_element(out, z: f64, c: *BrahmandaCosmology, err: *
     return brahmanda_ensure_finite(out, c_over_h0 * chi * chi / hz, "comoving_volume_element", err);
 }
 
-# t_lb(z) in Gyr, the time since redshift z: (1/H₀) ∫ du/E over u = ln(1 + z′) from 0 to ln(1 + z), by R8's panels.
+# 1/E(z) at u = ln(1 + z): the lookback time's integrand.
+#must_use
+fn _brahmanda_lookback_integrand(c: *BrahmandaCosmology, u: f64): f64 {
+    var zz: f64 = _brahmanda_expm1(u);
+    var e2: f64 = _brahmanda_e2_of_z(zz, c);
+    return 1.0 / f64_sqrt(e2);
+}
+
+# t_lb(z) in Gyr, the time since redshift z: (1/H₀) ∫ du/E over u = ln(1 + z′) from 0 to ln(1 + z), by the march.
 # age(z) + t_lb(z) = age(0).
 fn brahmanda_lookback_time(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING
@@ -258,58 +336,33 @@ fn brahmanda_lookback_time(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaE
         return BRAHMANDA_ERR_NONE;
     }
     var u: f64 = _brahmanda_log1p(z);
-    var integral: f64 = _brahmanda_gl(&_brahmanda_lookback_integrand, c, 0.0, u, _brahmanda_distance_panels(z));
+    var integral: f64 = _brahmanda_march(&_brahmanda_lookback_integrand, c, 1.0, c, u, _BRAHMANDA_MARCH_CAP);
     return brahmanda_ensure_finite(out, integral / (c.h0_si * _BRAHMANDA_GYR_S), "lookback_time", err);
 }
 
-# a⁴E²(a) = Ω_r + Ω_m a + Ω_k a² + Ω_DE a⁴ ρ_DE(a)/ρ_DE(1), finite as a → 0.
-#must_use
-fn _brahmanda_a4_e2(a: f64, c: *BrahmandaCosmology): f64 {
-    var a2: f64 = a * a;
-    var de: f64 = a2 * a2;
-    if (c.w0 != -1.0 || c.wa != 0.0) {
-        var p: f64 = _brahmanda_powf(a, 1.0 - 3.0 * (c.w0 + c.wa));
-        var x: f64 = _brahmanda_exp(-3.0 * c.wa * (1.0 - a));
-        de = p * x;
-    }
-    return c.omega_r + c.omega_m * a + c.omega_k * a2 + c.omega_lambda * de;
+# What the age's integrand reads: the scale factor it starts from, and the cosmology.
+struct BrahmandaAgeFrom {
+    a0: f64;
+    c;
 }
 
-# The age's integrand in s = √a: 2s³/√(a⁴E²), smooth through radiation and matter domination.
+# e^(−t)/√(a²E²) at a = a0 e^(−t): the age's integrand over a0.
 #must_use
-fn _brahmanda_age_integrand(c: *BrahmandaCosmology, s: f64): f64 {
-    if (s == 0.0) { return 0.0; }
-    var q: f64 = _brahmanda_a4_e2(s * s, c);
-    return 2.0 * s * s * s / f64_sqrt(q);
+fn _brahmanda_age_integrand(p: *BrahmandaAgeFrom, t: f64): f64 {
+    var r: f64 = _brahmanda_exp(-t);
+    var term: f64[4];
+    _brahmanda_a2_terms(&term, p.a0 * r, p.c);
+    var r4: f64 = term[0];
+    var m3: f64 = term[1];
+    var k2: f64 = term[2];
+    var l0: f64 = term[3];
+    return r / f64_sqrt(r4 + m3 + k2 + l0);
 }
 
-# R9's graded mesh over [0, s_max]: the bottom panel first, then each octave upward, added in that order.
-#must_use
-fn _brahmanda_graded_age(c: *BrahmandaCosmology, s_max: f64): f64 {
-    var scale: f64 = 1.0;
-    var k = 0;
-    while (k < _BRAHMANDA_AGE_OCTAVES) {
-        scale = scale * 0.5;
-        k = k + 1;
-    }
-    var total: f64 = _brahmanda_gl(&_brahmanda_age_integrand, c, 0.0, s_max * scale, 1);
-    k = _BRAHMANDA_AGE_OCTAVES - 1;
-    while (k >= 0) {
-        var kind = k;
-        if (kind >= _BRAHMANDA_AGE_PANEL_KINDS) { kind = _BRAHMANDA_AGE_PANEL_KINDS - 1; }
-        var panels = load64(&_BRAHMANDA_AGE_PANELS + 8 * kind);
-        var lo: f64 = s_max * scale;
-        scale = scale * 2.0;
-        var octave: f64 = _brahmanda_gl(&_brahmanda_age_integrand, c, lo, s_max * scale, panels);
-        total = total + octave;
-        k = k - 1;
-    }
-    return total;
-}
-
-# The age at z in Gyr: (1/H₀) ∫ da/(a E) from 0 to 1/(1 + z), over s = √a on R9's mesh; about 13.8 Gyr at Planck's
-# z = 0.
-# A cosmology of dark energy alone with w₀ + w_a ≤ −1 is infinitely old, and refused.
+# The age at z in Gyr: (1/H₀) ∫ dt/E over t = ln((1 + z′)/(1 + z)) from 0 to infinity, by the march; about 13.8 Gyr at
+# Planck's z = 0. Dark energy alone may fade as slowly as one likes: by t = _BRAHMANDA_END_OF_ALONE it is a power of a
+# to the last bit, and the rest of the integral is the integrand there over 3(1 + w₀ + w_a)/2. With w₀ + w_a ≤ −1 it is
+# infinitely old, and refused.
 fn brahmanda_age_of_universe(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING
     _brahmanda_span(SK_TRACE, "brahmanda::power_spectrum::age_of_universe");
@@ -318,10 +371,20 @@ fn brahmanda_age_of_universe(out, z: f64, c: *BrahmandaCosmology, err: *Brahmand
     var e = brahmanda_require_finite(z, "age_of_universe", err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     if (z < 0.0) { return _brahmanda_invalid_structure(err, "age_of_universe: z must be non-negative"); }
-    if (c.omega_m == 0.0 && c.omega_r == 0.0 && c.omega_k == 0.0 && c.w0 + c.wa <= -1.0) {
+    var alone = 0;
+    if (c.omega_m == 0.0 && c.omega_r == 0.0 && c.omega_k == 0.0) { alone = 1; }
+    if (alone == 1 && c.w0 + c.wa <= -1.0) {
         return _brahmanda_invalid_structure(err, "age_of_universe: infinite without matter, radiation or curvature");
     }
-    var s_max: f64 = f64_sqrt(1.0 / (1.0 + z));
-    var integral: f64 = _brahmanda_graded_age(c, s_max);
-    return brahmanda_ensure_finite(out, integral / (c.h0_si * _BRAHMANDA_GYR_S), "age_of_universe", err);
+    var p: BrahmandaAgeFrom;
+    p.a0 = 1.0 / (1.0 + z);
+    p.c = c;
+    var end: f64 = 1.0 / 0.0;
+    if (alone == 1) { end = _BRAHMANDA_END_OF_ALONE; }
+    var integral: f64 = _brahmanda_march(&_brahmanda_age_integrand, &p, p.a0, c, end, _BRAHMANDA_MARCH_CAP);
+    if (alone == 1) {
+        var there: f64 = _brahmanda_age_integrand(&p, end);
+        integral = integral + there / (1.5 * (1.0 + c.w0 + c.wa));                    # lit: R25, half of 3(1 + w)
+    }
+    return brahmanda_ensure_finite(out, p.a0 * integral / (c.h0_si * _BRAHMANDA_GYR_S), "age_of_universe", err);
 }

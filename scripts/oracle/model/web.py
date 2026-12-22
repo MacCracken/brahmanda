@@ -2,8 +2,7 @@
 repairs P4 settled:
 - R19: δ_v is the EdS shell crossing P3 derived;
 - R13, R14: Sersic's b_n to the last place for every n, from generated polynomials (sersic_fit.py, M5);
-- R10: the stellar mass density by hisab's rule over ln((1 + z′)/(1 + z)), in panels no wider than SMD_WIDTH (M5: P4's 8 even panels
-  in z were too coarse where E² nearly vanishes just below z = 0, for Ω_m above about 1.5).
+- R10, R25: the stellar mass density by the distances' march, in panels no wider than SMD_CAP.
 `old=True` keeps 1.0.1's forms. A division by a computed value is N.div, binary64's infinity or NaN where Python's `/` raises.
 """
 import math
@@ -20,7 +19,7 @@ from .quad import gauss_legendre
 
 PI, SQRT_2 = math.pi, 1.4142135623730951
 DELTA_V, DELTA_V_101, VOID_EXPANSION, DELTA_C = P3.value("DELTA_V"), -2.717, P3.value("VOID_EXPANSION"), P3.value("DELTA_C")
-SMD_WIDTH = 0.2                 # R10: the widest panel over ln((1 + z′)/(1 + z)): 12 of them from z = 0 (M5)
+SMD_CAP = 0.2                   # R10: the density's widest panel: ψ(z) has zeros of its denominator 0.56 off the axis (M5)
 
 
 # ── cosmic_web.rs ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -269,5 +268,4 @@ def stellar_mass_density(z, c, old=False):
         sfr = sfr_density_madau_dickinson(zz)
         e = MB.hubble_parameter_ratio(zz, c)
         return N.div(sfr, h0_per_yr * e)
-    width = N.ln_1p((z_max - z) / (1.0 + z))
-    return N.ensure_finite(gauss_legendre(g, 0.0, width, MP._panels(width, SMD_WIDTH)), "stellar_mass_density")
+    return N.ensure_finite(MB.march(g, 1.0 / (1.0 + z), c, N.ln_1p((z_max - z) / (1.0 + z)), SMD_CAP), "stellar_mass_density")

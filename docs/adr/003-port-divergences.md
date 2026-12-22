@@ -67,8 +67,8 @@ P4's part 4a confirmed R2, R3, R8 and R9, and found R20 (2026-12-21). The figure
 |---|---|---|---|---|
 | 24 | R2 | `FilterFunction::window` (top hat) and its derivative: the series to x⁸ below \|x\| = 0.1, the closed form above | the series through x^26 below \|x\| = 2, each coefficient rounded once, by Horner's rule | W 233 → 1.9; W′ 2.8e5 → 2.6 |
 | 25 | R3 | `growth_rate`: a central difference of ln D, step 1e-4 in ln a | the CPT92 fit differentiated in closed form | 1.1e12 → 6.4 |
-| 26 | R8 | `comoving_distance`, `lookback_time`, and the distances, modulus and volume element built on them: Simpson, 401 evaluations | hisab's 16-point rule over ln(1 + z), max(8, ⌈ln(1 + z)/0.75⌉) panels | up to 1.8e8 → 1.6 |
-| 27 | R9 | `age_of_universe`: Simpson over √a, 801 evaluations | hisab's rule over √a on a graded mesh, 912 evaluations ([ADR 007](007-quadrature-by-hisabs-rule.md)) | 1.1e5 → 1.3 |
+| 26 | R8, R25 | `comoving_distance`, `lookback_time`, and the distances, modulus and volume element built on them: Simpson, 401 evaluations | hisab's 16-point rule over ln(1 + z) in a march of panels that follows E²: at most 0.75 wide, halved until ln E² bends by at most 1/2 over one ([ADR 007](007-quadrature-by-hisabs-rule.md)) | up to 1.8e8 → 2.0. Where a closed or evolving cosmology all but stops expanding, 1.0.1 is up to 1e-3 off, relative, in the tests' example, and M2's fixed panels 4e-2 |
+| 27 | R9, R25 | `age_of_universe`: Simpson over √a, 801 evaluations | the same march over ln(1 + z) to the first panel that does not change the sum, 496 evaluations at Planck's z = 0; dark energy alone gets its tail in closed form ([ADR 007](007-quadrature-by-hisabs-rule.md)) | 1.1e5 → 1.8. For dark energy alone with w = −0.96, 138.4 Gyr → 232.8, which is 1/(0.06 H₀) |
 | 28 | R20 | `growth_factor`, `growth_factor_w`: CPT92's denominator x^(4/7) − y + (1 + x/2)(1 + y/70) | the same, rearranged as x^(4/7) + 1.5x + y(2 + x)/140 | 34 → 2.9 |
 
 P4's part 4b confirmed R1, R5, R6, R7 and R11, and found R22 (2026-12-21).
@@ -88,7 +88,7 @@ P4's part 4c confirmed R4, R10, R12, R13 and R14, and found R23 (2026-12-21). R1
 | # | R | Rust 1.0.1 | Cyrius 2.0.0 | Worst figure, 1.0.1 → 2.0.0 |
 |---|---|---|---|---|
 | 36 | R4 | `integrated_sachs_wolfe`: 2[Φ(z_min) − Φ(z_max)], which cancels between neighbouring redshifts and where Φ is flat | −2∫ Φ′ dz over ln(1 + z), Φ′ = Φ(1 − f)/(1 + z) with 1 − f from R3's closed form | 1.2e12 → 2.8 |
-| 37 | R10 | `stellar_mass_density`: Simpson, 401 evaluations | hisab's rule over ln((1 + z′)/(1 + z)), panels no wider than 0.2: 192 evaluations from z = 0 (M5) | 4.2e7 → 1.3 |
+| 37 | R10, R25 | `stellar_mass_density`: Simpson, 401 evaluations | hisab's rule over ln((1 + z′)/(1 + z)), by the distances' march with panels no wider than 0.2: 192 evaluations from z = 0 (M5, R25) | 4.2e7 → 1.3 |
 | 38 | R12 | `angular_power_spectrum_limber`: 100 Simpson panels in t, χ carried node to node | the age's graded mesh in t, each node's χ by R8's rule | 2.1e10 → 0.74 |
 | 39 | R13 | `sersic_profile`, n ≥ 1: b_n from Ciotti & Bertin's series to n⁻² | b_n exact to the last place, from generated polynomials (M5; ADR 007) | 1.6e10 → 2.6 (b_n); 2.3e10 → 8.3 (the profile, whose own arithmetic it is: an exactly rounded b_n gives as much) |
 | 40 | R14 | `sersic_profile`, n < 1: Newton on a series, with a Lanczos ln Γ | the same polynomials as R13, so no ln Γ: `test_ln_gamma_reference` has no counterpart | within R13's figures, for n down to 0.001 |

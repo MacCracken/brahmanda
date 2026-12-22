@@ -3,6 +3,7 @@ same binary64 inputs, in Real arithmetic. A cosmology is its record's fields, ea
 values. Integrals are the integrals, by integrate.py, in variables of their own: z for distances and times, a for the age. A
 derivative is the limit, by a central difference of step 2^-80 at 256 bits, good to some 1e-48.
 """
+import math
 from fractions import Fraction
 from math import factorial
 
@@ -76,7 +77,32 @@ def growth_rate(z, c):
 
 def _over_e(z, c, power):
     """∫₀ᶻ dz′ / ((1+z′)^power E(z′))."""
-    return I.integrate(lambda x: 1 / ((1 + x) ** power * T.sqrt(e2(1 + x, c))), 0, z, splits=_splits(z))
+    return I.integrate(lambda x: 1 / ((1 + x) ** power * T.sqrt(e2(1 + x, c))), 0, z, splits=sorted({*_splits(z), *_dips(0.0, z, c)}))
+
+
+def _dips(z_lo, z_hi, c):
+    """Where E² has a least value of under a third of what its terms are in size, between two redshifts: beside it E² has a pair of
+    complex zeros, and tanh-sinh converges quickly only with them at an end. To a float: a split may be anywhere."""
+    lo, hi = math.log1p(float(z_lo)), min(math.log1p(float(z_hi)), 100.0)       # E² is one power well before e^100
+    if lo >= hi:
+        return []
+    om, ok, orad, ol, w0, wa = (float(getattr(c, k)) for k in ("omega_m", "omega_k", "omega_r", "omega_lambda", "w0", "wa"))
+
+    def share(u):
+        x = math.exp(u)
+        t = (orad * x ** 4, om * x ** 3, ok * x * x, ol * math.exp(3 * (1 + w0 + wa) * u - 3 * wa * (1 - 1 / x)))
+        return sum(t) / sum(map(abs, t))
+    step, out = (hi - lo) / 400, []
+    v = [share(lo + step * k) for k in range(401)]
+    for k in range(1, 400):
+        if v[k] < 1 / 3 and v[k] <= v[k - 1] and v[k] < v[k + 1]:
+            a, b = lo + step * (k - 1), lo + step * (k + 1)
+            for _ in range(80):
+                p, q = a + (b - a) / 3, b - (b - a) / 3
+                a, b = (a, q) if share(p) < share(q) else (p, b)
+            if lo + 1e-9 < a < hi - 1e-9:
+                out.append(math.expm1(a))
+    return out
 
 
 def _splits(z):
@@ -114,9 +140,15 @@ def lookback_time(z, c):
 
 
 def age_of_universe(z, c):
-    """t(z) = (1/H₀) ∫₀^a da′/(a′ E(a′)), over a itself."""
+    """t(z) = (1/H₀) ∫₀^a da′/(a′ E(a′)), over a itself. For dark energy alone 1/(a′E) = Ω_Λ^(-1/2) a′^(q-1) e^((3/2) w_a (1 − a′)) with
+    q = 3(1 + w₀ + w_a)/2, which is singular at 0 for a small q: over v = a′^q, da′ a′^(q-1) = dv/q, it is not."""
     a = 1 / (1 + z)
+    if c.omega_m == 0 and c.omega_r == 0 and c.omega_k == 0:
+        q = Fraction(3, 2) * (1 + c.w0 + c.wa)
+        g = I.integrate(lambda v: T.exp(Fraction(3, 2) * c.wa * (1 - T.power(v, 1 / q))), 0, T.power(a, q)) if c.wa != 0 else T.power(a, q)
+        return g / q / T.sqrt(c.omega_lambda) / (c.h0_si * GYR_S)
     splits = [Fraction(1, 10 ** k) for k in range(1, 7) if 10 ** -k < float(a)]
+    splits = sorted([*splits, *(1 / (1 + d) for d in _dips(z, 1e9 * (1 + float(z)), c))], key=float)
 
     def f(x):
         return 1 / (x * T.sqrt(e2(1 / x, c)))

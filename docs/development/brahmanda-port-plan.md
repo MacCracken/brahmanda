@@ -153,13 +153,13 @@ on 2026-12-21 with hisab's own rule for R5, R6 and R8 to R10 (§5, step 0); R11 
 | R22 | `transfer_function_eh_wiggle` (found by P4) | Eisenstein & Hu's G(y), Eq. 15, as written: its two terms cancel to leading order, about 150× at y ≈ 3 | 59–72 ulp, its 99th percentile 19 | with u = 1/√(1 + y), 8y Σ_{n≥1} n u^(2n+1)/((2n+1)(2n+3)), all terms positive, from y = 0.5. **Settled by P4 4b**: 4.6 |
 | R23 | `halofit_nl` (found by P4) | the Gaussian moments tabulated once by its own 5-point rule over 1e-5 to 1e4 h/Mpc; R_nl's search stopped at \|ln σ²\| < 1e-12 | 4.5e7 in K's units, with A_s's error | the whole moments by hisab's rule, and one Newton step more. **Settled by P4 4c**: 2.6 |
 | R24 | `sham_stellar_mass` (found by M4) | the halo count cut at 10¹⁶ M☉, by Simpson over log₁₀ M | up to 9e-3 dex in log M*, 3.3e12 in K's units | the whole count, by panels that march with the mass function's decay. **Settled by M4**: 0.76 |
-| R25 | `comoving_distance`, `lookback_time`, and what is built on them (found by M5) | R8's panels, up to 0.75 wide in ln(1 + z), are too coarse where E² dips near 0 inside the range: closed or evolving cosmologies that loiter | above 8 units of 2^-53 in 10 of 4,800 drawn cosmologies, and up to 1.5e-6, relative, over two sweeps; Planck's and WMAP's are not among them | **open, for the maintainer**: a mesh that follows E². M6's Limber integral stands on it |
+| R25 | `comoving_distance`, `lookback_time`, `age_of_universe`, `stellar_mass_density`, and what is built on them (found by M5) | P4's fixed panels are too coarse where E² dips near 0 inside the range: closed or evolving cosmologies that loiter | above 8 units of 2^-53 in 10 of 4,800 drawn cosmologies; in one tuned to loiter, the tests' example, a distance is 4e-2 off, relative. Planck's and WMAP's are not among them | **settled** 2026-12-21, before M6: a march of panels that halves where ln E² bends ([ADR 007](../adr/007-quadrature-by-hisabs-rule.md)); the truth gate has rows that loiter. M6 checks R4's and R12's panels the same way |
 
 **Integrals and roots.** P4's part 4c settled R4, R10, R12, R13, R14 and R19, found R23, and fixed K = 16 (ADR 004); M4 chose
 SHAM's rule (R24). Part 4b settled R1, R5, R6, R7 and R11 (σ(R) as the whole integral, about 1,200 evaluations for σ² and as
 many for its slope; the rules in ADR 007), and part 4a settled R2, R3, R8 and R9, with the figures in [port-parity.md](port-parity.md) and the
 panels in [ADR 007](../adr/007-quadrature-by-hisabs-rule.md). R8 needs max(8, ⌈ln(1 + z)/0.75⌉) panels, and R9 a graded mesh of 912
-evaluations, not the 256 below: no uniform mesh holds the age within an ulp for every cosmology.
+evaluations, not the 256 below: no uniform mesh holds the age within an ulp for every cosmology. R25 has since replaced both.
 
 | # | Where | 1.0.1's rule, and its error | 16-point Gauss-Legendre |
 |---|---|---|---|
@@ -442,3 +442,6 @@ code, took 22.
 - **2026-12-21**: the maintainer committed M4 ("Committed, go on"). **M5** is done in one part: its surface is complete (49 of 49), with its
   57 tests, one of them not carried, and 5 bench twins. It replaced two of P4's rules on wider evidence, Sersic's b_n and the stellar mass
   density, and found that R8's panels are too coarse for loitering cosmologies (R25, open).
+- **2026-12-21**: the maintainer committed M5 and chose R25 before M6 ("Committed, fix first"). **R25 is settled**: the distances, the times and
+  the stellar mass density march in panels that follow E². The age's mesh (R9), which M5 had not swept, had the same fault, and is
+  replaced too. M6's integrated Sachs-Wolfe and Limber panels (R4, R12) are P4's still, and are to be swept in M6.

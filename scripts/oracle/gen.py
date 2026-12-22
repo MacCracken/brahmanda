@@ -190,17 +190,14 @@ def transfer_data():
 
 
 def background_data():
-    n = len(MB.AGE_OCTAVE_PANELS)
-    lines = [MARK, "#", "# The background's meshes for hisab's rule, which probe P4 chose (scripts/oracle/model/background.py; R8, R9).", "",
-             "# R8: the distances' and the lookback time's panels over u = ln(1 + z) are no wider than this, and there are at",
-             "# least _BRAHMANDA_DISTANCE_MIN_PANELS of them.",
-             f"const _BRAHMANDA_DISTANCE_WIDTH = {positional(repr(MB.DISTANCE_WIDTH))};",
-             f"const _BRAHMANDA_DISTANCE_MIN_PANELS = {MB.DISTANCE_MIN_PANELS};", "",
-             "# R9: the age's mesh over s = √a is one panel from 0 to s_max 2^-_BRAHMANDA_AGE_OCTAVES, then each octave",
-             "# [s_max 2^-(k+1), s_max 2^-k] upward, in _BRAHMANDA_AGE_PANELS[k] panels, its last entry for every k past it.",
-             f"const _BRAHMANDA_AGE_OCTAVES = {MB.AGE_OCTAVES};",
-             f"const _BRAHMANDA_AGE_PANEL_KINDS = {n};",
-             f"var _BRAHMANDA_AGE_PANELS: i64[{n}] = {{ {', '.join(str(x) for x in MB.AGE_OCTAVE_PANELS)} }};"]
+    lines = [MARK, "#", "# The march of hisab's rule for the integrals over ln(1 + z) (scripts/oracle/model/background.py; R25).", "",
+             "# A panel is no wider than CAP, and is halved, to FLOOR at the narrowest, until the logarithm of E² bends by no more",
+             "# than BEND over it: |L″| w² and |L‴| w³.",
+             f"const _BRAHMANDA_MARCH_CAP = {positional(repr(MB.MARCH_CAP))};",
+             f"const _BRAHMANDA_MARCH_FLOOR = {positional(repr(MB.MARCH_FLOOR))};",
+             f"const _BRAHMANDA_MARCH_BEND = {positional(repr(MB.MARCH_BEND))};", "",
+             "# Where, in ln(1 + z), dark energy alone has become a power of the scale factor: the age's tail is exact from there.",
+             f"const _BRAHMANDA_END_OF_ALONE = {positional(repr(MB.END_OF_ALONE))};"]
     return "\n".join(lines) + "\n"
 
 
@@ -251,8 +248,8 @@ def halo_data():
 
 def morphology_data():
     lines = [MARK, "#", "# Sersic's b_n (scripts/oracle/sersic_fit.py), and the mesh of the stellar mass density (scripts/oracle/model/web.py).", "",
-             "# R10: the density's panels over ln((1 + z′)/(1 + z)) are no wider than this.",
-             f"const _BRAHMANDA_SMD_WIDTH = {positional(repr(MW.SMD_WIDTH))};", "",
+             "# R10: the density's panels in the march are no wider than this.",
+             f"const _BRAHMANDA_SMD_CAP = {positional(repr(MW.SMD_CAP))};", "",
              "# The coefficients a piece has, the last piece, and that one's scale.",
              f"const _BRAHMANDA_SERSIC_TERMS = {SF.TERMS};", f"const _BRAHMANDA_SERSIC_LAST = {MW.SERSIC_LAST};",
              f"const _BRAHMANDA_SERSIC_SMALL = {positional(repr(MW.SERSIC_SMALL))};", ""]
@@ -264,7 +261,7 @@ def constant_rows():
     for file, name, _, value, _ in scalars():
         m.row(f"{file}::{name}", "A", ["n:"], [G.f(value)])
     m.row("cosmology.rs::TOPHAT_SWITCH", "A", ["n:"], [G.f(MC.TOPHAT_SWITCH)])
-    m.row("power_spectrum.rs::DISTANCE_WIDTH", "A", ["n:"], [G.f(MB.DISTANCE_WIDTH)])
+    m.row("power_spectrum.rs::MARCH_CAP", "A", ["n:"], [G.f(MB.MARCH_CAP)])
     m.row("power_spectrum.rs::G_SERIES_FROM", "A", ["n:"], [G.f(MP.G_SERIES_FROM)])
     for file, name, _, _, numbers, _ in tables():
         for k, x in enumerate(numbers):
@@ -280,7 +277,7 @@ def parity_const():
         lines += [f'    if (_par_eq(p, n, "{file}::{name}") == 1) {{', f"        x = {cn};", "        return (1, load64(&x));", "    }"]
     lines += ['    if (_par_eq(p, n, "cosmology.rs::TOPHAT_SWITCH") == 1) {', "        x = _BRAHMANDA_TOPHAT_SWITCH;",
               "        return (1, load64(&x));", "    }"]
-    lines += ['    if (_par_eq(p, n, "power_spectrum.rs::DISTANCE_WIDTH") == 1) {', "        x = _BRAHMANDA_DISTANCE_WIDTH;",
+    lines += ['    if (_par_eq(p, n, "power_spectrum.rs::MARCH_CAP") == 1) {', "        x = _BRAHMANDA_MARCH_CAP;",
               "        return (1, load64(&x));", "    }"]
     lines += ['    if (_par_eq(p, n, "power_spectrum.rs::G_SERIES_FROM") == 1) {', "        x = _BRAHMANDA_G_SERIES_FROM;",
               "        return (1, load64(&x));", "    }"]

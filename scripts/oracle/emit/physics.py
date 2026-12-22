@@ -64,6 +64,7 @@ FNS = [
         ("growth_factor_w", "C"), ("growth_rate", "C"), ("comoving_distance", "Q"), ("luminosity_distance", "Q"),
         ("distance_modulus", "Q"), ("angular_diameter_distance", "Q"), ("comoving_volume_element", "Q"), ("lookback_time", "Q"),
         ("age_of_universe", "Q"))),
+    Fn("power_spectrum::log_bend", "_brahmanda_log_bend", "background", "fC", ">ff", "C", MB.log_bend),     # the march's, R25
     Fn("power_spectrum::transfer_function_eh", "brahmanda_transfer_function_eh", "transfer", "ffff", "!f", "C", MP.transfer_function_eh),
     Fn("power_spectrum::transfer_function_eh_wiggle", "brahmanda_transfer_function_eh_wiggle", "transfer", "ffff", "!f", "C",
        MP.transfer_function_eh_wiggle),
@@ -378,7 +379,7 @@ def web_edges():
         "morphology::mass_metallicity_tremonti": [(x,) for x in (*w, 8.0, 10.5)],
         "morphology::mass_metallicity_z": each((10.0, 1.0), w),
         "morphology::sfr_density_madau_dickinson": [(x,) for x in (*w, 1.0, 2.0, 1e60)],
-        "morphology::stellar_mass_density": [(z, *planck) for z in (*w, 1.0, 5.0, *about(10.0), 9.999)] + [
+        "morphology::stellar_mass_density": [(z, *c) for _, *c in LOITERING for z in (0.0, 1.0)] + [(z, *planck) for z in (*w, 1.0, 5.0, *about(10.0), 9.999)] + [
             (0.0, *c) for c in (cosmology(omega_m=2.0, omega_b=0.05), cosmology(omega_m=0.3, omega_k=-0.9, omega_b=0.04), cosmology(h=1e-310))],
         "morphology::GalaxyProperties::eq": [(1, 0.0, 1.0, 2.0, 3.0, 1, -0.0, 1.0, 2.0, 3.0)],
     }
@@ -391,9 +392,17 @@ def accretion_edges(base):
 def g_edges():
     return [(y,) for y in (*about(MP.G_SERIES_FROM), 0.0, -0.0, 5e-324, 1e-300, 1e-8, 0.1, 1.0, 3.0, 30.0, 1e3, 1e8, 1e300, -0.5, -1.0,
                            -2.0, *WILD, *G_LAST)]
+EDGES_BACKGROUND = {name: [*c.edges, *background_edges()] for name, c in BACKGROUND.items() if name.rpartition("::")[2] not in ("sachs_wolfe",
+                                                                                                                   "integrated_sachs_wolfe")}
+# Cosmologies whose expansion all but stops inside the range (R25), where the march halves its panels again and again.
+LOITERING = [T.loitering(r) for r in [random.Random("loitering")] for _ in range(16)]
 EDGES = {
-    **{name: [*c.edges, *background_edges()] for name, c in BACKGROUND.items() if name.rpartition("::")[2] not in ("sachs_wolfe",
-                                                                                                                   "integrated_sachs_wolfe")},
+    **EDGES_BACKGROUND,
+    **{f"power_spectrum::{n}": [*EDGES_BACKGROUND[f"power_spectrum::{n}"], *LOITERING] for n in ("comoving_distance", "lookback_time")},
+    "power_spectrum::age_of_universe": [*EDGES_BACKGROUND["power_spectrum::age_of_universe"], *((0.0, *c) for _, *c in LOITERING),
+                                        *(T.far_or_alone(r) for r in [random.Random("far or alone")] for _ in range(24))],
+    "power_spectrum::log_bend": [(1.0 / (1.0 + s * z), *c) for z, *c in LOITERING for s in (0.0, 0.5, 1.0)]
+                                + [(a, *c) for a in (0.0, 1e-300, 1e-100, 1e-9, 1.0, 2.0) for _, *c in LOITERING[:4]],
     "cosmology::Cosmology::new": new_edges(),
     "power_spectrum::transfer_function_eh": transfer_edges(),
     "power_spectrum::transfer_function_eh_wiggle": transfer_edges(),
@@ -453,7 +462,7 @@ SAMPLES = {
 # The background's functions take three kinds of argument from the truth gate's samplers: a redshift in the past or the
 # future, one in the past, and one for the age. Each kind is drawn once, for every function that takes it: a draw checks
 # E² at 4,001 points (truth/cases.py's `physical`).
-POOL_OF = {**{f"power_spectrum::{n}": "past and future" for n in ("dark_energy_eos", "dark_energy_density_ratio",
+POOL_OF = {**{f"power_spectrum::{n}": "past and future" for n in ("log_bend", "dark_energy_eos", "dark_energy_density_ratio",
                                                                     "hubble_parameter_ratio", "growth_factor", "growth_factor_w",
                                                                     "growth_rate")},
            **{f"power_spectrum::{n}": "past" for n in ("comoving_distance", "luminosity_distance", "distance_modulus",
@@ -566,6 +575,8 @@ def draws(fn):
         if kind not in _pools:
             rng = random.Random(f"background {kind}")
             _pools[kind] = [BACKGROUND[POOL_CASE[kind]].sample(rng) for _ in range(150)]
+        if fn.rust == "power_spectrum::log_bend":                                   # takes a scale factor
+            return [(1.0 / (1.0 + z), *c) for z, *c in _pools[kind]]
         return _pools[kind]
     rng = random.Random(fn.rust)
     return [SAMPLES[fn.rust.replace("::", ".")](rng) for _ in range(150)]

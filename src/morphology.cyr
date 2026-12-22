@@ -255,7 +255,7 @@ fn _brahmanda_star_history_f(p: *BrahmandaStarHistory, u: f64): f64 {
 }
 
 # ρ*(z) in M_sun/Mpc³: the stars formed from z = 10 to z, ∫ ψ(z′)/((1 + z′) H(z′)) dz′, with none returned to the gas; 0
-# from z = 10 on. By hisab's rule over u = ln((1 + z′)/(1 + z)) (R10), which is 0 at z itself.
+# from z = 10 on. By the distances' march over u = ln((1 + z′)/(1 + z)), which is 0 at z itself (R10, R25).
 fn brahmanda_stellar_mass_density(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING
     _brahmanda_span(SK_TRACE, "brahmanda::morphology::stellar_mass_density");
@@ -276,9 +276,8 @@ fn brahmanda_stellar_mass_density(out, z: f64, c: *BrahmandaCosmology, err: *Bra
     p.c = c;
     p.err = err;
     p.code = BRAHMANDA_ERR_NONE;
-    var width: f64 = _brahmanda_log1p((z_max - z) / (1.0 + z));
-    var panels = _brahmanda_panels(width, _BRAHMANDA_SMD_WIDTH);
-    var total: f64 = _brahmanda_gl(&_brahmanda_star_history_f, &p, 0.0, width, panels);
+    var end: f64 = _brahmanda_log1p((z_max - z) / (1.0 + z));
+    var total: f64 = _brahmanda_march(&_brahmanda_star_history_f, &p, 1.0 / (1.0 + z), c, end, _BRAHMANDA_SMD_CAP);
     if (p.code != BRAHMANDA_ERR_NONE) { return p.code; }
     return brahmanda_ensure_finite(out, total, context, err);
 }

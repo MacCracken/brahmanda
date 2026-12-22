@@ -2,8 +2,8 @@
 #
 # Sersic's b_n (scripts/oracle/sersic_fit.py), and the mesh of the stellar mass density (scripts/oracle/model/web.py).
 
-# R10: the density's panels over ln((1 + z′)/(1 + z)) are no wider than this.
-const _BRAHMANDA_SMD_WIDTH = 0.2;
+# R10: the density's panels in the march are no wider than this.
+const _BRAHMANDA_SMD_CAP = 0.2;
 
 # The coefficients a piece has, the last piece, and that one's scale.
 const _BRAHMANDA_SERSIC_TERMS = 24;

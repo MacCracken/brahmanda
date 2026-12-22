@@ -33,9 +33,10 @@ ulp on 263 results a target.
 - **Positive**
   - Measured on hisab's rule: σ²(R) and its slope within 3.4e-12, from up to 2.3e-4; distances, times, ages and the stellar mass density
     within 5.8e-15, from up to 2.8e-8. P4 can go further where the panels are the limit, and has C_l and the Schechter tail to settle.
-  - Distances need 128 evaluations to z = 402 and 496 at z = 1e10, against 1.0.1's 401. The age needs 912, against its 801: a graded
-    mesh, since no uniform one holds its error below an ulp for every cosmology (the panels, below).
-  - The evaluation count is fixed, so there is no recursion depth to fail, and no tolerance to tune.
+  - At Planck's parameters a distance needs 32 evaluations to z = 1, 192 to 1100 and 528 to 1e10, against 1.0.1's 401, and the age 496,
+    against its 801. A cosmology that all but stops expanding needs more, 496 for a distance in the tests' example.
+  - The evaluation count follows from the cosmology and the redshift, not from the values the rule returns, so there is no recursion depth
+    to fail, and no error estimate to mistrust. A march ends at its limit, or at a panel that no longer changes the sum.
 - **Negative** — values move from 1.0.1's, by its own errors above. Each is a row in ADR 003.
 - **Neutral** — σ(R) still costs about a thousand evaluations, until it is tabulated per cosmology (roadmap).
 
@@ -47,9 +48,9 @@ value, without the input spread: the strictest figure. Then the truth gate holds
 
 | Integral | Variable | Panels | Evaluations | The rule's worst, over 400 cosmologies and redshifts |
 |---|---|---|---:|---|
-| χ and the distances built on it (R8) | u = ln(1 + z) | max(8, ⌈u/0.75⌉) uniform | 128 to z = 402; 160 at 1100; 496 at 1e10 | 2.0 ulp, at z = 4.5e-100: the rounding of the weights. Panels of width 1.0 reach 2.9, of 1.5 reach 3.4e4 |
-| lookback time (R8) | u = ln(1 + z) | the same | the same | 2.0 ulp. Width 1.0 reaches 8.6, width 1.5 7.4e4 |
-| age (R9) | s = √a | one over [0, s_max 2^-24], then octaves [s_max 2^-(k+1), s_max 2^-k] for k = 23 … 0, with 8 panels in the top octave, 4 in the next and 2 in each below | 912 | 3.5 ulp. 64 uniform panels reach 1.1e3, 96 reach 74, and octaves of one panel 22 |
+| χ and the distances built on it (R8, R25) | u = ln(1 + z) | a march from u = 0: each panel 0.75 wide, halved until \|L″\| w² and \|L‴\| w³ are at most 1/2 where it starts, for L = ln E² as a function of u, and no narrower than 2^-12 | at Planck's: 32 at z = 1, 96 at 10, 192 at 1100, 528 at 1e10; 496 at 10 for the tests' loitering cosmology | 5 units of 2^-53 over 925 drawn cosmologies, and 0.2 units over the dip's depth for 288 that loiter (`scripts/probes/m5_meshes.py`). P4's max(8, ⌈u/0.75⌉) uniform panels reach 6.7e7 and 1.2e11 there |
+| lookback time (R8, R25) | u = ln(1 + z) | the same | the same | the truth gate's 0.89, and 0.33 where it loiters |
+| age (R9, R25) | t = ln((1 + z′)/(1 + z)) | the same march, to the first panel that does not change the sum; dark energy alone to t = 40, and then its closed tail | 496 at Planck's z = 0 | 10 units over the drawn cosmologies, 0.6 where they loiter. P4's graded mesh over √a, 912 evaluations, reaches 2.4e4 and 2.2e10 |
 
 | σ²(R), top hat (R5) | u = ln k below kR = 4; s = ln(x/4) for the window's smooth tail; x for its oscillating tail | a closed leading term below k_lo = min(1e-7, 1e-6/R); ln k panels no wider than 1; the smooth tail past the turnover and 45/(5 − n_s) e-folds more, panels no wider than 1; 48 half periods, one panel each, the partial sums averaged 24 times | about 1,200 | each part within a few ulp of the whole, over 60 rows (`scripts/probes/p4_sigma.py`). The low range's 15–26 ulp at worst come from evaluating T(k), not from the rule |
 | d σ²/d ln R (R6) | the same | the same, with the slope's weight | about 1,200 | 3.8 ulp from its oscillating tail |
@@ -62,9 +63,16 @@ value, without the input spread: the strictest figure. Then the truth gate holds
 | Limber's C_l (R12) | t, with z = z_max t² | the age's graded mesh, each node's χ by the distances' rule | 912, and each node's χ | 0.74, on 3 rows |
 | SHAM's halo abundance (R24) | t = ln(M/M_h) | a march from t = 0: each panel 10 e-folds of the mass function's decay where it starts, 1 + (\|d ln σ/d ln R\|/3)(ν² − 1), and no wider than 2; to the first panel that does not change the sum | about 100 mass functions | the truth gate's 0.76, on 7 rows; the march's own error is within the rounding of its mass functions up to 18 e-folds and a cap of 3, and 1e4 times that at a cap of 3.5 (`scripts/probes/m4_sham.py`) |
 
-The age needs the grading at both ends. Near s = 0, a transition between radiation, matter and curvature puts a kink of the size of the
-smaller term into the first panels. Near the top, a steep dark energy term puts zeros of a⁴E² close to the real axis. The octaves are
-summed from the bottom up, each by its own call.
+**Why the march follows E² (R25).** The Gauss rule's error on a panel is set by the nearest singularity of the integrand in the complex plane,
+and an integrand made of 1/E has them where E² = 0. A closed cosmology, or one whose dark energy evolves, can have an E² that dips
+towards 0 at some past redshift: its expansion all but stopped there. A pair of complex zeros then sits beside the range, at a
+distance of about the square root of the dip's depth, and no fixed panel is narrow enough. L = ln E² has a logarithmic singularity at each
+zero, so |L″| is large as 1/distance² and |L‴| as 2/distance³ there. They come in closed form from E²'s four terms. Two derivatives are
+needed: |L″| passes through 0 on the way into a dip. Panels twice as wide leave the tests' cases right but not the age's (1.7e3 units), and
+a bend of 1 reaches 22 units over the dip's depth.
+
+**Why the terms are a²E²'s.** E²'s radiation overflows from z = 1e77 on, where the age would be 0, and a⁴E²'s dark energy underflows there,
+where a universe with a trace of matter would have no finite age. a²E²'s stay in range to z = 1e154.
 
 ## Alternatives considered
 

@@ -417,6 +417,66 @@ fn test_age_without_matter() {
     return 0;
 }
 
+# A closed universe whose expansion all but stopped near z = 2.7, where E² is 2e-5 of its terms' size (R25). The
+# expected values are the truth's.
+fn test_loitering() {
+    test_group("a loitering universe");
+    var c: BrahmandaCosmology;
+    var e = made(&c, 0.7, 0.05, 0.04, -0.274391, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "it is a valid one");
+    var tight: f64 = 0.0000000001;
+    var chi: f64 = at(&brahmanda_comoving_distance, 10.0, &c);
+    assert(near(chi, 95519.90726071745, tight), "χ(10) (1.0.1: 95413.30; M2's fixed panels: 91380.02)");
+    var tlb: f64 = at(&brahmanda_lookback_time, 10.0, &c);
+    assert(near(tlb, 89.95856167540472, tight), "t_lb(10) (1.0.1: 89.862)");
+    var now: f64 = at(&brahmanda_age_of_universe, 0.0, &c);
+    assert(near(now, 91.33221720275614, tight), "age(0) (1.0.1: 91.272)");
+    var then: f64 = at(&brahmanda_age_of_universe, 10.0, &c);
+    assert(near(then, 1.3736555273514108, tight), "age(10), from beyond the dip");
+    assert(near(then + tlb, now, tight), "age(10) + t_lb(10) = age(0)");
+    return 0;
+}
+
+# The age where one of E²'s terms leaves the doubles, and where dark energy alone fades slowly (R25).
+fn test_age_extremes() {
+    test_group("the age at the ends of the range");
+    var tight: f64 = 0.0000000000001;
+    var c: BrahmandaCosmology;
+    var e = made(&c, 0.7, 0.3, 0.04, 0.0, 0.00009, 0.96, 0.8, -1.0, 0.0, 2.7);
+    var far: f64 = 10000000000000000000000000.0;
+    far = far * far;
+    far = far * far;                                                                  # 1e100, where E² overflows
+    var t: f64 = at(&brahmanda_age_of_universe, far, &c);
+    var half: f64 = 0.5 / f64_sqrt(c.omega_r) / (c.h0_si * _BRAHMANDA_GYR_S);
+    assert(near(t * far * far, half, tight), "radiation's a²/(2 H₀ √Ω_r) at z = 1e100");
+    e = made(&c, 0.7, 0.0, 0.0, 0.0, 0.0, 0.96, 0.8, -0.96, 0.0, 2.7);
+    t = at(&brahmanda_age_of_universe, 0.0, &c);
+    assert(near(t, 232.8076718287591, tight), "dark energy alone, w = −0.96: 1/(0.06 H₀) (1.0.1: 138.357)");
+    e = made(&c, 0.7, 0.0, 0.0, 0.0, 0.0, 0.96, 0.8, -0.8, -0.15, 2.7);
+    t = at(&brahmanda_age_of_universe, 0.0, &c);
+    assert(near(t, 151.19838373248805, tight), "and evolving, w₀ = −0.8, w_a = −0.15 (1.0.1: 103.092)");
+    var trace: f64 = 1.0 / far / far / far;
+    e = made(&c, 0.7, trace, 0.0, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7);
+    t = at(&brahmanda_age_of_universe, 0.0, &c);
+    assert(near(t, 3222.8116473789396, tight), "Ω_m = 1e-300: (2/3H₀) arsinh(Ω_m^(−1/2))");
+    return 0;
+}
+
+# The march's measure of E²'s bend: 0 for a single power, and a worked value for two.
+fn test_log_bend() {
+    test_group("the bend of ln E²");
+    var c: BrahmandaCosmology;
+    var bend: f64[2];
+    var e = made(&c, 0.7, 1.0, 0.04, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7);
+    _brahmanda_log_bend(&bend, 0.5, &c);
+    assert(bend[0] == 0.0 && bend[1] == 0.0, "matter alone does not bend");
+    e = made(&c, 0.7, 0.25, 0.04, 0.75, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7);
+    _brahmanda_log_bend(&bend, 1.0, &c);
+    assert(bend[0] == 0.1875, "Ω_m = 1/4, Ω_k = 3/4: L″ = pq(3 − 2)² = 3/16");
+    assert(bend[1] == 0.09375, "and |L‴| = pq(q − p) = 3/32");
+    return 0;
+}
+
 # Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
 fn main(): i64 {
     alloc_init();
@@ -441,6 +501,9 @@ fn main(): i64 {
     test_redshift_minus_one();
     test_quadrature_cubic();
     test_age_without_matter();
+    test_loitering();
+    test_age_extremes();
+    test_log_bend();
     return assert_summary();
 }
 

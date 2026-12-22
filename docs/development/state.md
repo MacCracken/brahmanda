@@ -31,12 +31,33 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M3 part 2: σ(R) and its slope, A_s and its cache, P(k); M3's close | done 2026-12-21 (`8fb7559`, `0e0707a`). **M3 is complete** |
 | M4 part 1: the NFW profile, virial relations, `HaloProperties`, mass functions, biases, accretion | done 2026-12-21 (`b0d1eb3`) |
 | M4 part 2: the Schechter function and SHAM; M4's close | done 2026-12-21 (`386c0bb`). **M4 is complete** |
-| M5 Web and galaxies: classification, voids, Minkowski functionals; Sersic, scaling relations, star formation | done 2026-12-21, awaiting the maintainer's commit. **M5 is complete** |
-| R25: the distances' panels for loitering cosmologies, found by M5 | open, for the maintainer |
+| M5 Web and galaxies: classification, voids, Minkowski functionals; Sersic, scaling relations, star formation | done 2026-12-21 (`0b2b048`). **M5 is complete** |
+| R25: the distances' and times' panels for loitering cosmologies, found by M5 | done 2026-12-21, awaiting the maintainer's commit |
 | M6 Nonlinear and angular: Halofit, Limber, Sachs-Wolfe | next |
 | M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### R25, 2026-12-21: distances in a universe that loiters
+
+- **What was wrong**: M2's panels for the distances, the lookback time and the age were fixed. Where a closed or evolving cosmology all but
+  stops expanding, E² dips towards 0, and no fixed panel is narrow enough there. In the tests' example (Ω_m = 0.05, Ω_k = −0.274391)
+  χ(10) came out 4.3% low. Planck's and WMAP's cosmologies were not affected.
+- **`_brahmanda_march`** (`src/background.cyr`): hisab's rule in panels that halve until ln E² bends little enough over each, from E²'s own
+  terms ([ADR 007](../adr/007-quadrature-by-hisabs-rule.md)). The distances, both times and the stellar mass density use it.
+- **The age**: M5 had not swept its mesh, and it had the same fault. Its integrand is over a²E² now, which holds from z = 0 to 1e154, and
+  dark energy alone gets its tail in closed form: 1.0.1 gives 138 Gyr for w = −0.96, where the age is 233.
+- **The truth gate** has five new cases: four that loiter, at 0.6 or less over 33 to 41 rows each, and the age at the ends of its range,
+  at 2.4 over 120. K is 16. `scripts/probes/m5_meshes.py` compares the old panels with the march on 1,213 cosmologies.
+- **The golden replay** is at 27,922 rows on the three targets, with `background`'s 3,469 and `morphology`'s 1,514.
+- **The tests**: `tests/background.tcyr` has 85 assertions, 13 of them new.
+- **The benches**: `comoving_distance` 9.9 → 2.8 µs, below 1.0.1's 3.3; `lookback_time` the same; `age_of_universe` 24.2 → 45.9 µs, 16 times
+  1.0.1's; `stellar_mass_density` 58.3 → 63.2 µs.
+- **Planted faults**: 38, 37 caught, one only once golden rows started the stellar mass density at z = 1 in a universe that loiters. The one
+  left gives the same bits: an empty last panel.
+- **For M6**: the integrated Sachs-Wolfe panels (R4) and Limber's mesh (R12) are P4's, and are to be swept the same way.
+- **The gate**: every gate passed, 52 steps in 468 s on a busy host: the fourteen suites on ELF, with bounds, on aarch64 under qemu and as
+  PE under wine, and with logging; the truth gate's 7,678 rows in 69 cases within K = 16; and coverage 93 of 93.
 
 ### M5, 2026-12-21: M5 is complete
 
@@ -47,7 +68,7 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 - **`src/morphology_data.cyr`**, generated: b_n's 216 coefficients and the density's mesh.
 - **Two of P4's rules replaced**, on more rows than P4 had ([port-parity.md](port-parity.md)): **Sersic's b_n** by polynomials, as accurate
   as the solver, with no incomplete gamma; and **the stellar mass density**'s panels, which reached 76, past K = 16.
-- **Found, and open (R25)**: R8's panels, committed in M2, are too coarse for cosmologies whose E² dips near 0 inside the range: 10 of
+- **Found (R25, settled since, above)**: R8's panels, committed in M2, are too coarse for cosmologies whose E² dips near 0 inside the range: 10 of
   4,800 drawn, by up to 1.5e-6, relative. Planck's and WMAP's are not affected. M6's Limber integral stands on these distances.
 - **No caller left**: pramana's incomplete gamma stays vendored and tested, since D12 is the maintainer's decision.
 - **The golden replay** is at 27,596 rows on the three targets, with 1,823 for `cosmic_web` and 1,482 for `morphology`; every JSON type is

@@ -22,10 +22,10 @@ Figures are ns per call. "—" is a twin not yet landed. `slow/` is the name of 
 | `HaloProperties::from_mass` | 40.8 | 302 |
 | `classify_hessian_morphology` | 6.1 | 34 |
 | `minkowski_functionals` | 71.4 | 432 |
-| `comoving_distance` | 3,262 | 9,938 |
-| `lookback_time` | 3,286 | 9,649 |
-| `age_of_universe` | 2,835 | 24,178 |
-| `stellar_mass_density` | 12,998 | 58,339 |
+| `comoving_distance` | 3,262 | 2,801 |
+| `lookback_time` | 3,286 | 2,802 |
+| `age_of_universe` | 2,835 | 45,892 |
+| `stellar_mass_density` | 12,998 | 63,235 |
 | `Cosmology::power_spectrum_amplitude (cold)` | 36,461 | 424,636 |
 | `linear_power_spectrum` | 106 | 740 |
 | `sigma_r` | 36,444 | 411,355 |
@@ -45,10 +45,8 @@ the floor is 1 ns. Against P6's floors ([port-parity.md](development/port-parity
 
 - `growth_factor`, `growth_factor_w` and `growth_rate`, 8.0, 8.4 and 4.5 times Rust's time, are their two `powf` calls (189 to 211 ns)
   and about 60 ns more.
-- `comoving_distance` and `lookback_time`, 3.0 and 2.9 times, call `exp_m1` 128 times (3,650 ns), and spend about 49 ns more an
-  evaluation: the call of the integrand through hisab, E²'s own calls and the compensated sums.
-- `age_of_universe`, 8.5 times, calls no transcendental: its 912 evaluations (1.0.1: 801) cost 26.5 ns each in calls and sums. This
-  overhead, not the mathematics, is what a hardening pass could take on.
+- The distances and the times are R25's now, below. On M2's panels `comoving_distance` took 9,938 ns, `lookback_time` 9,649 and
+  `age_of_universe` 24,178.
 
 **M3 part 1, the transfer functions** (`tests/transfer.bcyr`, 2026-12-21, cyrius 6.7.24): on core 2 with the load average at 0.38;
 the floor is 1 ns.
@@ -85,5 +83,17 @@ floor is 3 ns.
   incomplete gammas, was 36,206 ns.
 - `classify_hessian_morphology`, 5.6 times, calls no transcendental; `minkowski_functionals`, 6.1 times, is pramana's `erfc` for the most
   part. P6's floor for it was 870 ns, at the arguments where `erfc` is dearest.
-- `stellar_mass_density`, 4.5 times, evaluates ψ(z) and E(z) 192 times (1.0.1: 401), with two `powf` and an `expm1` each.
+- `stellar_mass_density` evaluates ψ(z) and E(z) 192 times (1.0.1: 401), with two `powf` and an `expm1` each. It took 58,339 ns before
+  R25.
 - `slow/void_abundance_svdw`, 10.9 times, is σ² and its slope's integral.
+
+**R25, the march** (`tests/background.bcyr`, `tests/web.bcyr`, 2026-12-21, cyrius 6.7.24): the best of three runs on core 2, on a host
+busy with other work (load average 5.5); the runs are within 4% of each other.
+
+- `comoving_distance` and `lookback_time` at z = 1, 0.86 and 0.85 times Rust's time, evaluate E² 32 times, where M2's panels took 128
+  and 1.0.1 takes 401. An evaluation costs about 88 ns with its `exp_m1`, its share of the bends and hisab's compensated sums.
+- `age_of_universe`, 16 times Rust's time, was 8.5 times on M2's mesh. It makes 496 evaluations in place of 912, but over ln(1 + z)
+  each needs an `exp`, about 92 ns in all, where the mesh over √a needed no transcendental. That mesh is the one that fails for
+  cosmologies that loiter.
+- `stellar_mass_density`, 4.9 times, makes the 192 evaluations it did, and works out 12 bends besides.
+

@@ -92,6 +92,37 @@ def cosmo_age(r, z):
     raise RuntimeError("no physical cosmology drawn")
 
 
+def loitering(r):
+    """(z, a closed cosmology whose expansion all but stops between now and z): E²'s least is 1e-6 to 0.1 of its terms' size. Ω_k is
+    found by bisection between a cosmology that never stops and one that does (R25)."""
+    while True:
+        om, w0 = r.choice((r.uniform(0.005, 0.6), lg(r, 1e-4, 0.6))), r.choice((-1.0, -1.0, r.uniform(-1.6, -0.9)))
+        orad, wa = r.choice((0.0, 9.2e-5)), r.choice((0.0, r.uniform(-0.5, 0.3))) if w0 != -1.0 else 0.0
+        end, goal = r.uniform(1.0, 9.0), lg(r, 1e-6, 0.1)
+
+        def least(ok):
+            ol = 1.0 - om - ok - orad
+            best = (2.0, 0.0)
+            lo, hi = 0.0, end
+            for _ in range(6):
+                for k in range(61):
+                    u = lo + (hi - lo) * k / 60
+                    x = math.exp(u)
+                    t = (orad * x ** 4, om * x ** 3, ok * x * x, ol * math.exp(3 * (1 + w0 + wa) * u - 3 * wa * (1 - 1 / x)))
+                    best = min(best, (sum(t) / sum(map(abs, t)), u))
+                w = (hi - lo) / 60
+                lo, hi = max(0.0, best[1] - w), min(end, best[1] + w)
+            return best
+        lo, hi = -5.0, 0.0
+        if least(lo)[0] > 0.0 or least(hi)[0] < 0.3:
+            continue
+        for _ in range(50):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (lo, mid) if least(mid)[0] > goal else (mid, hi)
+        if 0.05 < least(hi)[1] < end - 0.05:
+            return math.expm1(end), *record((r.uniform(0.5, 0.9), om, min(om, 0.04), hi, orad, 0.965, 0.811, w0, wa, 2.7255))
+
+
 def redshift(r):
     return r.choice((r.uniform(0.0, 3.0), r.uniform(0.0, 10.0), lg(r, 1e-12, 1.0), lg(r, 1.0, 1e5), lg(r, 1e5, 1e10), 1100.0,
                      lg(r, 1e-300, 1e-12)))
@@ -155,7 +186,21 @@ def background_cases():
     add("background.age_of_universe", model_c(MB.age_of_universe), truth_c(TB.age_of_universe), E_IN + (H0,),
         lambda r: (lambda z: (z, *cosmo_age(r, z)))(redshift(r)),
         cost=12, old=model_c(MB.age_of_universe, old=True), edges=[(z, *c) for z in zs for c in (PLANCK, WMAP)])
+    # R25: the same integrals through a dip of E². Fewer rows: the truth's own integrals are dear there.
+    for name, fn in (("comoving_distance", TB.comoving_distance), ("lookback_time", TB.lookback_time)):
+        add(f"background.{name}.loitering", model_c(getattr(MB, name)), truth_c(fn), E_IN + (H, H0), loitering, cost=25)
+    add("background.age_of_universe.loitering", model_c(MB.age_of_universe), truth_c(TB.age_of_universe), E_IN + (H0,),
+        lambda r: (0.0, *loitering(r)[1:]), cost=25)
+    add("background.age_of_universe.far", model_c(MB.age_of_universe), truth_c(TB.age_of_universe), E_IN + (H0,), far_or_alone, cost=12)
     return out
+
+
+def far_or_alone(r):
+    """The age where E² itself would overflow, or where dark energy is all there is and its density is all but constant."""
+    if r.random() < 0.5:
+        return lg(r, 1e60, 1e140), *r.choice((PLANCK, WMAP, record((0.7, 1.0, 0.04, 0.0, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255))))
+    slope, wa = lg(r, 1e-6, 1.0), r.choice((0.0, 0.0, r.uniform(-1.0, 1.0)))
+    return r.choice((0.0, lg(r, 1e-3, 1e3))), *record((0.7, 0.0, 0.0, 0.0, 0.0, 0.965, 0.811, -1.0 + slope - wa, wa, 2.7255))
 
 
 def window_x(r):
@@ -384,6 +429,8 @@ def web_cases():
         Case("galaxy.stellar_mass_density", with_z(lambda r: r.choice((0.0, r.uniform(0.0, 10.0), lg(r, 1e-6, 9.9)))),
              model_c(MW.stellar_mass_density), truth_c(TW.stellar_mass_density), moved=E_IN + (H0,), cost=12,
              old=model_c(MW.stellar_mass_density, old=True)),
+        Case("galaxy.stellar_mass_density.loitering", lambda r: (0.0, *loitering(r)[1:]), model_c(MW.stellar_mass_density),
+             truth_c(TW.stellar_mass_density), moved=E_IN + (H0,), cost=25),
         Case("background.sachs_wolfe", lambda r: (r.uniform(-1e-4, 1e-4),), MB.sachs_wolfe, lambda p: p / 3),
     ]
 

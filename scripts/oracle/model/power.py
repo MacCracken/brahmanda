@@ -519,6 +519,19 @@ def halofit_nl(k, z, c, old=False):
 
 # ── Limber's C_l (R12) ──────────────────────────────────────────────────────────────────────────────────────────────
 
+GRADED_OCTAVES = 24             # Limber's mesh over t: octaves [2^-(k+1), 2^-k] of the range, k < GRADED_OCTAVES, then one panel to 0
+GRADED_PANELS = (8, 4, 2)       # with these panels from the top octave down, the last repeated (P4)
+
+
+def _graded(f, top):
+    """The bottom panel [0, top 2^-24], then each octave upward, summed in that order."""
+    total = gauss_legendre(f, 0.0, top * 2.0 ** -GRADED_OCTAVES, 1)
+    for k in range(GRADED_OCTAVES - 1, -1, -1):
+        n = GRADED_PANELS[min(k, len(GRADED_PANELS) - 1)]
+        total += gauss_legendre(f, top * 2.0 ** -(k + 1), top * 2.0 ** -k, n)
+    return total
+
+
 def angular_power_spectrum_limber(l, z_max, c, old=False):
     """C_l = (1/χ_max²) ∫₀^χ_max P_lin(k = (l + ½)/χ, z(χ))/χ² dχ, over t with z = z_max t². R12: 1.0.1 used 100 Simpson panels in t
     with χ carried from node to node (2.3e-5 at l = 1); the port takes the age's graded mesh in t (its integrand goes as t³ ln²t at
@@ -550,7 +563,7 @@ def angular_power_spectrum_limber(l, z_max, c, old=False):
         p_mpc3 = a_s * N.powf(k_h, c.n_s) * tk * tk * d * d / h3
         return p_mpc3 / (chi * chi) * deriv
     chi_max = MB.comoving_distance(z_max, c)
-    return N.ensure_finite(MB.graded_age(f, 1.0) / (chi_max * chi_max), "angular_power_spectrum_limber")
+    return N.ensure_finite(_graded(f, 1.0) / (chi_max * chi_max), "angular_power_spectrum_limber")
 
 
 def _limber_101(l, z_max, c):
