@@ -378,3 +378,196 @@ def sigma_and_log_slope(r, z, c, old=False):
     sigma = N.ensure_finite(N.sqrt(a_s * raw) * d, "sigma_r")
     slope = N.ensure_finite(0.5 * draw / raw, "sigma_r slope")
     return sigma, slope
+
+
+# ── Halofit (Smith et al. 2003) ─────────────────────────────────────────────────────────────────────────────────────
+
+MOMENT_WIDTH = 0.25             # the Gaussian moments over ln k, panels no wider than this (P4)
+MOMENT_Y = 7.5                  # up to y = kR = 7.5, where y⁴ e^(−y²) is below 1e-21 (P4)
+GL5_NODES = (-0.906179845938664, -0.5384693101056831, 0.0, 0.5384693101056831, 0.906179845938664)
+GL5_WEIGHTS = (0.2369268850561891, 0.47862867049936647, 0.5688888888888889, 0.47862867049936647, 0.2369268850561891)
+
+
+class Moments:
+    """(S₀, S₁, S₂)(R), S_p = A ∫ Δ²(k) y^(2p) e^(−y²) d ln k: the whole integral by hisab's rule (P4), or 1.0.1's fixed table."""
+
+    def __init__(self, c, amplitude, old=False):
+        self.tf = EhNoWiggle(c.omega_m, c.omega_b, c.h, c.t_cmb)
+        self.n_s, self.amplitude, self.old = c.n_s, amplitude, old
+        if old:
+            lo, hi = -5.0 * LN_10, 4.0 * LN_10
+            panels = int(round((hi - lo) / 0.1))
+            half = 0.5 * (hi - lo) / float(panels)
+            self.nodes = []
+            for p in range(panels):
+                mid = lo + float(2 * p + 1) * half
+                for x, w in zip(GL5_NODES, GL5_WEIGHTS):
+                    u = mid + half * x
+                    k = N.exp(u)
+                    self.nodes.append((k * k, w * half * amplitude * delta2_raw(u, self.n_s, self.tf)))
+
+    def at(self, r):
+        if self.old:
+            r2 = r * r
+            s0 = s1 = s2 = 0.0
+            for k2, wd in self.nodes:
+                y2 = k2 * r2
+                if y2 > 700.0:
+                    break
+                g = wd * N.exp(-y2)
+                s0 += g
+                s1 += g * y2
+                s2 += g * y2 * y2
+            return s0, s1, s2
+        k_lo = N.min_(K_LO_Q, K_LO_X / r)
+        u_lo, u_hi = N.ln(k_lo), N.ln(MOMENT_Y / r)
+        panels = _panels(u_hi - u_lo, MOMENT_WIDTH)
+        out = []
+        for p in (0, 1, 2):
+            def f(u, p=p):
+                y2 = N.powi(N.exp(u) * r, 2)
+                return delta2_raw(u, self.n_s, self.tf) * N.powi(y2, p) * N.exp(-y2)
+            y2_lo = N.powi(k_lo * r, 2)
+            head = delta2_raw(u_lo, self.n_s, self.tf) * N.powi(y2_lo, p) * N.exp(-y2_lo) / (3.0 + self.n_s + 2.0 * p)
+            out.append(self.amplitude * (head + gauss_legendre(f, u_lo, u_hi, panels)))
+        return tuple(out)
+
+
+def nonlinear_scale(moments, old=False):
+    """σ_G(R_nl) = 1 by 1.0.1's safeguarded Newton in ln R. Its stop at |ln σ²| < 1e-12 or a bracket of 1e-12 leaves R_nl good to
+    about 1e-12; the port takes one Newton step more from there (port plan §3.3), and the moments at that point."""
+    lo, hi = -2.0 * LN_10, 3.5 * LN_10
+
+    def ln_s2(x):
+        s0, s1, s2 = moments.at(N.exp(x))
+        return N.ln(s0), s0, s1, s2
+    if ln_s2(lo)[0] <= 0.0:
+        return None
+    if ln_s2(hi)[0] >= 0.0:
+        raise N.computation("halofit_nl", "σ(R) > 1 at R = 10^3.5 Mpc/h; amplitude out of range")
+    x = 0.5 * (lo + hi)
+    for _ in range(100):
+        f, s0, s1, s2 = ln_s2(x)
+        if f > 0.0:
+            lo = x
+        else:
+            hi = x
+        df = -2.0 * s1 / s0
+        if abs(f) < 1e-12 or hi - lo < 1e-12:
+            if not old:
+                newton = x - f / df
+                if df < 0.0 and lo <= newton <= hi:
+                    x = newton
+                    f, s0, s1, s2 = ln_s2(x)
+            ratio = 2.0 * s1 / s0
+            return N.exp(x), -3.0 + ratio, ratio * ratio + 4.0 * (s1 - s2) / s0
+        newton = x - f / df
+        x = newton if df < 0.0 and lo < newton < hi else 0.5 * (lo + hi)
+    raise N.not_converged(100, "halofit_nl: σ_G(R_nl) = 1 root")
+
+
+def halofit_nl(k, z, c, old=False):
+    N.require_finite(k, "halofit_nl")
+    MB.require_redshift(z, "halofit_nl", "halofit_nl: z must be > -1")
+    if k <= 0.0:
+        raise N.invalid_structure("halofit_nl: k must be positive")
+    require_matter(c)
+    d = MB.growth_w_norm(z, c) if not old else MB.growth_w_norm(z, c, MB.cpt92_den_101)
+    amplitude = power_spectrum_amplitude(c, old) * d * d
+    if not math.isfinite(amplitude):
+        raise N.computation("halofit_nl", "power spectrum amplitude is not finite")
+    tf = EhNoWiggle(c.omega_m, c.omega_b, c.h, c.t_cmb)
+    delta2_lin = amplitude * delta2_raw(N.ln(k), c.n_s, tf)
+    found = nonlinear_scale(Moments(c, amplitude, old), old)
+    if found is None:
+        return N.ensure_finite(delta2_lin, "halofit_nl")
+    r_nl, n, cc = found
+    n2 = n * n
+    a_n = N.powf(10.0, 1.4861 + 1.8369 * n + 1.6762 * n2 + 0.7940 * n * n2 + 0.1670 * n2 * n2 - 0.6206 * cc)
+    b_n = N.powf(10.0, 0.9463 + 0.9466 * n + 0.3084 * n2 - 0.9400 * cc)
+    c_n = N.powf(10.0, -0.2807 + 0.6669 * n + 0.3214 * n2 - 0.0793 * cc)
+    gamma_n = 0.8649 + 0.2989 * n + 0.1631 * cc
+    alpha_n = 1.3884 + 0.3700 * n - 0.1452 * n2
+    beta_n = 0.8291 + 0.9854 * n + 0.3401 * n2
+    mu_n = N.powf(10.0, -3.5442 + 0.1908 * n)
+    nu_n = N.powf(10.0, 0.9589 + 1.2857 * n)
+    e2 = MB.e2_of_z(z, c)
+    om = c.omega_m * N.powi(1.0 + z, 3) / e2
+    ov = c.omega_lambda * MB.de_density_ratio(z, c) / e2
+    if abs(1.0 - om) > 0.01:
+        frac = ov / (1.0 - om)
+        mix = lambda flat, open_: frac * N.powf(om, flat) + (1.0 - frac) * N.powf(om, open_)  # noqa: E731
+        f1, f2, f3 = mix(-0.0307, -0.0732), mix(-0.0585, -0.1423), mix(0.0743, 0.0725)
+    else:
+        f1 = f2 = f3 = 1.0
+    y = k * r_nl
+    f_y = y / 4.0 + y * y / 8.0
+    delta2_q = delta2_lin * N.powf(1.0 + delta2_lin, beta_n) / (1.0 + alpha_n * delta2_lin) * N.exp(-f_y)
+    delta2_hp = a_n * N.powf(y, 3.0 * f1) / (1.0 + b_n * N.powf(y, f2) + N.powf(f3 * c_n * y, 3.0 - gamma_n))
+    delta2_h = delta2_hp / (1.0 + mu_n / y + nu_n / (y * y))
+    return N.ensure_finite(delta2_q + delta2_h, "halofit_nl")
+
+
+# ── Limber's C_l (R12) ──────────────────────────────────────────────────────────────────────────────────────────────
+
+def angular_power_spectrum_limber(l, z_max, c, old=False):
+    """C_l = (1/χ_max²) ∫₀^χ_max P_lin(k = (l + ½)/χ, z(χ))/χ² dχ, over t with z = z_max t². R12: 1.0.1 used 100 Simpson panels in t
+    with χ carried from node to node (2.3e-5 at l = 1); the port takes the age's graded mesh in t (its integrand goes as t³ ln²t at
+    t = 0) and each node's χ by R8's rule."""
+    if l == 0:
+        raise N.invalid_structure("angular_power_spectrum_limber: l must be > 0")
+    N.require_finite(z_max, "angular_power_spectrum_limber")
+    if z_max <= 0.0:
+        raise N.invalid_structure("angular_power_spectrum_limber: z_max must be positive")
+    require_matter(c)
+    if old:
+        return _limber_101(l, z_max, c)
+    c_over_h0 = MB.C_KM_S / (100.0 * c.h)
+    a_s = power_spectrum_amplitude(c)
+    tf = EhNoWiggle(c.omega_m, c.omega_b, c.h, c.t_cmb)
+    h3 = N.powi(c.h, 3)
+    g0 = MB.growth_w_unnorm(0.0, c)
+    l_half = float(l) + 0.5
+
+    def f(t):
+        if t == 0.0:
+            return 0.0
+        z = z_max * t * t
+        chi = MB.comoving_distance(z, c)
+        deriv = c_over_h0 * 2.0 * z_max * t / N.sqrt(MB.e2_of_z(z, c))
+        k_h = l_half / chi / c.h
+        tk = tf.transfer(k_h)
+        d = MB.growth_w_unnorm(z, c) / g0
+        p_mpc3 = a_s * N.powf(k_h, c.n_s) * tk * tk * d * d / h3
+        return p_mpc3 / (chi * chi) * deriv
+    chi_max = MB.comoving_distance(z_max, c)
+    return N.ensure_finite(MB.graded_age(f, 1.0) / (chi_max * chi_max), "angular_power_spectrum_limber")
+
+
+def _limber_101(l, z_max, c):
+    n = 100
+    n_nodes = 2 * n + 1
+    half = 1.0 / float(2 * n)
+    c_over_h0 = MB.C_KM_S / (100.0 * c.h)
+    dchi_dt = lambda t: c_over_h0 * 2.0 * z_max * t / N.sqrt(MB.e2_of_z(z_max * t * t, c))  # noqa: E731
+    a_s = power_spectrum_amplitude(c, True)
+    tf = EhNoWiggle(c.omega_m, c.omega_b, c.h, c.t_cmb)
+    h3 = N.powi(c.h, 3)
+    g0 = MB.growth_w_unnorm(0.0, c, MB.cpt92_den_101)
+    l_half = float(l) + 0.5
+    chi, deriv_prev, total = 0.0, dchi_dt(0.0), 0.0
+    for j in range(1, n_nodes):
+        t = float(j) * half
+        deriv = dchi_dt(t)
+        chi += half / 6.0 * (deriv_prev + 4.0 * dchi_dt(t - 0.5 * half) + deriv)
+        deriv_prev = deriv
+        k_h = l_half / chi / c.h
+        z = z_max * t * t
+        tk = tf.transfer(k_h)
+        d = MB.growth_w_unnorm(z, c, MB.cpt92_den_101) / g0
+        p_mpc3 = a_s * N.powf(k_h, c.n_s) * tk * tk * d * d / h3
+        integrand = p_mpc3 / (chi * chi) * deriv
+        weight = 1.0 if j == n_nodes - 1 else (4.0 if j % 2 == 1 else 2.0)
+        total += weight * integrand
+    integral = total * (2.0 * half) / 6.0
+    return N.ensure_finite(integral / (chi * chi), "angular_power_spectrum_limber")

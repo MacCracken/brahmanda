@@ -36,7 +36,8 @@ def _engine():
 
 
 def raw(kind, r, c, tol, stop):
-    """σ²/A_s (kind 0 top hat, 1 Gaussian, 2 sharp k) or the top hat's slope integral (kind 3), as a Real."""
+    """σ²/A_s (kind 0 top hat, 1 Gaussian, 2 sharp k), the top hat's slope integral (kind 3), or the Gaussian moments with y² and y⁴
+    (kinds 4, 5), as a Real."""
     p = _engine()
     nums = [T.Real(x).text() for x in (r, c.omega_m, c.omega_b, c.h, c.t_cmb, c.n_s)]
     p.stdin.write(f"q {kind} {tol} {stop} {' '.join(nums)}\n")

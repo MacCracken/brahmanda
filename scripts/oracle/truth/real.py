@@ -35,7 +35,7 @@ _BIN = {k: _f(f"mpfr_{k}", _P, _P, _P, ctypes.c_int) for k in ("add", "sub", "mu
                                                             "gamma_inc")}
 _UN = {k: _f(f"mpfr_{k}", _P, _P, ctypes.c_int) for k in ("neg", "abs", "sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan",
                                                           "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "exp", "expm1", "log",
-                                                          "log1p", "log10")}
+                                                          "log1p", "log10", "erfc", "gamma")}
 _floor = _f("mpfr_floor", _P, _P)
 _get_str = _f("mpfr_get_str", ctypes.c_char_p, ctypes.POINTER(ctypes.c_long), ctypes.c_int, ctypes.c_size_t, _P, ctypes.c_int,
               res=ctypes.c_void_p)
@@ -182,9 +182,10 @@ def _un(name, a):
     return r
 
 
-sqrt, cbrt, sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, asinh, acosh, atanh, exp, expm1, log, log1p, log10 = (
+sqrt, cbrt, sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, asinh, acosh, atanh, exp, expm1, log, log1p, log10, erfc, gamma = (
     (lambda a, name=name: _un(name, a)) for name in ("sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh",
-                                                     "tanh", "asinh", "acosh", "atanh", "exp", "expm1", "log", "log1p", "log10"))
+                                                     "tanh", "asinh", "acosh", "atanh", "exp", "expm1", "log", "log1p", "log10",
+                                                     "erfc", "gamma"))
 
 
 def atan2(y, x):

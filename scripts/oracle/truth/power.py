@@ -302,3 +302,131 @@ def _dsigma2_dlnr_raw(r, c):
 def a_s(c):
     """A_s = σ₈²/(σ²(8 Mpc/h)/A_s)."""
     return c.sigma_8 ** 2 / sigma2_raw(T.Real(8), c)
+
+
+def gaussian_moment(p, r, c):
+    """S_p(R)/A_s = ∫ Δ²(k) y^(2p) e^(−y²) d ln k, y = kR, the whole integral (truth/sigma.c's kinds 1, 4 and 5)."""
+    kind = (1, 4, 5)[p]
+    return _cached(("mom", p), lambda: CS.raw(kind, r, c, MODE["tol"], MODE["stop"]), r, *_shape(c))
+
+
+_RNL = {}
+
+
+def nonlinear_scale(z, c, amplitude):
+    """(R_nl, n_eff, C) with σ_G(R_nl) = 1 exactly, or None where σ_G < 1 already at R = 0.01 (Halofit's linear regime): Newton on
+    ln S₀ in ln R with the whole moments, until a step is below 2^-(tol − 10) of ln R. Cached by the row's exact inputs."""
+    key = ("rnl", MODE["tol"], *(_exact(x) for x in (z, *[getattr(c, f) for f in TB.FIELDS])))
+    if key in _RNL:
+        return _RNL[key]
+    s = lambda p, x: amplitude * gaussian_moment(p, T.exp(x), c)  # noqa: E731
+    if s(0, T.log(T.Real("0.01"))) <= 1:
+        _RNL[key] = None
+        return None
+    x, tol = T.Real(0), T.Real(Fraction(1, 2 ** (MODE["tol"] - 10)))
+    lo, hi = T.log(T.Real("0.01")), T.log(T.Real(10)) * T.Real("3.5")
+    for _ in range(80):
+        s0, s1 = s(0, x), s(1, x)
+        f = T.log(s0)
+        if f > 0:
+            lo = x
+        else:
+            hi = x
+        step = f / (-2 * s1 / s0)
+        nxt = x - step
+        if not lo < nxt < hi:
+            nxt = (lo + hi) / 2
+        if abs(nxt - x) <= tol * (1 + abs(x)):
+            x = nxt
+            break
+        x = nxt
+    else:
+        raise ArithmeticError("Halofit's R_nl: no convergence")
+    s0, s1, s2 = s(0, x), s(1, x), s(2, x)
+    ratio = 2 * s1 / s0
+    out = (T.exp(x), ratio - 3, ratio * ratio + 4 * (s1 - s2) / s0)
+    if len(_RNL) > 256:
+        _RNL.clear()
+    _RNL[key] = out
+    return out
+
+
+def halofit(k, z, c):
+    """Smith et al. (2003), Appendix C, on exact R_nl, n_eff and C, with 1.0.1's documented interpolation of f₁, f₂, f₃."""
+    d = TB.growth_factor_w(z, c)
+    amplitude = a_s(c) * d * d
+    lin = amplitude * delta2(k, c)
+    found = nonlinear_scale(z, c, amplitude)
+    if found is None:
+        return lin
+    r_nl, n, cc = found
+    R = T.Real
+    ten = R(10)
+    a_n = T.power(ten, R("1.4861") + R("1.8369") * n + R("1.6762") * n ** 2 + R("0.7940") * n ** 3 + R("0.1670") * n ** 4 - R("0.6206") * cc)
+    b_n = T.power(ten, R("0.9463") + R("0.9466") * n + R("0.3084") * n ** 2 - R("0.9400") * cc)
+    c_n = T.power(ten, R("-0.2807") + R("0.6669") * n + R("0.3214") * n ** 2 - R("0.0793") * cc)
+    gamma_n = R("0.8649") + R("0.2989") * n + R("0.1631") * cc
+    alpha_n = R("1.3884") + R("0.3700") * n - R("0.1452") * n ** 2
+    beta_n = R("0.8291") + R("0.9854") * n + R("0.3401") * n ** 2
+    mu_n = T.power(ten, R("-3.5442") + R("0.1908") * n)
+    nu_n = T.power(ten, R("0.9589") + R("1.2857") * n)
+    opz = 1 + z
+    e2 = TB.e2(opz, c)
+    om = c.omega_m * opz ** 3 / e2
+    ov = c.omega_lambda * TB.de_ratio(opz, c) / e2
+    if abs(1 - om) > R("0.01"):
+        frac = ov / (1 - om)
+        mix = lambda flat, open_: frac * T.power(om, R(flat)) + (1 - frac) * T.power(om, R(open_))  # noqa: E731
+        f1, f2, f3 = mix("-0.0307", "-0.0732"), mix("-0.0585", "-0.1423"), mix("0.0743", "0.0725")
+    else:
+        f1 = f2 = f3 = R(1)
+    y = k * r_nl
+    q = lin * T.power(1 + lin, beta_n) / (1 + alpha_n * lin) * T.exp(-(y / 4 + y * y / 8))
+    hp = a_n * T.power(y, 3 * f1) / (1 + b_n * T.power(y, f2) + T.power(f3 * c_n * y, 3 - gamma_n))
+    return q + hp / (1 + mu_n / y + nu_n / (y * y))
+
+
+LIMBER_OCTAVES = 48
+
+
+def limber(l, z_max, c, points=24):
+    """C_l = (1/χ_max²) ∫₀^z_max P(k = (l + ½)/χ(z), z)/χ(z)² dχ/dz dz, over t with z = z_max t². The t range is cut into octaves
+    [2^-(j+1), 2^-j] (8, 4 and then 2 panels each, from the top) below which the integrand, which goes as t³ ln²t, leaves less than
+    2^-180; each panel by `points`-point Gauss-Legendre, and χ carried exactly from panel to panel, each node's by the same rule from its
+    panel's start. The self-check compares 24 points with 32."""
+    c_h0 = T.Real(MB_C_KM_S()) / (100 * c.h)
+    zm = T.Real(z_max)
+    lh = T.Real(l) + Fraction(1, 2)
+    d0 = TB.growth_factor_w(T.Real(0), c)
+    amp = a_s(c)
+    dchi = lambda t: c_h0 * 2 * zm * t / T.sqrt(TB.e2(1 + zm * t * t, c))  # noqa: E731
+
+    def integrand(t, chi):
+        z = zm * t * t
+        k = lh / chi / c.h
+        tk = no_wiggle(k, c.omega_m, c.omega_b, c.h, c.t_cmb)
+        d = TB.growth_factor_w(z, c) / d0
+        p = amp * T.power(k, c.n_s) * tk * tk * d * d / c.h ** 3
+        return p / (chi * chi) * dchi(t)
+    edges = [T.Real(0)]
+    for j in range(LIMBER_OCTAVES - 1, -1, -1):
+        lo, hi = T.Real(Fraction(1, 2 ** (j + 1))), T.Real(Fraction(1, 2 ** j))
+        n = 8 if j == 0 else 4 if j == 1 else 2
+        edges += [lo + (hi - lo) * i / n for i in range(1, n + 1)]
+    edges.insert(1, T.Real(Fraction(1, 2 ** LIMBER_OCTAVES)))
+    nodes = _gauss_legendre_nodes(points)
+    chi_start, total = T.Real(0), T.Real(0)
+    for a, b in zip(edges, edges[1:]):
+        half, mid = (b - a) / 2, (a + b) / 2
+        for x, w in nodes:
+            t = mid + half * x
+            sub_half, sub_mid = (t - a) / 2, (a + t) / 2
+            chi = chi_start + sub_half * sum((ww * dchi(sub_mid + sub_half * xx) for xx, ww in nodes), T.Real(0))
+            total = total + w * half * integrand(t, chi)
+        chi_start = chi_start + half * sum((w * dchi(mid + half * x) for x, w in nodes), T.Real(0))
+    return total / (chi_start * chi_start)
+
+
+def MB_C_KM_S():
+    import constants as P3
+    return P3.value("C_KM_S")

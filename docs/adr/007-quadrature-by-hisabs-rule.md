@@ -56,6 +56,12 @@ value, without the input spread: the strictest figure. Then the truth gate holds
 | σ², Gaussian and sharp k | u = ln k | the closed leading term, then panels no wider than 1, to x = 6.5 (Gaussian) or 1 (sharp k) | under 400 | the truth gate's 4.4 |
 | Schechter's count (R11) | u = ln x below x = 1; x above | panels no wider than 0.75 in u and 3 in x, to 50 past max(x_min, 1, α + 1) | under 300 | the truth gate's 1.5 |
 
+| the stellar mass density (R10) | z | 8 uniform panels from z to 10 | 128 | the truth gate's 0.98 |
+| the integrated Sachs-Wolfe effect (R4) | ln(1 + z) | panels no wider than 0.75 | 16 and up | 2.8 |
+| Halofit's Gaussian moments (R23) | ln k | a closed leading term below k_lo, then panels no wider than 0.25 up to kR = 7.5 | about 1,100 a moment and radius | 2.6 for `halofit_nl` |
+| Limber's C_l (R12) | t, with z = z_max t² | the age's graded mesh, each node's χ by the distances' rule | 912, and each node's χ | 0.74, on 3 rows |
+| SHAM's halo abundance | log M | chosen in M4: panels that march up from log M_h with widths that follow the mass function's cutoff, and stop where the rest no longer counts | — | — |
+
 The age needs the grading at both ends. Near s = 0, a transition between radiation, matter and curvature puts a kink of the size of the
 smaller term into the first panels. Near the top, a steep dark energy term puts zeros of a⁴E² close to the real axis. The octaves are
 summed from the bottom up, each by its own call.

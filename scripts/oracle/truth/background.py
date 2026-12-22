@@ -172,3 +172,18 @@ def tophat_deriv(x):
 
 def gaussian(x):
     return T.exp(-x * x / 2)
+
+
+def integrated_sachs_wolfe(z_min, z_max, c):
+    """2[Φ(z_min) − Φ(z_max)], Φ(z) = (1 + z) D(z)/D(0) with growth_factor_w's D, as 1.0.1 documents it. The difference keeps 192
+    bits however close the redshifts are: the arithmetic widens by log2((1 + z_max)/(z_max − z_min))."""
+    z_min, z_max = T.Real(z_min), T.Real(z_max)
+    gap = float(T.log((1 + abs(z_max)) / (z_max - z_min)) / T.log(T.Real(2))) if z_max > z_min else 0.0
+    bits = T.PREC + max(0, int(gap) + 64)
+    with T.at(bits):
+        fields = [T.Real(getattr(c, f)) for f in FIELDS]
+        cc = Cosmo(fields)
+        a, b = T.Real(z_min), T.Real(z_max)
+        phi = lambda z: (1 + z) * growth_factor_w(z, cc)  # noqa: E731
+        out = 2 * (phi(a) - phi(b))
+    return T.Real(out)

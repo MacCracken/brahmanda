@@ -7,7 +7,8 @@
  * 16-point Gauss-Legendre, the partial sums extrapolated by Wynn's ε every 4 terms from the 13th until two estimates agree to 2^-tol.
  *
  * Requests on stdin, one a line:  <id> <kind> <tol> <stop> <R> <omega_m> <omega_b> <h> <t_cmb> <n_s>
- *   kind: 0 top hat, 1 Gaussian, 2 sharp k, 3 the top hat's slope integral. Numbers as decimal texts, read exactly at 256 bits.
+ *   kind: 0 top hat, 1 Gaussian, 2 sharp k, 3 the top hat's slope integral, 4 and 5 the Gaussian moments with y² and y⁴ (Halofit's
+ *   S₁ and S₂). Numbers as decimal texts, read exactly at 256 bits.
  * Replies on stdout:  <id> <value, 80 significant digits>   or   <id> error <why>
  */
 #include <mpfr.h>
@@ -186,11 +187,13 @@ static void f_below(mpfr_t out, const mpfr_t u, Ctx *c) {
     delta2(out, k, c);
     mpfr_mul(x, k, c->r, R);
     if (c->kind == 2) {                           /* sharp k: weight 1 up to x = 1, the range's end */
-    } else if (c->kind == 1) {
-        mpfr_sqr(t, x, R);
-        mpfr_neg(t, t, R);
+    } else if (c->kind == 1 || c->kind == 4 || c->kind == 5) {
+        mpfr_sqr(w, x, R);
+        mpfr_neg(t, w, R);
         mpfr_exp(t, t, R);
         mpfr_mul(out, out, t, R);
+        if (c->kind >= 4) mpfr_mul(out, out, w, R);
+        if (c->kind == 5) mpfr_mul(out, out, w, R);
     } else {
         tophat(w, dw, x);
         if (c->kind == 0) {
@@ -532,7 +535,7 @@ int main(void) {
         if (kind == 2) {
             mpfr_ui_div(khi, 1, c.r, R);
             rc = below(out, khi, &c);
-        } else if (kind == 1) {
+        } else if (kind == 1 || kind == 4 || kind == 5) {
             mpfr_ui_div(khi, 30, c.r, R);
             rc = below(out, khi, &c);
         } else {

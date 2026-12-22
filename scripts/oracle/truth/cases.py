@@ -13,11 +13,13 @@ from model import background as MB
 from model import cosmology as MC
 from model import halo as MH
 from model import power as MP
+from model import web as MW
 
 from . import background as TB
 from . import halo as TH
 from . import power as TP
 from . import real as TR
+from . import web as TW
 
 FIELDS = TB.FIELDS
 H, OM, OB, OK, OR, NS, S8, W0, WA, TC, H0, RHO, OL = range(1, 14)          # an argument's place, after z or x
@@ -326,4 +328,69 @@ def halo_cases():
     return out
 
 
-CASES = background_cases() + window_cases() + record_cases() + power_cases() + halo_cases()
+# ── the web, galaxies and the Sachs-Wolfe effects (4c) ──────────────────────────────────────────────────────────────
+
+def web_cases():
+    sgn = lambda r: r.choice((-1.0, 1.0))  # noqa: E731
+    out = [
+        Case("web.void_radius_mpc", lambda r: (lg(r, 1e-6, 1e9),), MW.void_radius_mpc, TW.void_radius),
+        Case("web.density_contrast", lambda r: (lg(r, 1e-3, 1e3), r.choice((lg(r, 1e-3, 1e3), 1.0))), MW.density_contrast,
+             lambda rho, m: (rho - m) / m),
+        Case("web.two_point_correlation_power_law", lambda r: (lg(r, 0.01, 200.0), r.choice((5.0, lg(r, 1.0, 20.0))),
+                                                               r.choice((1.8, r.uniform(1.0, 2.5)))),
+             MW.two_point_correlation_power_law, lambda x, r0, g: TR.power(r0 / x, g)),
+        Case("web.void_density_profile_hsw", lambda r: (lg(r, 0.01, 200.0), r.uniform(5.0, 40.0), r.uniform(-0.9, -0.3), r.uniform(0.5, 4.0),
+                                                        r.uniform(4.0, 12.0), r.uniform(5.0, 40.0)), MW.void_density_profile_hsw,
+             lambda x, rv, dc, a, b, rs: dc * (1 - TR.power(x / rs, a)) / (1 + TR.power(x / rv, b))),
+        Case("web.filamentarity", lambda r: tuple(r.uniform(-5.0, 5.0) for _ in range(3)), lambda a, b, c: MW.filamentarity((a, b, c)),
+             TW.filamentarity),
+        Case("web.minkowski_functionals", lambda r: (r.choice((r.uniform(-4.0, 4.0), sgn(r) * lg(r, 1e-6, 30.0), 1.0, -1.0)),
+                                                     lg(r, 0.01, 10.0), lg(r, 0.01, 10.0)),
+             MW.minkowski_functionals, TW.minkowski, "rrrr"),
+        Case("web.void_abundance_svdw", cosmo_args(lambda r: (r.choice((10.0, lg(r, 1.0, 100.0))), redshift_low(r))),
+             with_c(MW.void_abundance_svdw, 2), truth_with_c(TW.void_abundance, 2), cost=40, moved=shifted(POWER_IN, 2),
+             old=with_c(lambda a, b, c: MW.void_abundance_svdw(a, b, c, True), 2), loose=True),
+    ]
+    n_draw = lambda r: r.choice((r.uniform(0.5, 10.0), lg(r, 0.05, 1.0), lg(r, 1.0, 20.0), 1.0, 4.0))  # noqa: E731
+    out += [
+        Case("galaxy.sersic_b", lambda r: (n_draw(r),), MW.sersic_b, TW.sersic_b, old=MW.sersic_b_101, cost=4,
+             edges=[(n,) for n in (0.05, 0.058, 0.5, 1.0, math.nextafter(1.0, 0), 4.0, 10.0)]),
+        Case("galaxy.sersic_profile", lambda r: (r.choice((lg(r, 1e-3, 1.0), lg(r, 1.0, 20.0), 1.0)) * 5.0, 5.0, n_draw(r)),
+             MW.sersic_profile, TW.sersic_profile, old=lambda *a: MW.sersic_profile(*a, old=True), cost=4),
+        Case("galaxy.faber_jackson_ratio", lambda r: (lg(r, 50.0, 500.0), lg(r, 50.0, 500.0)), MW.faber_jackson_ratio,
+             lambda s, s0: (s / s0) ** 4),
+        Case("galaxy.tully_fisher_ratio", lambda r: (lg(r, 50.0, 500.0), lg(r, 50.0, 500.0), r.uniform(2.5, 5.0)), MW.tully_fisher_ratio,
+             lambda v, v0, a: TR.power(v / v0, a)),
+        Case("galaxy.mass_metallicity_tremonti", lambda r: (r.uniform(7.0, 12.5),), MW.mass_metallicity_tremonti,
+             lambda x: TR.Real("-1.492") + TR.Real("1.847") * x - TR.Real("0.08026") * x * x),
+        Case("galaxy.mass_metallicity_z", lambda r: (r.uniform(7.0, 12.5), r.uniform(0.0, 4.0)), MW.mass_metallicity_z,
+             lambda x, z: TR.Real("-1.492") + TR.Real("1.847") * x - TR.Real("0.08026") * x * x - TR.Real("0.3") * z),
+        Case("galaxy.sfr_density_madau_dickinson", lambda r: (r.choice((r.uniform(0.0, 10.0), lg(r, 1e-8, 1.0), lg(r, 10.0, 1e3))),),
+             MW.sfr_density_madau_dickinson, TW.sfr),
+        Case("galaxy.stellar_mass_density", with_z(lambda r: r.choice((0.0, r.uniform(0.0, 10.0), lg(r, 1e-6, 9.9)))),
+             model_c(MW.stellar_mass_density), truth_c(TW.stellar_mass_density), moved=E_IN + (H0,), cost=12,
+             old=model_c(MW.stellar_mass_density, old=True)),
+        Case("background.sachs_wolfe", lambda r: (r.uniform(-1e-4, 1e-4),), MB.sachs_wolfe, lambda p: p / 3),
+    ]
+
+    def isw_args(r):
+        a = r.choice((0.0, r.uniform(0.0, 3.0), lg(r, 1e-6, 10.0), r.uniform(9.0, 13.0)))
+        b = a + r.choice((r.uniform(0.0, 3.0), lg(r, 1e-12, 1.0), lg(r, 1.0, 1e4), math.ulp(max(a, 1e-300))))
+        if not b > a:
+            b = math.nextafter(a, math.inf)
+        return (a, b, *cosmo_matter(r, b))                 # D(z) needs matter
+    out.append(Case("background.integrated_sachs_wolfe", isw_args, lambda a, b, *f: MB.integrated_sachs_wolfe(a, b, MC.Cosmology(*f)),
+                    lambda a, b, *f: TB.integrated_sachs_wolfe(a, b, TB.Cosmo(f)), moved=(0, 1) + tuple(m + 1 for m in E_IN[1:]), cost=2,
+                    old=lambda a, b, *f: MB.integrated_sachs_wolfe(a, b, MC.Cosmology(*f), True)))
+    out.append(Case("power.halofit_nl", cosmo_args(lambda r: (r.choice((0.1, lg(r, 1e-3, 30.0), lg(r, 0.01, 3.0))), redshift_low(r))),
+                    with_c(MP.halofit_nl, 2), truth_with_c(TP.halofit, 2), cost=60, moved=shifted(POWER_IN, 2),
+                    old=with_c(lambda k, z, c: MP.halofit_nl(k, z, c, True), 2), loose=True))
+    out.append(Case("power.angular_power_spectrum_limber", lambda r: (r.choice((1, 10, 100, r.randint(2, 2000))),
+                                                                     r.choice((1.0, 5.0, r.uniform(0.1, 6.0))), *cosmo_matter(r, 6.0)),
+                    lambda l, zm, *f: MP.angular_power_spectrum_limber(l, zm, MC.Cosmology(*f)),
+                    lambda l, zm, *f: TP.limber(l, zm, TB.Cosmo(f)), cost=200, moved=(1,) + tuple(m + 1 for m in POWER_IN),
+                    old=lambda l, zm, *f: MP.angular_power_spectrum_limber(l, zm, MC.Cosmology(*f), True), loose=True))
+    return out
+
+
+CASES = background_cases() + window_cases() + record_cases() + power_cases() + halo_cases() + web_cases()

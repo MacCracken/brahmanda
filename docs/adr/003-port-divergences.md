@@ -76,6 +76,17 @@ P4's part 4b confirmed R1, R5, R6, R7 and R11, and found R22 (2026-12-21).
 | 34 | R22 | `transfer_function_eh_wiggle`: Eisenstein & Hu's G(y) as written | its series of positive terms from y = 0.5 | 72 → 4.6 |
 | 35 | — | `sigma_r`, `sigma_r_filter`, and A_s with everything on it, for any finite n_s: a number its cut range sets, where the integral diverges | the top hat refuses n_s outside (−3, 4], the Gaussian and sharp k refuse n_s ≤ −3, with `InvalidStructure`; A_s is NaN there, so the functions that need it fail (the maintainer's decision, 2026-12-21) | tests |
 
+P4's part 4c confirmed R4, R10, R12, R13 and R14, and found R23 (2026-12-21). R19's δ_v is row 23.
+
+| # | R | Rust 1.0.1 | Cyrius 2.0.0 | Worst figure, 1.0.1 → 2.0.0 |
+|---|---|---|---|---|
+| 36 | R4 | `integrated_sachs_wolfe`: 2[Φ(z_min) − Φ(z_max)], which cancels between neighbouring redshifts and where Φ is flat | −2∫ Φ′ dz over ln(1 + z), Φ′ = Φ(1 − f)/(1 + z) with 1 − f from R3's closed form | 1.2e12 → 2.8 |
+| 37 | R10 | `stellar_mass_density`: Simpson, 401 evaluations | hisab's rule, 8 panels over z, 128 evaluations | 4.2e7 → 0.98 |
+| 38 | R12 | `angular_power_spectrum_limber`: 100 Simpson panels in t, χ carried node to node | the age's graded mesh in t, each node's χ by R8's rule | 2.1e10 → 0.74 |
+| 39 | R13 | `sersic_profile`, n ≥ 1: b_n from Ciotti & Bertin's series to n⁻² | b_n solved: Newton in ln b on P(2n, b) = 1/2 | 1.6e10 → 1.6 (b_n); 2.3e10 → 3.7 (the profile) |
+| 40 | R14 | `sersic_profile`, n < 1: Newton on a series, with a Lanczos ln Γ | the same solver as R13 | within R13's figures |
+| 41 | R23 | `halofit_nl`: the Gaussian moments by a 5-point table over a cut range; R_nl's search stopped at 1e-12 | the whole moments by hisab's rule; one Newton step more | 4.5e7 → 2.6 |
+
 Kept as published, by the same decision, with their documentation corrected where they are ported: `VOID_EXPANSION` 1.7 (Jennings, Li &
 Hu's Eq. 14; 1.0.1's derivation gave 1.710), `DELTA_C` 1.686 (the value the fits were calibrated with), and `mass_metallicity_z`'s
 −0.3 dex per unit z (a simplification; the paper 1.0.1 cites does not state it).

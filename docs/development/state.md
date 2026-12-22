@@ -20,12 +20,28 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`, `targets`); P1, P2, P7 | done 2026-12-21 (aa03bc8) |
 | M0 part 3: P3, every constant, preset and fit coefficient against its published source | done 2026-12-21, decisions accepted (45685f6) |
 | M0 part 4a: the truth and model machinery; P4 over the background and the windows | done 2026-12-21 |
-| M0 part 4b: P4 over linear power and halos | done 2026-12-21 (ae71a41); the n_s decision recorded after, awaiting the maintainer's commit |
-| M0 part 4c: P4 over the web, galaxies, Halofit, the angular functions and SHAM; K | next |
-| M0 part 4d: P5, P6, the `__float128` reference, `gates.sh` and the ledgers | — |
+| M0 part 4b: P4 over linear power and halos | done 2026-12-21 (ae71a41, and the n_s decision after it) |
+| M0 part 4c: P4 over the web, galaxies, Halofit and the angular functions; K = 16 | done 2026-12-21, awaiting the maintainer's commit |
+| M0 part 4d: P5, P6, the `__float128` reference, `gates.sh` and the ledgers | next |
 | M1–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M0 part 4c, 2026-12-21
+
+The record is in [`port-parity.md`](port-parity.md), K in [ADR 004](../adr/004-two-gates-truth-and-bits.md), and the rules in
+[ADR 007](../adr/007-quadrature-by-hisabs-rule.md).
+
+- **P4 over the rest of the library**: the cosmic web, voids, Minkowski functionals, Sersic, the scaling relations, star formation,
+  Halofit, the Sachs-Wolfe effects and Limber's C_l. Every worst figure but one is at most 3.7; ψ(z) is at 11.6, from its exponents'
+  rounding.
+- **Settled**: R4, R10, R12, R13, R14 and R19. **Found**: R23, Halofit's moments and R_nl. ADR 003 rows 36–41.
+- **K = 16.** Every function passes it with room.
+- **Left to M4**: SHAM's halo integral. It is designed (panels that follow the mass function's cutoff), but choosing its counts needs
+  thousands of mass functions, which only the port evaluates fast enough. Its parts pass the gate.
+- **Checks**: the truth gate on every case above, with 1.0.1's forms beside the repaired ones; Limber's truth at 24 and 32 points; the
+  C engine with its new moments. Another project held most of the CPUs throughout, so the costliest cases have few rows: the gate draws
+  more in 4d. No Cyrius code changed.
 
 ### M0 part 4b, 2026-12-21
 
@@ -143,7 +159,7 @@ done (plan §11).
 
 ## Next
 
-M0 part 4c: P4 over the cosmic web, galaxies (R13, R14, R10), Halofit (its R_nl
-stop), Limber's C_l (R12), the Sachs-Wolfe effects (R4) and SHAM, and K fixed from the whole distribution. Then 4d.
+M0 part 4d: P5 (JSON round trips), P6 (cost), the `__float128` integrations, `gates.sh` with the truth gate at K = 16, and the
+ledgers (surface parity, the Rust test ledger, the upstream ledger). Then M1.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

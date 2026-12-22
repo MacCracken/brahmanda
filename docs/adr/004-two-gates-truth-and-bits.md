@@ -1,6 +1,6 @@
 # 004 — Two gates: the truth and the bits
 
-**Status**: Accepted (D3, D4). P4 fixes K and is recorded here.
+**Status**: Accepted (D3, D4). K = 16, fixed by P4 on 2026-12-21 (below).
 **Date**: 2026-12-21
 
 ## Context
@@ -36,6 +36,22 @@ Every numeric function passes two gates, integrals and roots included.
 
 Who wins, in order: a published definition, constant or coefficient that 1.0.1 cites; the exact mathematics; then Rust 1.0.1, for
 everything else.
+
+## K, as P4 fixed it (2026-12-21)
+
+**K = 16**, falak's value. P4 ran the truth gate over every numeric function but SHAM (port plan §5, [port-parity.md](../development/port-parity.md)),
+with the repairs in. The worst figures over the library:
+
+| Function | Worst | Why it is not lower |
+|---|---:|---|
+| `sfr_density_madau_dickinson` | 11.6 | the fit's exponents 2.7 and 5.6 are not binary64 numbers, and their rounding is multiplied by ln(1 + z); the input spread does not count a coefficient |
+| `growth_rate` | 6.4 | the closed form's own rounding where f is small |
+| `bias_tinker10` | 5.9 | its powers of ν |
+| `transfer_function_eh_wiggle` | 4.6 | the sound horizon's dozen operations, where j₀ is small |
+| every other function | 4.4 or less | — |
+
+K is the bound with room: no function needs it raised, and none ever gets it raised. 1.0.1's forms, where 2.0 repairs them, run from 26
+to 1e169 on the same rows ([ADR 003](003-port-divergences.md)).
 
 ## Consequences
 

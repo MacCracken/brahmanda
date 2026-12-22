@@ -38,14 +38,15 @@ bash scripts/probes/run.sh                                 # the gated probes, P
 | `truth_check.py` | P4 and the truth gate: each model against its truth, in K's units |
 | `model/power.py`, `model/halo.py` | the models of the transfer functions, P(k), σ(R) and A_s, and of halo.rs |
 | `truth/power.py`, `truth/halo.py` | their truths: the fits exactly, σ(R) as the whole integral, Schechter's count as φ* Γ(α + 1, x_min) |
-| `truth/sigma.c`, `truth/csigma.py` | σ(R)'s integrals in C and MPFR at 256 bits, the same algorithm as `truth/power.py`; compiled into `build/oracle/` on first use |
+| `truth/sigma.c`, `truth/csigma.py` | σ(R)'s integrals and Halofit's Gaussian moments in C and MPFR at 256 bits, the same algorithm as `truth/power.py`; compiled into `build/oracle/` on first use |
+| `model/web.py`, `truth/web.py` | cosmic_web.rs and morphology.rs: voids, Minkowski functionals, Sersic, the scaling relations and star formation |
 | `cr_verify.py` | probe P2: ganita's functions over brahmanda's arguments, and `erfc` and the incomplete gamma, against MPFR |
 | `targets.py` | builds a program and runs it on ELF, aarch64 and PE, side by side |
 | `published.py`, `published.txt` | the 20 published sources at pinned hashes, and the numbers read from them; the files themselves go to `downloads/`, never committed |
 | `constants.py` | probe P3: each constant, preset and fit coefficient of 1.0.1 against its source, and every other float literal accounted for |
 
-To come in M0: the truths and models of the web, galaxies, Halofit, the angular functions and SHAM (P4 4c), and the `__float128`
-integrations (4d).
+K = 16 since P4 (ADR 004). To come in M0: the `__float128` integrations, `gates.sh` and the ledgers (4d). SHAM's halo integral is chosen
+in M4.
 
 **To change a generated file**, change the generator: `--write`, read the diff, then `--record` and commit `digests.txt`.
 **To read something new from the spec**, add a `@fact` reader to `rustsrc.py`, then `spec_facts.py --freeze .`.

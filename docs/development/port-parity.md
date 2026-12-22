@@ -252,6 +252,56 @@ A row of σ costs some 3 s of truth, so those cases have 10 to 16 rows each. The
   orders of magnitude across a uniform mesh. So its panels must follow the cutoff, as Schechter's do. Its truth also nests σ inside an
   integral, too costly at today's speed. It goes with Limber's C_l, which has the same nested shape.
 
+## P4, part 4c: the web, galaxies, Halofit and the angular functions; K (2026-12-21)
+
+**Results**, the worst figure in K's units:
+
+| Function | Rows | Worst, 2.0 | Worst, 1.0.1's form | Change |
+|---|---:|---:|---:|---|
+| `void_radius_mpc`, `density_contrast`, `two_point_correlation_power_law`, `filamentarity` | 2,400 | 0.69 | — | — |
+| `void_density_profile_hsw` | 600 | 1.2 | — | — |
+| `minkowski_functionals` | 600 | 2.3 | — | erfc correctly rounded (D12) |
+| `void_abundance_svdw` | 8 | 1.5 | — | R5, R6, R19 |
+| Sersic's b_n | 82 | 1.6 | 1.6e10 | R13, R14 |
+| `sersic_profile` | 75 | 3.7 | 2.3e10 | R13, R14 |
+| `faber_jackson_ratio`, `tully_fisher_ratio` | 1,200 | 0.15 | — | — |
+| `mass_metallicity_tremonti`, `mass_metallicity_z` | 1,200 | 3.2 | — | — |
+| `sfr_density_madau_dickinson` | 600 | 11.6 | — | — |
+| `stellar_mass_density` | 49 | 0.98 | 4.2e7 | R10 |
+| `sachs_wolfe` | 600 | 0 | — | — |
+| `integrated_sachs_wolfe` | 300 | 2.8 | 1.2e12 | R4 |
+| `halofit_nl` | 6 | 2.6 | 4.5e7 | R23 |
+| `angular_power_spectrum_limber` | 3 | 0.74 | 2.1e10 | R12 |
+
+**What P4 settled:**
+- **R4, the integrated Sachs-Wolfe effect.** It is 2[Φ(z_min) − Φ(z_max)], which cancels between neighbouring redshifts and where Φ is
+  flat; near z ≈ 11, where radiation turns Φ over, 1.0.1 is 1.2e-4 off over Δz = 1e-7. The port computes −2∫ Φ′ dz with
+  Φ′ = Φ(1 − f)/(1 + z), and 1 − f comes straight from R3's closed form, so no factor cancels. The truth carries the difference at
+  192 bits beyond the redshifts' separation.
+- **R10, the stellar mass density**: 8 panels of hisab's rule over z, 128 evaluations (1.0.1: 401).
+- **R12, Limber's C_l.** The outer integral over t, with z = z_max t², takes the age's graded mesh, since the integrand goes as t³ ln²t
+  at t = 0. Each node's χ comes from R8's rule. 1.0.1 is 2.3e-5 off at l = 1 and 7e-7 at l = 10. The truth carries χ exactly from
+  panel to panel, and its 24- and 32-point rules agree to 6e-31 or better.
+- **R13 and R14, Sersic's b_n**: solved for every n by Newton in ln b on P(2n, b) = 1/2. The slope a(P(a, b) − P(a + 1, b)) needs no Γ.
+  It is within 2 ulp of the exact root from n = 0.05 to 10. 1.0.1 is 5.5e-7 off at n = 1 (its series) and 7e-15 at n = 0.05 (its
+  Lanczos ln Γ). The model takes MPFR's P as a stand-in for pramana's, within 0.67 ulp (P2). The bits gate takes pramana's own bits in
+  M5.
+- **R19, δ_v**, as P3 derived it, in the void abundance.
+- **R23, found by P4: Halofit's moments and R_nl.** 1.0.1 tabulates the Gaussian moments once with its own 5-point rule over a cut
+  range, and stops the search for R_nl at |ln σ²| < 1e-12. The port takes the moments as whole integrals by hisab's rule (D9), with
+  panels in ln k no wider than 0.25 up to kR = 7.5, and one Newton step more after 1.0.1's stop. The truth's R_nl is the exact root, on
+  moments that `truth/sigma.c` now gives too.
+
+**K is 16**, falak's value ([ADR 004](../adr/004-two-gates-truth-and-bits.md)). Over every function the worst is 11.6, ψ(z): its exponents
+2.7 and 5.6 are not binary64 numbers, and their rounding grows with ln(1 + z). Then `growth_rate` 6.4, Tinker's bias 5.9, the BAO
+transfer function 4.6, and every other function 4.4 or less.
+
+**SHAM is left to M4.** Its halo abundance integrates the mass function over mass, and at high z the integrand falls by e^-70 a dex
+where it starts. Its panels have to march up from log M_h with widths that follow the cutoff, and stop where the rest no longer counts.
+Choosing their counts means comparing against a reference of thousands of mass functions. The Python model takes about 0.3 s for each,
+and the truth nests σ in the integral. In M4 the port gives the speed, and the truth uses an interpolant of σ(R) per cosmology. Each
+mass function, and the Schechter count it is matched to, already passes the gate.
+
 ## P7 — Rust's text of an f64 (2026-12-21, `float_text` and bayan in cyrius 6.7.24)
 
 `scripts/probes/p7_text.py`: **23,773 values in 8 forms on each target, 0 differ** from `golden.py`'s exact arithmetic. `{}` and serde_json's

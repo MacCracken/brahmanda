@@ -246,3 +246,51 @@ def age_of_universe(z, c, old=False):
     else:
         integral = graded_age(f, s_max)
     return N.ensure_finite(integral / (c.h0_si * GYR_S), "age_of_universe")
+
+
+# ── the Sachs-Wolfe effects (R4) ────────────────────────────────────────────────────────────────────────────────────
+
+ISW_WIDTH = 0.75                # R4: hisab's rule over ln(1 + z), panels no wider than this (P4)
+
+
+def sachs_wolfe(phi):
+    N.require_finite(phi, "sachs_wolfe")
+    return N.ensure_finite(phi / 3.0, "sachs_wolfe")
+
+
+def _one_minus_f(z, c):
+    """1 − f(z) = −(d ln x/d ln a)(1 − x g′/g), from growth_rate's closed form (R3), with no cancellation where f is near 1."""
+    opz = 1.0 + z
+    opz2 = opz * opz
+    de = de_density_ratio(z, c)
+    r4, m3, k2 = c.omega_r * opz2 * opz2, c.omega_m * opz2 * opz, c.omega_k * opz2
+    l0 = c.omega_lambda * de
+    e2 = r4 + m3 + k2 + l0
+    w = c.w0 + c.wa * z / opz
+    x = N.div(m3, e2)
+    dlnx = N.div(r4 - k2 + 3.0 * w * l0, e2)
+    g = cpt92_den(x, 1.0 - x)
+    dg = 4.0 / 7.0 * N.powf(x, -3.0 / 7.0) + 1.5 - (1.0 + 2.0 * x) / 140.0
+    return -dlnx * (1.0 - N.div(x * dg, g))
+
+
+def integrated_sachs_wolfe(z_min, z_max, c, old=False):
+    """2[Φ(z_min) − Φ(z_max)], Φ(z) = (1 + z) D(z)/D(0). R4: the difference cancels between neighbouring redshifts and where Φ is
+    flat (radiation gives it a turning point near z ≈ 11), so it is −2∫ Φ′ dz with Φ′ = Φ(1 − f)/(1 + z), over u = ln(1 + z):
+    2∫ Φ(z) (−(1 − f)) … , each factor without cancellation."""
+    N.require_finite(z_min, "integrated_sachs_wolfe")
+    N.require_finite(z_max, "integrated_sachs_wolfe")
+    if z_min < 0.0 or z_max <= z_min:
+        raise N.invalid_structure("integrated_sachs_wolfe: need 0 <= z_min < z_max")
+    if old:
+        g0 = growth_w_unnorm(0.0, c, cpt92_den_101)
+        phi = lambda z: (1.0 + z) * growth_w_unnorm(z, c, cpt92_den_101) / g0  # noqa: E731
+        return N.ensure_finite(2.0 * (phi(z_min) - phi(z_max)), "integrated_sachs_wolfe")
+    g0 = growth_w_unnorm(0.0, c)
+
+    def f(u):
+        z = N.exp_m1(u)
+        return (1.0 + z) * growth_w_unnorm(z, c) / g0 * _one_minus_f(z, c)
+    u_lo, u_hi = N.ln_1p(z_min), N.ln_1p(z_max)
+    panels = max(1, int(N.ceil((u_hi - u_lo) / ISW_WIDTH)))
+    return N.ensure_finite(-2.0 * gauss_legendre(f, u_lo, u_hi, panels), "integrated_sachs_wolfe")

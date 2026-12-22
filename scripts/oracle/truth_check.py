@@ -8,8 +8,8 @@
     python3 -I -B scripts/oracle/truth_check.py . --old            # 1.0.1's own formulas, where the port's differ
 
 A row's figure is |model − exact| / (1 ulp of the exact value + the input spread), the spread being how far the exact value
-moves when each input moves by half an ulp, summed over the inputs. ADR 004 fixes the largest figure allowed, K; until P4 fixes
-it, nothing fails. (falak 2.0.1's truth_check.py, re-pointed: brahmanda's outputs are reals and states, and a case names the
+moves when each input moves by half an ulp, summed over the inputs. ADR 004 fixes the largest figure allowed, K = 16; a row past it
+fails. (falak 2.0.1's truth_check.py, re-pointed: brahmanda's outputs are reals and states, and a case names the
 inputs its function reads.)
 """
 import argparse
@@ -30,7 +30,7 @@ from truth import cases as C  # noqa: E402
 from truth import power as TP  # noqa: E402
 from truth import real as T  # noqa: E402
 
-K = None                        # P4 fixes it (ADR 004)
+K = 16.0                        # fixed by P4 on 2026-12-21 (ADR 004): the worst figure over the library is 11.6
 CASES = {c.name: c for c in C.CASES}
 
 
