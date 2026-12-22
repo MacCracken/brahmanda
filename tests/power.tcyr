@@ -1,0 +1,305 @@
+# power.tcyr — power_spectrum.rs's tests of P(k) and σ(R), ported (port plan §6). Each keeps its scenario. The reference
+# values take the truth gate's (MPFR): 1.0.1's came from its own Planck preset and its σ² cut at k = 1e-4 and 200/R (ADR 003
+# rows 17 to 21, 30), and miss the truth by up to 7.7e-4. Two tests of 1.0.1's helper integrate_lnk keep their scenarios on
+# the port's, hisab's rule, against the whole integral (R5). The golden rows of `power` hold every function to the model
+# bit for bit; these hold the port to 1.0.1's claims.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+
+# σ(R, z) for the top hat, or a NaN where it is refused, so that a check on it fails.
+#must_use
+fn sigma(r: f64, z: f64, c: *BrahmandaCosmology): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_sigma_r(&x, r, z, c, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# σ(R, z) for `filter`, the same way.
+#must_use
+fn sigma_f(r: f64, z: f64, c: *BrahmandaCosmology, filter): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_sigma_r_filter(&x, r, z, c, filter, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# P(k, z), the same way.
+#must_use
+fn pk(k: f64, z: f64, c: *BrahmandaCosmology): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_linear_power_spectrum(&x, k, z, c, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# |got/want − 1| < tol: the spec's assert_rel.
+#must_use
+fn near(got: f64, want: f64, tol: f64): i64 {
+    var rel: f64 = f64_abs(got / want - 1.0);
+    return rel < tol;
+}
+
+# rust src/power_spectrum.rs: test_sigma_8_at_z0, test_sigma_decreases_with_z, test_sigma_small_radius_includes_high_k
+fn test_sigma() {
+    test_group("σ(R)");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var s8: f64 = sigma(8.0, 0.0, &c);
+    var s8z: f64 = sigma(8.0, 1.0, &c);
+    assert(f64_abs(s8 - c.sigma_8) < 0.01, "σ(8, 0) is σ₈");
+    assert(s8 > s8z, "σ falls with z");
+    var small: f64 = sigma(0.01, 0.0, &c);
+    var tiny: f64 = sigma(0.005, 0.0, &c);
+    var tenth: f64 = sigma(0.1, 0.0, &c);
+    assert(tiny > small && small > tenth, "it keeps rising to R = 0.005, which needs k ≫ 100");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_invalid_rejected
+fn test_invalid() {
+    test_group("what is refused");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var x: f64 = 0.0;
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(brahmanda_transfer_function_eh(&x, -1.0, c.omega_m, c.omega_b, c.h, 0), bad, "k < 0");
+    assert_eq(brahmanda_growth_factor(&x, -2.0, &c, 0), bad, "z = −2");
+    assert_eq(brahmanda_sigma_r(&x, 0.0, 0.0, &c, 0), bad, "R = 0");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_linear_power_spectrum_positive, test_linear_power_spectrum_decreases_with_z
+# rust src/power_spectrum.rs: test_linear_power_spectrum_small_k, test_linear_power_spectrum_invalid
+fn test_linear_power() {
+    test_group("P(k, z)");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var p0: f64 = pk(0.1, 0.0, &c);
+    var p1: f64 = pk(0.1, 1.0, &c);
+    var p3: f64 = pk(0.001, 0.0, &c);
+    assert(p0 > 0.0, "P(0.1, 0) > 0");
+    assert(p0 > p1, "it falls with z");
+    assert(p3 > 0.0 && _brahmanda_is_finite(p3) == 1, "P(1e-3, 0) is positive and finite");
+    var x: f64 = 0.0;
+    var nan: f64 = 0.0 / 0.0;
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(brahmanda_linear_power_spectrum(&x, 0.0, 0.0, &c, 0), bad, "k = 0 is refused");
+    assert_eq(brahmanda_linear_power_spectrum(&x, -1.0, 0.0, &c, 0), bad, "k < 0 is refused");
+    assert_eq(brahmanda_linear_power_spectrum(&x, nan, 0.0, &c, 0), BRAHMANDA_ERR_NON_FINITE, "a NaN k is refused");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_sigma_r_filter_gaussian, test_sigma_r_filter_sharpk
+fn test_filters() {
+    test_group("σ(R) for each filter");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var s_th: f64 = sigma_f(8.0, 0.0, &c, BRAHMANDA_FILTER_FUNCTION_TOP_HAT);
+    var s_g: f64 = sigma_f(8.0, 0.0, &c, BRAHMANDA_FILTER_FUNCTION_GAUSSIAN);
+    var s_sk: f64 = sigma_f(8.0, 0.0, &c, BRAHMANDA_FILTER_FUNCTION_SHARP_K);
+    assert(s_g < s_th && s_g > 0.0, "the Gaussian's is smaller than the top hat's");
+    var ratio: f64 = s_sk / s_th;
+    assert(s_sk > 0.0 && ratio > 0.1 && ratio < 10.0, "sharp k's is of the top hat's order");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_sigma_reference
+fn test_sigma_reference() {
+    test_group("σ(R) against the truth");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var s1: f64 = sigma(1.0, 0.0, &c);
+    var s8: f64 = sigma(8.0, 0.0, &c);
+    var s30: f64 = sigma(30.0, 0.0, &c);
+    var s8z: f64 = sigma(8.0, 1.0, &c);
+    assert(near(s1, 2.4181717722763327, 0.0000001), "σ(1) (1.0.1: 2.419510561459)");
+    assert(near(s8, 0.811, 0.000000000001), "σ(8) is σ₈");
+    assert(near(s30, 0.26804973091480944, 0.0000001), "σ(30) (1.0.1: 0.267843522807)");
+    assert(near(s8z, 0.49273909016277495, 0.000001), "σ(8, z = 1) (1.0.1: 0.492739396)");
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_linear_power_uses_w_growth
+fn test_linear_power_growth() {
+    test_group("P(k, z) grows by D(z) for CPL dark energy");
+    var lcdm: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&lcdm);
+    var wcdm: BrahmandaCosmology;
+    e = brahmanda_cosmology_new(&wcdm, 0.674, 0.315, 0.049, 0.0, 0.0000914, 0.965, 0.811, -0.8, 0.0, 2.725, 0);
+    var p_l: f64 = pk(0.1, 1.0, &lcdm);
+    var p_w: f64 = pk(0.1, 1.0, &wcdm);
+    var moved: f64 = f64_abs(p_w / p_l - 1.0);
+    assert(moved > 0.001, "w0 moves P(0.1, 1)");
+    var d: f64 = 0.0;
+    e = brahmanda_growth_factor_w(&d, 1.0, &wcdm, 0);
+    var p0: f64 = pk(0.1, 0.0, &wcdm);
+    assert(near(p_w, p0 * d * d, 0.000000000001), "P(k, z) = P(k, 0) D²");
+    return 0;
+}
+
+# A NaN, whatever the argument.
+#must_use
+fn nan_f(ctx, u: f64): f64 {
+    return 0.0 / 0.0;
+}
+
+# e^u.
+#must_use
+fn exp_f(ctx, u: f64): f64 {
+    var e: f64 = _brahmanda_exp(u);
+    return e;
+}
+
+# rust src/power_spectrum.rs: test_integrate_lnk_rejects_non_finite
+# 1.0.1's helper is a 5-point rule that refuses a non-finite sum; the port integrates by hisab's 16-point rule and every
+# function refuses a result that is not finite (brahmanda_ensure_finite).
+fn test_quadrature() {
+    test_group("the quadrature");
+    var v: f64 = _brahmanda_gl(&nan_f, 0, 0.0, 1.0, 16);
+    var x: f64 = 0.0;
+    assert_eq(brahmanda_ensure_finite(&x, v, "test", 0), BRAHMANDA_ERR_COMPUTATION, "a NaN integrand is refused");
+    v = _brahmanda_gl(&exp_f, 0, 0.0, 2.0, 16);
+    var e2: f64 = _brahmanda_exp(2.0);
+    assert(f64_abs(v - (e2 - 1.0)) < 0.0000000000001, "∫₀² e^u du = e² − 1");
+    return 0;
+}
+
+# σ²(R)/A_s for the top hat by the port's scheme at twice its panels: the part below X1, the smooth tail, and the
+# oscillating one with each half period in two panels, whose partial sums are averaged the same way.
+#must_use
+fn fine_sigma2(r: f64, c: *BrahmandaCosmology): f64 {
+    var tf: BrahmandaEhNoWiggle;
+    _brahmanda_eh_no_wiggle(&tf, c.omega_m, c.omega_b, c.h, c.t_cmb);
+    var p: BrahmandaSigmaParts;
+    p.tf = &tf;
+    p.n_s = c.n_s;
+    p.r = r;
+    p.weight = 0;
+    var k_lo: f64 = _brahmanda_min(_BRAHMANDA_SIGMA_K_LO_Q, _BRAHMANDA_SIGMA_K_LO_X / r);
+    var u_lo: f64 = _brahmanda_ln(k_lo);
+    var u_hi: f64 = _brahmanda_ln(_BRAHMANDA_SIGMA_X1 / r);
+    var d: f64 = _brahmanda_delta2_raw(u_lo, c.n_s, &tf);
+    var w: f64 = _brahmanda_sigma_low_weight(0, k_lo * r);
+    var head: f64 = d * w / (3.0 + c.n_s);
+    var n = 2 * _brahmanda_panels(u_hi - u_lo, _BRAHMANDA_SIGMA_LOW_WIDTH);
+    var body: f64 = _brahmanda_gl(&_brahmanda_sigma_low_f, &p, u_lo, u_hi, n);
+    var big: f64 = _brahmanda_max(1.0, r * _BRAHMANDA_SIGMA_K_TURN / _BRAHMANDA_SIGMA_X1);
+    var turn: f64 = _brahmanda_ln(big);
+    var s_max: f64 = turn + _BRAHMANDA_SIGMA_SMOOTH_NATS / (5.0 - c.n_s);
+    n = 2 * _brahmanda_panels(s_max, _BRAHMANDA_SIGMA_SMOOTH_WIDTH);
+    var smooth: f64 = _brahmanda_gl(&_brahmanda_sigma_smooth_f, &p, 0.0, s_max, n);
+    var half: f64 = _BRAHMANDA_PI / 2.0;
+    var sums: f64[25];
+    var keep = _BRAHMANDA_SIGMA_OSC_HALVES - _BRAHMANDA_SIGMA_OSC_AVERAGES - 1;
+    var total: f64 = 0.0;
+    var j = 0;
+    while (j < _BRAHMANDA_SIGMA_OSC_HALVES) {
+        var a: f64 = _BRAHMANDA_SIGMA_X1 + f64_from(j) * half;
+        var piece: f64 = _brahmanda_gl(&_brahmanda_sigma_osc_f, &p, a, a + half, 2);
+        total = total + piece;
+        if (j >= keep) { sums[j - keep] = total; }
+        j = j + 1;
+    }
+    var times = 0;
+    while (times < _BRAHMANDA_SIGMA_OSC_AVERAGES) {
+        var i = 0;
+        while (i < _BRAHMANDA_SIGMA_OSC_AVERAGES - times) {
+            sums[i] = (sums[i] + sums[i + 1]) * 0.5;
+            i = i + 1;
+        }
+        times = times + 1;
+    }
+    return head + body + smooth + sums[0];
+}
+
+# rust src/power_spectrum.rs: test_sigma_quadrature_converged
+# Doubling the panels must not move σ² by more than 1e-7: 1.0.1's 5-point rule over its cut range then, and the port's
+# whole integral (R5) now, each part at twice its panels.
+fn test_sigma_quadrature() {
+    test_group("σ² at twice the panels");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var rs: f64[4];
+    rs[0] = 0.01;
+    rs[1] = 1.0;
+    rs[2] = 8.0;
+    rs[3] = 30.0;
+    var k = 0;
+    while (k < 4) {
+        var r: f64 = rs[k];
+        var fine: f64 = fine_sigma2(r, &c);
+        var used: f64 = 0.0;
+        e = _brahmanda_sigma2_unnormalized(&used, r, &c, BRAHMANDA_FILTER_FUNCTION_TOP_HAT, 0);
+        var off: f64 = f64_abs(used / fine - 1.0);
+        assert(off < 0.0000001, "within 1e-7");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# rust src/power_spectrum.rs: test_sigma_log_slope
+fn test_slope() {
+    test_group("d ln σ/d ln R");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var rs: f64[4];
+    rs[0] = 0.5;
+    rs[1] = 2.94;
+    rs[2] = 8.0;
+    rs[3] = 30.0;
+    var k = 0;
+    while (k < 4) {
+        var r: f64 = rs[k];
+        var two: f64[2];
+        e = _brahmanda_sigma_and_log_slope(&two, r, 0.0, &c, 0);
+        var s: f64 = two[0];
+        var slope: f64 = two[1];
+        var alone: f64 = sigma(r, 0.0, &c);
+        assert(e == BRAHMANDA_ERR_NONE && near(s, alone, 0.00000000000001), "σ is sigma_r's");
+        var step: f64 = 0.02;
+        var up: f64 = sigma(r * (1.0 + step), 0.0, &c);
+        var down: f64 = sigma(r * (1.0 - step), 0.0, &c);
+        var l_up: f64 = _brahmanda_ln(up);
+        var l_down: f64 = _brahmanda_ln(down);
+        var d_up: f64 = _brahmanda_ln(1.0 + step);
+        var d_down: f64 = _brahmanda_ln(1.0 - step);
+        var fd: f64 = (l_up - l_down) / (d_up - d_down);
+        assert(f64_abs(slope - fd) < 0.0002 * f64_abs(fd), "within 2e-4 of a wide central difference");
+        assert(slope < 0.0, "σ falls with R");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    test_sigma();
+    test_invalid();
+    test_linear_power();
+    test_filters();
+    test_sigma_reference();
+    test_linear_power_growth();
+    test_quadrature();
+    test_sigma_quadrature();
+    test_slope();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

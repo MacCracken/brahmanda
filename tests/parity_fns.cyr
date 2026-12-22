@@ -155,5 +155,34 @@ fn _par_fn(p, n, err: *BrahmandaError, text: *BrahmandaBuf): i64 {
         var code = brahmanda_primordial_power(&out, x0, &c1, err);
         return 1 + _par_got_code(code, &out, "f", err, text);
     }
+    if (_par_eq(p, n, "cosmology::Cosmology::power_spectrum_amplitude") == 1) {
+        var c0: BrahmandaCosmology;
+        _par_cosmology(&c0, in_at + 0);
+        return 1 + _par_got_f(brahmanda_cosmology_power_spectrum_amplitude(&c0));
+    }
+    if (_par_eq(p, n, "power_spectrum::linear_power_spectrum") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_linear_power_spectrum(&out, x0, x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::sigma_r") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_sigma_r(&out, x0, x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::sigma_r_filter") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_sigma_r_filter(&out, x0, x1, &c2, load64(in_at + 120), err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "power_spectrum::sigma_and_log_slope") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = _brahmanda_sigma_and_log_slope(&out, x0, x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "ff", err, text);
+    }
     return 0;
 }

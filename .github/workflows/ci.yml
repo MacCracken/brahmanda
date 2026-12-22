@@ -33,8 +33,27 @@ jobs:
             CYRIUS_VERSION="$CYRIUS_VERSION" sh
           echo "$HOME/.cyrius/bin" >> "$GITHUB_PATH"
 
+      - name: Python 3.14
+        # The oracle's tooling is Python 3, standard library only (no Rust anywhere, CLAUDE.md), written and verified on 3.14.
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (pinned, as falak's)
+        with:
+          python-version: "3.14"
+
+      - name: MPFR
+        # The oracle calls MPFR 4.x (libmpfr.so.6) through ctypes.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libmpfr6 >/dev/null
+
       - name: Resolve dependencies
         run: cyrius deps
+
+      - name: Golden corpus
+        # tests/golden/ is generated, not committed: gen.py writes it from the binary64 models, and --digests holds it to the
+        # digests committed in scripts/oracle/digests.txt. tests/parity.tcyr and tests/logging.tcyr replay it.
+        run: |
+          python3 -I -B scripts/oracle/gen.py --write .
+          python3 -I -B scripts/oracle/gen.py --digests .
 
       - name: Build
         run: |

@@ -5,12 +5,12 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**70 of 343 tests, 8 of 25 benches, 0 of 1 examples accounted for**.
+**88 of 343 tests, 8 of 25 benches, 0 of 1 examples accounted for**.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
 | M2 | 56 of 56 | 6 of 6 |  |
-| M3 | 14 of 32 | 2 of 5 |  |
+| M3 | 32 of 32 | 2 of 5 |  |
 | M4 | 0 of 37 | 0 of 6 |  |
 | M5 | 0 of 57 | 0 of 5 |  |
 | M6 | 0 of 16 | 0 of 3 |  |
@@ -54,23 +54,23 @@
 | `src/cosmic_web.rs` | `test_minkowski_reference` | M5 | — |
 | `src/cosmic_web.rs` | `test_minkowski_genus_matches_hgw86` | M5 | — |
 | `src/cosmic_web.rs` | `test_erfc_reference` | M5 | — |
-| `src/cosmology.rs` | `test_planck2018_preset` | M2 | `tests/cosmology.tcyr:24` |
-| `src/cosmology.rs` | `test_wmap9_preset` | M2 | `tests/cosmology.tcyr:38` |
-| `src/cosmology.rs` | `test_invalid_h` | M2 | `tests/cosmology.tcyr:49` |
-| `src/cosmology.rs` | `test_invalid_omega_b` | M2 | `tests/cosmology.tcyr:49` |
-| `src/cosmology.rs` | `test_invalid_sigma_8` | M2 | `tests/cosmology.tcyr:49` |
-| `src/cosmology.rs` | `test_power_spectrum_amplitude_positive` | M3 | — |
-| `src/cosmology.rs` | `test_filter_tophat_at_zero` | M2 | `tests/cosmology.tcyr:71` |
-| `src/cosmology.rs` | `test_filter_gaussian_at_zero` | M2 | `tests/cosmology.tcyr:71` |
-| `src/cosmology.rs` | `test_filter_sharpk` | M2 | `tests/cosmology.tcyr:71` |
-| `src/cosmology.rs` | `test_clone_fresh_cache` | M3 | — |
-| `src/cosmology.rs` | `test_presets_pass_validation` | M2 | `tests/cosmology.tcyr:87` |
-| `src/cosmology.rs` | `test_invalid_secondary_params` | M2 | `tests/cosmology.tcyr:49` |
-| `src/cosmology.rs` | `test_amplitude_nan_without_matter` | M3 | — |
-| `src/cosmology.rs` | `test_filter_tophat_series_continuity` | M2 | `tests/cosmology.tcyr:106` |
-| `src/cosmology.rs` | `test_deserialize_validates` | M2 | `tests/cosmology.tcyr:123` |
-| `src/cosmology.rs` | `test_deserialize_recomputes_derived` | M2 | `tests/cosmology.tcyr:123` |
-| `src/cosmology.rs` | `test_serde_roundtrip` | M2 | `tests/cosmology.tcyr:123` |
+| `src/cosmology.rs` | `test_planck2018_preset` | M2 | `tests/cosmology.tcyr:30` |
+| `src/cosmology.rs` | `test_wmap9_preset` | M2 | `tests/cosmology.tcyr:44` |
+| `src/cosmology.rs` | `test_invalid_h` | M2 | `tests/cosmology.tcyr:55` |
+| `src/cosmology.rs` | `test_invalid_omega_b` | M2 | `tests/cosmology.tcyr:55` |
+| `src/cosmology.rs` | `test_invalid_sigma_8` | M2 | `tests/cosmology.tcyr:55` |
+| `src/cosmology.rs` | `test_power_spectrum_amplitude_positive` | M3 | `tests/cosmology.tcyr:177` |
+| `src/cosmology.rs` | `test_filter_tophat_at_zero` | M2 | `tests/cosmology.tcyr:77` |
+| `src/cosmology.rs` | `test_filter_gaussian_at_zero` | M2 | `tests/cosmology.tcyr:77` |
+| `src/cosmology.rs` | `test_filter_sharpk` | M2 | `tests/cosmology.tcyr:77` |
+| `src/cosmology.rs` | `test_clone_fresh_cache` | M3 | `tests/cosmology.tcyr:193` |
+| `src/cosmology.rs` | `test_presets_pass_validation` | M2 | `tests/cosmology.tcyr:93` |
+| `src/cosmology.rs` | `test_invalid_secondary_params` | M2 | `tests/cosmology.tcyr:55` |
+| `src/cosmology.rs` | `test_amplitude_nan_without_matter` | M3 | `tests/cosmology.tcyr:177` |
+| `src/cosmology.rs` | `test_filter_tophat_series_continuity` | M2 | `tests/cosmology.tcyr:112` |
+| `src/cosmology.rs` | `test_deserialize_validates` | M2 | `tests/cosmology.tcyr:129` |
+| `src/cosmology.rs` | `test_deserialize_recomputes_derived` | M2 | `tests/cosmology.tcyr:129` |
+| `src/cosmology.rs` | `test_serde_roundtrip` | M2 | `tests/cosmology.tcyr:129` |
 | `src/halo.rs` | `test_nfw_density_decreases` | M4 | — |
 | `src/halo.rs` | `test_nfw_mass_increases` | M4 | — |
 | `src/halo.rs` | `test_virial_radius_milky_way` | M4 | — |
@@ -133,9 +133,9 @@
 | `src/power_spectrum.rs` | `test_transfer_function_large_k` | M3 | `tests/transfer.tcyr:46` |
 | `src/power_spectrum.rs` | `test_growth_factor_z0` | M2 | `tests/background.tcyr:50` |
 | `src/power_spectrum.rs` | `test_growth_factor_decreases_with_z` | M2 | `tests/background.tcyr:50` |
-| `src/power_spectrum.rs` | `test_sigma_8_at_z0` | M3 | — |
-| `src/power_spectrum.rs` | `test_sigma_decreases_with_z` | M3 | — |
-| `src/power_spectrum.rs` | `test_invalid_rejected` | M3 | — |
+| `src/power_spectrum.rs` | `test_sigma_8_at_z0` | M3 | `tests/power.tcyr:56` |
+| `src/power_spectrum.rs` | `test_sigma_decreases_with_z` | M3 | `tests/power.tcyr:56` |
+| `src/power_spectrum.rs` | `test_invalid_rejected` | M3 | `tests/power.tcyr:72` |
 | `src/power_spectrum.rs` | `test_bao_transfer_small_k` | M3 | `tests/transfer.tcyr:61` |
 | `src/power_spectrum.rs` | `test_bao_transfer_large_k` | M3 | `tests/transfer.tcyr:61` |
 | `src/power_spectrum.rs` | `test_bao_wiggle_feature` | M3 | `tests/transfer.tcyr:82` |
@@ -178,12 +178,12 @@
 | `src/power_spectrum.rs` | `test_growth_rate_high_z` | M2 | `tests/background.tcyr:272` |
 | `src/power_spectrum.rs` | `test_growth_rate_increases_with_z` | M2 | `tests/background.tcyr:272` |
 | `src/power_spectrum.rs` | `test_growth_rate_invalid` | M2 | `tests/background.tcyr:288` |
-| `src/power_spectrum.rs` | `test_linear_power_spectrum_positive` | M3 | — |
-| `src/power_spectrum.rs` | `test_linear_power_spectrum_decreases_with_z` | M3 | — |
-| `src/power_spectrum.rs` | `test_linear_power_spectrum_small_k` | M3 | — |
-| `src/power_spectrum.rs` | `test_linear_power_spectrum_invalid` | M3 | — |
-| `src/power_spectrum.rs` | `test_sigma_r_filter_gaussian` | M3 | — |
-| `src/power_spectrum.rs` | `test_sigma_r_filter_sharpk` | M3 | — |
+| `src/power_spectrum.rs` | `test_linear_power_spectrum_positive` | M3 | `tests/power.tcyr:85` |
+| `src/power_spectrum.rs` | `test_linear_power_spectrum_decreases_with_z` | M3 | `tests/power.tcyr:85` |
+| `src/power_spectrum.rs` | `test_linear_power_spectrum_small_k` | M3 | `tests/power.tcyr:86` |
+| `src/power_spectrum.rs` | `test_linear_power_spectrum_invalid` | M3 | `tests/power.tcyr:86` |
+| `src/power_spectrum.rs` | `test_sigma_r_filter_gaussian` | M3 | `tests/power.tcyr:106` |
+| `src/power_spectrum.rs` | `test_sigma_r_filter_sharpk` | M3 | `tests/power.tcyr:106` |
 | `src/power_spectrum.rs` | `test_lookback_time_high_z` | M2 | `tests/background.tcyr:218` |
 | `src/power_spectrum.rs` | `test_growth_rate_nan_rejected` | M2 | `tests/background.tcyr:288` |
 | `src/power_spectrum.rs` | `test_comoving_volume_element_invalid` | M2 | `tests/background.tcyr:192` |
@@ -196,9 +196,9 @@
 | `src/power_spectrum.rs` | `test_eh_sound_horizons_agree` | M3 | `tests/transfer.tcyr:169` |
 | `src/power_spectrum.rs` | `test_eh_zero_baryons` | M3 | `tests/transfer.tcyr:183` |
 | `src/power_spectrum.rs` | `test_transfer_rejects_bad_baryons` | M3 | `tests/transfer.tcyr:183` |
-| `src/power_spectrum.rs` | `test_sigma_reference` | M3 | — |
-| `src/power_spectrum.rs` | `test_sigma_small_radius_includes_high_k` | M3 | — |
-| `src/power_spectrum.rs` | `test_linear_power_uses_w_growth` | M3 | — |
+| `src/power_spectrum.rs` | `test_sigma_reference` | M3 | `tests/power.tcyr:120` |
+| `src/power_spectrum.rs` | `test_sigma_small_radius_includes_high_k` | M3 | `tests/power.tcyr:56` |
+| `src/power_spectrum.rs` | `test_linear_power_uses_w_growth` | M3 | `tests/power.tcyr:136` |
 | `src/power_spectrum.rs` | `test_distances_reference` | M2 | `tests/background.tcyr:322` |
 | `src/power_spectrum.rs` | `test_times_reference` | M2 | `tests/background.tcyr:347` |
 | `src/power_spectrum.rs` | `test_age_beyond_z2000` | M2 | `tests/background.tcyr:361` |
@@ -211,10 +211,10 @@
 | `src/power_spectrum.rs` | `test_limber_normalized` | M6 | — |
 | `src/power_spectrum.rs` | `test_limber_matches_direct_quadrature` | M6 | — |
 | `src/power_spectrum.rs` | `test_simpson_helper_exact_for_cubics` | M2 | `tests/background.tcyr:396` |
-| `src/power_spectrum.rs` | `test_integrate_lnk_rejects_non_finite` | M3 | — |
-| `src/power_spectrum.rs` | `test_sigma_quadrature_converged` | M3 | — |
+| `src/power_spectrum.rs` | `test_integrate_lnk_rejects_non_finite` | M3 | `tests/power.tcyr:167` |
+| `src/power_spectrum.rs` | `test_sigma_quadrature_converged` | M3 | `tests/power.tcyr:229` |
 | `src/power_spectrum.rs` | `test_tophat_window_deriv` | M3 | `tests/transfer.tcyr:199` |
-| `src/power_spectrum.rs` | `test_sigma_log_slope` | M3 | — |
+| `src/power_spectrum.rs` | `test_sigma_log_slope` | M3 | `tests/power.tcyr:254` |
 | `src/power_spectrum.rs` | `test_age_infinite_for_pure_lambda` | M2 | `tests/background.tcyr:405` |
 | `tests/adversarial.rs` | `sersic_nan_inf` | M7 | — |
 | `tests/adversarial.rs` | `sersic_zero_and_negative` | M7 | — |

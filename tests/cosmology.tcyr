@@ -13,6 +13,12 @@ include "src/logging.cyr"
 include "src/json.cyr"
 include "src/cosmology_data.cyr"
 include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
 
 # The code brahmanda_cosmology_new gives for 1.0.1's tests' cosmology with h to t_cmb as given.
 #must_use
@@ -168,6 +174,37 @@ fn test_clone_empties_the_cache() {
     return 0;
 }
 
+# rust src/cosmology.rs: test_power_spectrum_amplitude_positive, test_amplitude_nan_without_matter
+fn test_amplitude() {
+    test_group("A_s");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var a_s: f64 = brahmanda_cosmology_power_spectrum_amplitude(&c);
+    assert(a_s > 0.0, "Planck's is positive");
+    var ds: BrahmandaCosmology;
+    e = brahmanda_cosmology_new(&ds, 0.7, 0.0, 0.0, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7, 0);
+    var none: f64 = brahmanda_cosmology_power_spectrum_amplitude(&ds);
+    assert(none != none, "without matter it is a NaN");
+    var again: f64 = brahmanda_cosmology_power_spectrum_amplitude(&ds);
+    assert(again != again && ds.a_s_ready == 1, "... kept as one");
+    return 0;
+}
+
+# rust src/cosmology.rs: test_clone_fresh_cache
+fn test_clone_fresh_cache() {
+    test_group("a clone works A_s out again, to the same bits");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var a1: f64 = brahmanda_cosmology_power_spectrum_amplitude(&c);
+    var c2: BrahmandaCosmology;
+    e = brahmanda_cosmology_clone(&c2, &c);
+    assert_eq(c2.a_s_ready, 0, "the clone's cache is empty");
+    var a2: f64 = brahmanda_cosmology_power_spectrum_amplitude(&c2);
+    assert(f64_abs(a1 - a2) / a1 < 0.000001, "within 1e-6 (1.0.1's claim)");
+    assert_eq(load64(&a1), load64(&a2), "... and to the bit");
+    return 0;
+}
+
 # Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
 fn main(): i64 {
     alloc_init();
@@ -179,6 +216,8 @@ fn main(): i64 {
     test_tophat_continuity();
     test_json();
     test_clone_empties_the_cache();
+    test_amplitude();
+    test_clone_fresh_cache();
     return assert_summary();
 }
 

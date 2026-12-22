@@ -1,0 +1,77 @@
+# power.bcyr — the twins of 1.0.1's criterion benches of A_s, P(k) and σ(R) (port plan §8), each called as criterion
+# called it: A_s cold, on a clone of Planck 2018 each time, whose cache is empty; P(0.1, 0.5) and σ(8, 0) with A_s
+# already kept. docs/benchmarks-rust-v-cyrius.md reads them against a floor, the same loop with no call.
+# rust benches/benchmarks.rs: Cosmology::power_spectrum_amplitude (cold), linear_power_spectrum, sigma_r
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var sink = 0;
+var args: f64[2];         # the arguments, read from memory as black_box makes criterion's
+
+# One call of bench `which`: 0 the floor, 1 A_s cold, 2 P(k, z), 3 σ(R, z).
+fn call(which, c: *BrahmandaCosmology): i64 {
+    var x: f64 = 0.0;
+    if (which == 1) {
+        var fresh: BrahmandaCosmology;
+        var e = brahmanda_cosmology_clone(&fresh, c);
+        x = brahmanda_cosmology_power_spectrum_amplitude(&fresh);
+        return load64(&x) ^ e;
+    }
+    if (which == 2) { return brahmanda_linear_power_spectrum(&x, args[0], args[1], c, 0) ^ load64(&x); }
+    if (which == 3) { return brahmanda_sigma_r(&x, args[0], args[1], c, 0) ^ load64(&x); }
+    return load64(&x);
+}
+
+# Times WINDOWS windows of `calls` calls of bench `which` at the arguments k or R, and z.
+fn measure(name, which, a: f64, z: f64, c: *BrahmandaCosmology, calls) {
+    args[0] = a;
+    args[1] = z;
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            sink = sink ^ call(which, c);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls);
+        w = w + 1;
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Times the floor, then each twin at criterion's arguments; A_s and σ take fewer calls, being integrals.
+fn main(): i64 {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var a_s: f64 = brahmanda_cosmology_power_spectrum_amplitude(&c);
+    measure("power_floor", 0, 0.1, 0.5, &c, 16384);
+    measure("Cosmology::power_spectrum_amplitude (cold)", 1, 0.0, 0.0, &c, 64);
+    measure("linear_power_spectrum", 2, 0.1, 0.5, &c, 16384);
+    measure("sigma_r", 3, 8.0, 0.0, &c, 64);
+    return e ^ (a_s != a_s);
+}
+
+var r = main();
+sys_exit_group(r);

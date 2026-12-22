@@ -51,6 +51,8 @@ modules = [
     "src/background.cyr",
     "src/transfer_data.cyr",
     "src/transfer.cyr",
+    "src/power_data.cyr",
+    "src/power.cyr",
 ]
 
 # [features]: none. The Rust crate's `std` and `full` have no meaning here, and `logging` is -D BRAHMANDA_LOGGING (D6).

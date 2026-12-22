@@ -192,6 +192,32 @@ def background_data():
     return "\n".join(lines) + "\n"
 
 
+def power_data():
+    lo, hi = MP.N_S_RANGE
+    lines = [MARK, "#", "# σ(R)'s whole integrals in the parts the truth uses, as probe P4 chose them (scripts/oracle/model/power.py; R5, R6).", "",
+             "# Below k_lo = min(K_LO_Q, K_LO_X/R) h/Mpc, the closed leading term; from k_lo to x = kR = X1, hisab's rule over ln k in",
+             "# panels no wider than LOW_WIDTH.",
+             f"const _BRAHMANDA_SIGMA_X1 = {positional(repr(MP.X1))};",
+             f"const _BRAHMANDA_SIGMA_K_LO_Q = {positional(repr(MP.K_LO_Q))};",
+             f"const _BRAHMANDA_SIGMA_K_LO_X = {positional(repr(MP.K_LO_X))};",
+             f"const _BRAHMANDA_SIGMA_LOW_WIDTH = {positional(repr(MP.LOW_WIDTH))};",
+             "# Above X1, the top hat's smooth part over s = ln(x/X1) in panels no wider than SMOOTH_WIDTH, up to",
+             "# ln(max(1, R K_TURN/X1)) + SMOOTH_NATS/(5 − n_s); its oscillating part over OSC_HALVES half periods, whose last",
+             "# OSC_AVERAGES + 1 partial sums are averaged OSC_AVERAGES times.",
+             f"const _BRAHMANDA_SIGMA_K_TURN = {positional(repr(MP.K_TURN))};",
+             f"const _BRAHMANDA_SIGMA_SMOOTH_NATS = {positional(repr(MP.SMOOTH_NATS))};",
+             f"const _BRAHMANDA_SIGMA_SMOOTH_WIDTH = {positional(repr(MP.SMOOTH_WIDTH))};",
+             f"const _BRAHMANDA_SIGMA_OSC_HALVES = {MP.OSC_HALVES};",
+             f"const _BRAHMANDA_SIGMA_OSC_AVERAGES = {MP.OSC_AVERAGES};",
+             "# The Gaussian's integral stops at x = GAUSSIAN_X.",
+             f"const _BRAHMANDA_SIGMA_GAUSSIAN_X = {positional(repr(MP.GAUSSIAN_X))};",
+             "# The top hat's n_s range, (LOW, HIGH], the maintainer's decision of 2026-12-21 (ADR 003 row 35); any filter's integral",
+             "# needs n_s above LOW.",
+             f"const _BRAHMANDA_N_S_LOW = {positional(repr(lo))};",
+             f"const _BRAHMANDA_N_S_HIGH = {positional(repr(hi))};"]
+    return "\n".join(lines) + "\n"
+
+
 def constant_rows():
     m = G.Module("constants")
     for file, name, _, value, _ in scalars():
@@ -323,7 +349,7 @@ def text_rows():
 
 # Every committed generated file: path → its text's maker. literals.py reads this table.
 COMMITTED = {"src/constants.cyr": constants_file, "src/cosmology_data.cyr": cosmology_data, "src/background_data.cyr": background_data,
-             "src/transfer_data.cyr": transfer_data,
+             "src/transfer_data.cyr": transfer_data, "src/power_data.cyr": power_data,
              "tests/parity_const.cyr": parity_const,
              "tests/parity_fns.cyr": lambda: physics.parity_fns(MARK)}
 MODULES = (constant_rows, math_rows, text_rows, error.emit, json.emit, logging.emit, *physics.MODULES)

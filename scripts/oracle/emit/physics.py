@@ -57,6 +57,12 @@ FNS = [
        MP.transfer_function_eh_wiggle),
     Fn("power_spectrum::EhWiggle::new::G", "_brahmanda_eh_g", "transfer", "f", "f", "C", MP.eh_g),     # Eq. 15's G(y), R22
     Fn("power_spectrum::primordial_power", "brahmanda_primordial_power", "transfer", "fC", "!f", "C", MP.primordial_power),
+    Fn("cosmology::Cosmology::power_spectrum_amplitude", "brahmanda_cosmology_power_spectrum_amplitude", "power", "C", "f", "Q",
+       MP.power_spectrum_amplitude),
+    Fn("power_spectrum::linear_power_spectrum", "brahmanda_linear_power_spectrum", "power", "ffC", "!f", "Q", MP.linear_power_spectrum),
+    Fn("power_spectrum::sigma_r", "brahmanda_sigma_r", "power", "ffC", "!f", "Q", MP.sigma_r),
+    Fn("power_spectrum::sigma_r_filter", "brahmanda_sigma_r_filter", "power", "ffCi", "!f", "Q", MP.sigma_r_filter),
+    Fn("power_spectrum::sigma_and_log_slope", "_brahmanda_sigma_and_log_slope", "power", "ffC", "!ff", "Q", MP.sigma_and_log_slope),
 ]
 RECORDS = {"C": (13, MC.Cosmology)}          # a record argument: its cells, and the model's type
 
@@ -172,6 +178,36 @@ def _g_without_last(y):
 assert all(MP.eh_g(y) != _g_without_last(y) for y in G_LAST), "R22 changed: search again"
 
 
+def sigma_edges(filters=False):
+    """R on both sides of 0, below 2e-308 where X1/R overflows, and at the extremes; z on both sides of −1; n_s on both sides of the
+    top hat's range, (−3, 4]; a cosmology without matter; and with `filters`, each filter and two numbers that are none."""
+    planck = tuple(MC.planck2018())
+    out = [(r, 0.0, *planck) for r in (NAN, INF, -INF, 0.0, -0.0, -1.0, 5e-324, 1e-310, 1e-300, 1e-5, 0.01, 8.0, 300.0, 1e10, 1e300,
+                                       1.7976931348623157e308)]
+    out += [(8.0, z, *planck) for z in (NAN, INF, -1.0, math.nextafter(-1.0, 0.0), -0.5, 1.0, 1100.0, 1e300)]
+    out += [(8.0, 0.0, *cosmology(n_s=n)) for n in (-3.0, math.nextafter(-3.0, 0.0), 4.0, math.nextafter(4.0, 5.0), 1.0, NAN)
+            if math.isfinite(n)]
+    out += [(8.0, 0.0, *cosmology(omega_m=0.0, omega_b=0.0)), (8.0, 0.0, *cosmology(omega_b=0.3)), (8.0, 0.0, *cosmology(sigma_8=1e-300))]
+    if filters:
+        out = [(*row[:2], *row[2:], f) for row in out for f in (0, 1, 2)]
+        out += [(8.0, 0.0, *planck, f) for f in (3, -1, 2 ** 62)]
+        out += [(8.0, 0.0, *cosmology(n_s=n), f) for n in (math.nextafter(-3.0, 0.0), 4.5, 30.0) for f in (1, 2)]
+    return out
+
+
+def amplitude_edges():
+    return [tuple(MC.planck2018()), tuple(MC.wmap9()), cosmology(), cosmology(omega_m=0.0, omega_b=0.0), cosmology(n_s=-3.0),
+            cosmology(n_s=math.nextafter(-3.0, 0.0)), cosmology(n_s=4.0), cosmology(n_s=math.nextafter(4.0, 5.0)),
+            cosmology(omega_b=0.3), cosmology(sigma_8=1e-300), cosmology(h=5.0, omega_m=2.0), cosmology(h=0.05)]
+
+
+def linear_edges():
+    planck = tuple(MC.planck2018())
+    out = [(k, 0.0, *planck) for k in (NAN, INF, -INF, 0.0, -0.0, -1.0, 5e-324, 1e-300, 1e-5, 0.1, 1e3, 1e300, 1.7976931348623157e308)]
+    out += [(0.1, z, *planck) for z in (NAN, -1.0, math.nextafter(-1.0, 0.0), 1.0, 1e300)]
+    return out + [(0.1, 0.0, *c) for c in amplitude_edges()[2:]]
+
+
 def g_edges():
     return [(y,) for y in (*about(MP.G_SERIES_FROM), 0.0, -0.0, 5e-324, 1e-300, 1e-8, 0.1, 1.0, 3.0, 30.0, 1e3, 1e8, 1e300, -0.5, -1.0,
                            -2.0, *WILD, *G_LAST)]
@@ -182,6 +218,11 @@ EDGES = {
     "power_spectrum::transfer_function_eh": transfer_edges(),
     "power_spectrum::transfer_function_eh_wiggle": transfer_edges(),
     "power_spectrum::EhWiggle::new::G": g_edges(),
+    "cosmology::Cosmology::power_spectrum_amplitude": [(*c,) for c in amplitude_edges()],
+    "power_spectrum::linear_power_spectrum": linear_edges(),
+    "power_spectrum::sigma_r": sigma_edges(),
+    "power_spectrum::sigma_r_filter": sigma_edges(True),
+    "power_spectrum::sigma_and_log_slope": sigma_edges(),
     "power_spectrum::primordial_power": [(k, *cosmology(n_s=n)) for k in (NAN, INF, 0.0, -0.0, 5e-324, 1e-300, 1.0, 1e300)
                                          for n in (0.965, 0.0, -3.0, 4.0)],
     "cosmology::FilterFunction::window": [(k, *x) for k in (0, 1, 2, 3, -1, 2 ** 62) for x in x_edges()],
@@ -227,6 +268,28 @@ POOL_CASE = {"past and future": "power_spectrum::hubble_parameter_ratio", "past"
              "age": "power_spectrum::age_of_universe"}
 _pools = {}
 
+# σ's functions share one draw of the truth gate's sampler (R, z and a cosmology with matter), so that each cosmology's A_s, which
+# the model keeps, is worked out once for all of them. P(k) takes a k of its own range in place of R; sigma_r_filter the filters in
+# turn; A_s the cosmologies alone.
+SIGMA_FNS = ("cosmology::Cosmology::power_spectrum_amplitude", "power_spectrum::linear_power_spectrum", "power_spectrum::sigma_r",
+             "power_spectrum::sigma_r_filter", "power_spectrum::sigma_and_log_slope")
+
+
+def sigma_draws(rust):
+    if "sigma" not in _pools:
+        case = {c.name: c for c in T.power_cases()}["power.sigma_r_tophat"]
+        rng = random.Random("power sigma")
+        _pools["sigma"] = [case.sample(rng) for _ in range(150)]
+    pool = _pools["sigma"]
+    if rust == "cosmology::Cosmology::power_spectrum_amplitude":
+        return [row[2:] for row in pool]
+    if rust == "power_spectrum::linear_power_spectrum":
+        rng = random.Random("power k")
+        return [(T.lg(rng, 1e-5, 1e3), *row[1:]) for row in pool]
+    if rust == "power_spectrum::sigma_r_filter":
+        return [(*row, j % 3) for j, row in enumerate(pool)]
+    return pool
+
 
 def draws(fn):
     """The function's sampled arguments: 150 sets drawn as the truth gate draws them, one for a function of none."""
@@ -235,6 +298,8 @@ def draws(fn):
     if fn.rust in POWER:
         rng = random.Random(fn.rust)
         return [POWER[fn.rust].sample(rng) for _ in range(150)]
+    if fn.rust in SIGMA_FNS:
+        return sigma_draws(fn.rust)
     if fn.rust in POOL_OF:
         kind = POOL_OF[fn.rust]
         if kind not in _pools:

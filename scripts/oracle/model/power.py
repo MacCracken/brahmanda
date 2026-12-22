@@ -33,6 +33,7 @@ SMOOTH_NATS = 45.0              # N's tail stops where the integrand has fallen 
 SMOOTH_WIDTH = 1.0
 OSC_HALVES = 48                 # half periods of O summed, then averaged (P4)
 OSC_AVERAGES = 24
+GAUSSIAN_X = 6.5                # the Gaussian's integral stops at x = kR = 6.5, where e^(−x²) is 4.5e-19 (P4)
 N_S_RANGE = (-3.0, 4.0)        # the top hat's documented range, decided 2026-12-21: (−3, 4]. Its integral converges to 5, but past
                                 # about 4.4 the smooth tail's k^(3+n_s) overflows
 
@@ -187,6 +188,10 @@ def delta2_raw(u, n_s, tf):
 # ── σ²(R), whole (R5, R6) ───────────────────────────────────────────────────────────────────────────────────────────
 
 def _panels(width_needed, width):
+    """Panels no wider than `width` over `width_needed`, at least one. A range that is not finite, an end of it having
+    overflowed (R below about 2e-308), gets one panel, over which the rule gives a NaN."""
+    if not math.isfinite(width_needed):
+        return 1
     return max(1, int(N.ceil(width_needed / width)))
 
 
@@ -244,7 +249,7 @@ def sigma2_unnormalized(r, c, filter_=MC.TOPHAT):
             lambda u: delta2_raw(u, n_s, tf), u_lo, u_hi, _panels(u_hi - u_lo, LOW_WIDTH))
     if filter_ == MC.GAUSSIAN:
         k_lo = N.min_(K_LO_Q, K_LO_X / r)
-        u_lo, u_hi = N.ln(k_lo), N.ln(6.5 / r)
+        u_lo, u_hi = N.ln(k_lo), N.ln(GAUSSIAN_X / r)
         return delta2_raw(u_lo, n_s, tf) / (3.0 + n_s) + gauss_legendre(
             lambda u: delta2_raw(u, n_s, tf) * N.exp(-N.exp(2.0 * u) * r * r), u_lo, u_hi, _panels(u_hi - u_lo, LOW_WIDTH))
     low = _low(r, tf, n_s, lambda x: N.powi(MC.window(MC.TOPHAT, x), 2), 0.0)
@@ -340,6 +345,9 @@ def sigma_r_filter(r, z, c, filter_=MC.TOPHAT, old=False):
     MB.require_redshift(z, "sigma_r_filter", "sigma_r_filter: z must be > -1")
     if r <= 0.0:
         raise N.invalid_structure("sigma_r_filter: radius must be positive")
+    if filter_ not in (MC.TOPHAT, MC.GAUSSIAN, MC.SHARP_K):
+        # A number that is no FilterFunction, which the port's integer can be and 1.0.1's enum cannot (ADR 003 row 6).
+        raise N.invalid_structure("sigma_r_filter: filter must be TopHat, Gaussian or SharpK")
     if not old:
         _n_s_ok(c, "sigma_r_filter", filter_ == MC.TOPHAT)
     a_s = power_spectrum_amplitude(c, old)
