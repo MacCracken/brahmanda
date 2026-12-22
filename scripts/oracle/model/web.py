@@ -107,7 +107,7 @@ def classify_hessian_morphology(ev, ridge_threshold):
         raise N.invalid_structure("classify_hessian_morphology: ridge_threshold must be in (0, 1)")
     e = sorted(ev, key=lambda x: _total(abs(x)), reverse=True)
     lam_max = abs(e[0])
-    if lam_max < 1e-30:
+    if lam_max == 0.0:                       # 1.0.1 took anything under 1e-30 for 0: every field in SI units (R31)
         return 3
     n = 1 + sum(abs(v) / lam_max > ridge_threshold for v in e[1:])
     return 3 - n if all(v < 0.0 for v in e[:n]) else 3
@@ -117,7 +117,10 @@ def filamentarity(ev):
     N.require_all_finite(ev, "filamentarity")
     e = sorted(ev, key=_total)
     denom = e[0] - e[2]
-    if abs(denom) < 1e-30:
+    if not math.isfinite(denom):
+        e = [0.5 * v for v in e]
+        denom = e[0] - e[2]
+    if denom == 0.0:                         # 1.0.1: anything under 1e-30 (R31)
         return 0.0
     return N.ensure_finite((e[1] - e[2]) / denom, "filamentarity")
 
@@ -148,15 +151,21 @@ def sersic_b(n):
         s = 1.0 / a
         piece, x = (0, 4.0 * s - 1.0) if s < 0.5 else (1, 4.0 * s - 3.0)
         return a - 1.0 / 3.0 + _sersic_poly(piece, x) * s
+    return N.exp(N.div(-N.LN_2, a) + _sersic_h(a))
+
+
+def _sersic_h(a):
+    """ln b_n + ln 2/a for a = 2n below 1."""
     piece, scale = 2, 4.0
     while piece < SERSIC_LAST and a * scale < 2.0:
         piece, scale = piece + 1, scale * 2.0
     x = a * scale - 3.0 if piece < SERSIC_LAST else a * SERSIC_SMALL - 1.0
-    return N.exp(N.div(-N.LN_2, a) + _sersic_poly(piece, x))
+    return _sersic_poly(piece, x)
 
 
 SERSIC_LAST = len(SF.SCALES) - 1        # the last piece, [0, 2^-6], and its scale
 SERSIC_SMALL = float(SF.SCALES[-1])
+SERSIC_TINY = 2.0 ** -10                # R30: the n below which the profile takes b_n's logarithm: b_n itself is under 1e-150
 
 
 def _sersic_poly(piece, x):
@@ -207,9 +216,13 @@ def sersic_profile(r, r_e, n, old=False):
         raise N.invalid_galaxy("sersic_profile: r_e and n must be positive")
     if r < 0.0:
         raise N.invalid_galaxy("sersic_profile: r must be non-negative")
-    b_n = sersic_b_101(n) if old else sersic_b(n)
-    ratio = N.powf(N.div(r, r_e), N.div(1.0, n))
-    return N.ensure_finite(N.exp(-b_n * (ratio - 1.0)), "sersic_profile")
+    if old:
+        ratio = N.powf(N.div(r, r_e), N.div(1.0, n))
+        return N.ensure_finite(N.exp(-sersic_b_101(n) * (ratio - 1.0)), "sersic_profile")
+    lg = N.ln(N.div(r, r_e))
+    if n < SERSIC_TINY:                      # R30: b_n alone is 0 for n under 0.00047, and (r/R_e)^(1/n) infinite
+        return N.ensure_finite(N.exp(-N.exp(N.div(lg - 0.5 * N.LN_2, n) + _sersic_h(2.0 * n))), "sersic_profile")
+    return N.ensure_finite(N.exp(-sersic_b(n) * N.exp_m1(N.div(lg, n))), "sersic_profile")          # R30: (r/R_e)^(1/n) − 1 cancels
 
 
 def faber_jackson_ratio(sigma, sigma_ref):
@@ -241,11 +254,18 @@ def mass_metallicity_z(log_m, z):
     return N.ensure_finite(mzr_0 - 0.3 * z, "mass_metallicity_z")
 
 
+SFR_FAR = 2.0 ** 10                     # R32: x^5.6 is 2^56 there
+
+
 def sfr_density_madau_dickinson(z):
     N.require_finite(z, "sfr_density_madau_dickinson")
     if z < 0.0:
         raise N.invalid_galaxy("sfr_density_madau_dickinson: z must be non-negative")
     opz = 1.0 + z
+    x = opz / 2.9
+    if x > SFR_FAR:                          # R32: there the 1 is lost, and further on the powers overflow. x^(2.7 − 5.6) is x^−2.9, in two
+        far = 0.015 * N.powf(2.9, 2.7) * N.powf(x, -2.875) * N.powf(x, -0.025)          # parts, whose first exponent is exact
+        return N.ensure_finite(far, "sfr_density_madau_dickinson")
     return N.ensure_finite(0.015 * N.powf(opz, 2.7) / (1.0 + N.powf(opz / 2.9, 5.6)), "sfr_density_madau_dickinson")
 
 
@@ -268,4 +288,7 @@ def stellar_mass_density(z, c, old=False):
         sfr = sfr_density_madau_dickinson(zz)
         e = MB.hubble_parameter_ratio(zz, c)
         return N.div(sfr, h0_per_yr * e)
+    MB.hubble_parameter_ratio(z_max, c)                      # a universe that never was at z_max is refused
+    if not MB.ever(z, c):
+        raise N.computation("stellar_mass_density", "the universe is never at this redshift")
     return N.ensure_finite(MB.march(g, 1.0 / (1.0 + z), c, N.ln_1p((z_max - z) / (1.0 + z)), SMD_CAP), "stellar_mass_density")

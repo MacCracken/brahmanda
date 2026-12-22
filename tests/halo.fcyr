@@ -2,9 +2,9 @@
 # redshifts over their usual ranges, cosmologies around the presets, and random bits in one argument in eight.
 #
 # Whatever the arguments, a function either succeeds with a finite value, or refuses with a code it can give and leaves
-# `out` as it was. A density, a mass, a speed, a radius, a concentration and an accreted mass are not negative. Half the
-# calls take an error record, whose message is then made under the poisoned allocator. HaloProperties that succeed are
-# read back from their JSON as they were.
+# `out` as it was. Nothing here is ever negative: a density, a mass, a speed, a radius, a concentration, an accreted
+# mass at any redshift, a peak height, an abundance or a bias. Half the calls take an error record, whose message is
+# then made under the poisoned allocator. HaloProperties that succeed are read back from their JSON as they were.
 
 include "src/constants.cyr"
 include "src/special_data.cyr"
@@ -74,13 +74,12 @@ fn want(ok, what: cstring, x: f64): i64 {
     return 0;
 }
 
-# The properties of one call that gave `e` and wrote `x` where 7.0 was; `at` is its first argument, and `signed` is 1
-# for a result that can be negative.
-fn judge(e, x: f64, at: f64, signed, err: *BrahmandaError): i64 {
+# The properties of one call that gave `e` and wrote `x` where 7.0 was; `at` is its first argument.
+fn judge(e, x: f64, at: f64, err: *BrahmandaError): i64 {
     calls = calls + 1;
     if (e == BRAHMANDA_ERR_NONE) {
         want(_brahmanda_is_finite(x), "a success is finite", at);
-        want(signed == 1 || x >= 0.0, "it is not negative", at);
+        want(x >= 0.0, "it is not negative", at);
         return 0;
     }
     refused = refused + 1;
@@ -98,23 +97,23 @@ fn plain(err: *BrahmandaError): i64 {
     var r_s: f64 = draw(-2.0, 6.0);
     var x: f64 = 7.0;
     var e = brahmanda_nfw_density(&x, r, rho, r_s, err);
-    judge(e, x, r, 0, err);
+    judge(e, x, r, err);
     x = 7.0;
     e = brahmanda_nfw_enclosed_mass(&x, r, rho, r_s, err);
-    judge(e, x, r, 0, err);
+    judge(e, x, r, err);
     x = 7.0;
     e = brahmanda_nfw_circular_velocity(&x, r, rho, r_s, err);
-    judge(e, x, r, 0, err);
+    judge(e, x, r, err);
     var z: f64 = draw(-5.0, 3.0);
     x = 7.0;
     e = brahmanda_mass_accretion_wechsler(&x, rho, z, r_s, err);
-    judge(e, x, rho, 0, err);
+    judge(e, x, rho, err);
     x = 7.0;
     e = brahmanda_mass_accretion_mcbride(&x, rho, z, r, r_s, err);
-    judge(e, x, rho, 0, err);
+    judge(e, x, rho, err);
     x = 7.0;
     e = brahmanda_accretion_rate_from_concentration(&x, r_s, err);
-    judge(e, x, r_s, 0, err);
+    judge(e, x, r_s, err);
     return 0;
 }
 
@@ -149,13 +148,13 @@ fn on_mass(k, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     var m: f64 = draw(18.0, 37.0);
     var x: f64 = 7.0;
     var e = brahmanda_virial_radius(&x, m, c, err);
-    judge(e, x, m, 0, err);
+    judge(e, x, m, err);
     x = 7.0;
     e = brahmanda_concentration_dutton_maccio(&x, m, c, err);
-    judge(e, x, m, 0, err);
+    judge(e, x, m, err);
     x = 7.0;
     e = brahmanda_lagrangian_radius(&x, m, c, err);
-    judge(e, x, m, 0, err);
+    judge(e, x, m, err);
     properties(m, c, err);
     if ((k & 7) != 0) { return 0; }
     var fs: i64[7];
@@ -171,7 +170,7 @@ fn on_mass(k, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     while (j < 7) {
         x = 7.0;
         e = fncall5(fs[j], &x, m, z, c, err);
-        judge(e, x, m, 1, err);
+        judge(e, x, m, err);
         j = j + 1;
     }
     return 0;
@@ -191,7 +190,9 @@ fn main(): i64 {
         var om: f64 = 0.05 + unit();
         var h: f64 = 0.3 + unit();
         if ((roll() & 15) == 0) { om = 0.0; }
-        if (brahmanda_cosmology_new(&c, h, om, om * 0.15, 0.0, 0.0001, 0.965, 0.811, -1.0, 0.0, 2.7255, 0) == 0) {
+        var ok: f64 = 0.0;
+        if ((roll() & 3) == 0) { ok = 2.0 * unit() - 1.5; }
+        if (brahmanda_cosmology_new(&c, h, om, om * 0.15, ok, 0.0001, 0.965, 0.811, -1.0, 0.0, 2.7255, 0) == 0) {
             on_mass(k, &c, at);
         }
         brahmanda_error_drop(&err);

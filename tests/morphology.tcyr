@@ -257,6 +257,52 @@ fn test_text() {
     return 0;
 }
 
+# (r/R_e)^(1/n) − 1 cancels for a large n, and b_n leaves the doubles for a tiny one (R30). The expected values are the
+# truth's.
+fn test_sersic_far() {
+    test_group("Sersic's profile for any n");
+    var tight: f64 = 0.00000000000001;
+    var x: f64 = 0.0;
+    var e = brahmanda_sersic_profile(&x, 50.0, 5.0, 1000.0, 0);
+    assert(e == BRAHMANDA_ERR_NONE && f64_abs(x / 0.009954726993715378 - 1.0) < tight, "n = 1000 (2.0.0: 1e-13 off)");
+    e = brahmanda_sersic_profile(&x, 50.0, 5.0, 100000.0, 0);
+    assert(e == BRAHMANDA_ERR_NONE && f64_abs(x / 0.009999546570097164 - 1.0) < tight, "n = 1e5 (2.0.0: 2e-11 off)");
+    e = brahmanda_sersic_profile(&x, 4.0, 5.0, 0.0005, 0);
+    assert(e == BRAHMANDA_ERR_NONE && x == 1.0, "n = 5e-4 is a disc of one brightness");
+    e = brahmanda_sersic_profile(&x, 8.0, 5.0, 0.0005, 0);
+    assert(e == BRAHMANDA_ERR_NONE && x == 0.0, "... that ends at √2 R_e");
+    return 0;
+}
+
+# The star formation history where (1 + z)^5.6 is past the doubles (R32).
+fn test_star_formation_far() {
+    test_group("star formation at any redshift");
+    var far: f64 = _brahmanda_powi(10.0, 30);
+    var x: f64 = at(&brahmanda_sfr_density_madau_dickinson, far);
+    var want: f64 = 5.8280067659897165 / _brahmanda_powi(10.0, 87);
+    assert(f64_abs(x / want - 1.0) < 0.0000000000001, "z = 1e30");
+    far = _brahmanda_powi(10.0, 100);
+    x = at(&brahmanda_sfr_density_madau_dickinson, far);
+    assert(x > 0.0, "z = 1e100 (2.0.0 refused it)");
+    return 0;
+}
+
+# Dark energy that hides the first stars' epoch, and is gone before it (R28): 2.0.0 stopped at it. The truth's value.
+fn test_stellar_mass_hump() {
+    test_group("the stellar mass density past a hump of dark energy");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_new(&c, 0.7, 0.3, 0.04, 0.0, 0.0, 0.965, 0.811, 80.0, -130.0, 2.7255, 0);
+    var x: f64 = stars(0.0, &c);
+    assert(f64_abs(x / 2229261.415956744 - 1.0) < 0.0000000000001, "w₀ = 80, w_a = −130 (2.0.0: 2005634.6)");
+    e = brahmanda_cosmology_new(&c, 0.7, 0.05, 0.04, -0.4, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255, 0);
+    x = 7.0;
+    e = brahmanda_stellar_mass_density(&x, 0.0, &c, 0);
+    assert(e != BRAHMANDA_ERR_NONE && x == 7.0, "a universe that bounced has none");
+    e = brahmanda_stellar_mass_density(&x, 8.0, &c, 0);
+    assert(e != BRAHMANDA_ERR_NONE && x == 7.0, "nor beyond the bounce, where E² is above 0 again");
+    return 0;
+}
+
 # Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
 fn main(): i64 {
     alloc_init();
@@ -268,6 +314,9 @@ fn main(): i64 {
     test_star_formation();
     test_stellar_mass();
     test_text();
+    test_sersic_far();
+    test_star_formation_far();
+    test_stellar_mass_hump();
     return assert_summary();
 }
 

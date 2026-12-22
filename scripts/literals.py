@@ -32,6 +32,8 @@ import vendor_pramana  # noqa: E402
 # The spec's literals that no hand-written file has, by its file and fn: which ("*": all that are missing), and what is there instead.
 # An entry that no missing literal needs is an error too.
 REPLACED = {
+    ("cosmic_web.rs", "classify_hessian_morphology"): ("1e-30", "ADR 003 row 60: the ratios alone, so no absolute cut"),
+    ("cosmic_web.rs", "filamentarity"): ("1e-30", "ADR 003 row 60: the same"),
     ("cosmic_web.rs", "erfc"): ("*", "ADR 005: pramana's correctly rounded erfc"),
     ("cosmology.rs", "FilterFunction::window"): ("*", "ADR 003 row 24: the series to x^26, generated"),
     ("cosmology.rs", "Cosmology::planck2018"): ("*", "ADR 003 rows 19 to 21: the preset is generated from its source"),
@@ -40,7 +42,7 @@ REPLACED = {
     ("morphology.rs", "sersic_b"): ("*", "ADR 003 row 39: b_n's polynomials, generated"),
     ("morphology.rs", "sersic_b_exact"): ("*", "ADR 003 row 40: the same polynomials"),
     ("morphology.rs", "ln_gamma_1_to_3"): ("*", "ADR 003 row 40: b_n needs no ln Γ"),
-    ("power_spectrum.rs", "growth_w_unnorm"): ("70.0", "ADR 003 row 28: the denominator rearranged"),
+    ("power_spectrum.rs", "growth_w_unnorm"): ("70.0", "ADR 003 rows 28 and 53: the denominator rearranged"),
     ("power_spectrum.rs", "growth_factor"): ("70.0", "ADR 003 row 28: the denominator rearranged"),
     ("power_spectrum.rs", "tophat_window_deriv"): ("*", "ADR 003 row 24: the series to x^26, generated"),
     ("power_spectrum.rs", "growth_rate"): ("1e-4", "ADR 003 row 25: the fit differentiated, so no step"),

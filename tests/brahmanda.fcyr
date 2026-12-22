@@ -76,7 +76,6 @@ fn one_argument(x: f64): i64 {
     var p, q = _brahmanda_gamma_pq(a, f64_abs(_brahmanda_sin(x)) * 64.0);
     var ok = a > 0.0 && a <= 1000000000.0;
     want(ok == 0 || (p >= 0.0 && p <= 1.0 && q >= 0.0 && q <= 1.0), "P and Q in [0, 1]", x);
-    want(_brahmanda_is_nan(x) == (x != x), "is_nan", x);
     return 0;
 }
 

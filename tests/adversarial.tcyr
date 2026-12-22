@@ -340,9 +340,8 @@ fn test_no_matter() {
     no_structure(brahmanda_linear_power_spectrum(&_out, 0.1, 0.0, &ds, 0), "no P(k)");
     no_structure(brahmanda_halofit_nl(&_out, 0.1, 0.0, &ds, 0), "no Halofit");
     no_structure(brahmanda_angular_power_spectrum_limber(&_out, 10, 1.0, &ds, 0), "no C_l");
-    # The Lagrangian radius of a mass is infinite here, before any P(k) is asked for.
-    var halos = brahmanda_press_schechter_dndlnm(&_out, 1000000000000.0, 0.0, &ds, 0);
-    refused(halos, BRAHMANDA_ERR_COMPUTATION, "no halos");
+    # The Lagrangian radius of a mass would be infinite here, before any P(k) is asked for (2.0.0: a Computation error).
+    no_structure(brahmanda_press_schechter_dndlnm(&_out, 1000000000000.0, 0.0, &ds, 0), "no halos");
     no_structure(brahmanda_void_abundance_svdw(&_out, 10.0, 0.0, &ds, 0), "no voids");
     var x: f64 = 0.0;
     var chi: f64 = got(brahmanda_comoving_distance(&x, 1.0, &ds, 0), &x);

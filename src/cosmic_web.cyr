@@ -119,8 +119,8 @@ fn brahmanda_classify_web_environment(out, lambda, threshold: f64, err: *Brahman
 
 # The structure that the three eigenvalues of a Hessian at `eigenvalues` show. An eigenvalue is large when its size is
 # more than `ridge_threshold`, in (0, 1), of the largest's: with 3, 2 or 1 large ones, all negative, it is a blob, a
-# filament or a wall; otherwise, or when all are below 1e-30, background. The BrahmandaHessianMorphology is the word at
-# `out`.
+# filament or a wall; otherwise, or when all are 0, background. Only their ratios matter, so any unit will do (R31). The
+# BrahmandaHessianMorphology is the word at `out`.
 fn brahmanda_classify_hessian_morphology(out, eigenvalues, ridge_threshold: f64, err: *BrahmandaError): i64 {
     var context = "classify_hessian_morphology";
     var e = brahmanda_require_all_finite(eigenvalues, 3, context, err);
@@ -138,7 +138,7 @@ fn brahmanda_classify_hessian_morphology(out, eigenvalues, ridge_threshold: f64,
         k = k + 1;
     }
     var kind = BRAHMANDA_HESSIAN_MORPHOLOGY_BACKGROUND;
-    if (most >= 0.000000000000000000000000000001) {
+    if (most > 0.0) {
         var large = 0;
         var negative = 0;
         k = 0;
@@ -157,7 +157,9 @@ fn brahmanda_classify_hessian_morphology(out, eigenvalues, ridge_threshold: f64,
 }
 
 # (λ₂ − λ₃)/(λ₁ − λ₃) for the three eigenvalues at `eigenvalues` taken in ascending order: 1 for a filament, 0 for a
-# sheet, and 0 when they are equal to within 1e-30.
+# sheet, and 0 when they are equal. They are the density field's Hessian's, negative across a structure, as in
+# brahmanda_classify_hessian_morphology. The tidal tensor's, positive where matter collapses, are to be negated first:
+# as they are, they swap filament and sheet.
 fn brahmanda_filamentarity(out, eigenvalues, err: *BrahmandaError): i64 {
     var e = brahmanda_require_all_finite(eigenvalues, 3, "filamentarity", err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
@@ -180,7 +182,13 @@ fn brahmanda_filamentarity(out, eigenvalues, err: *BrahmandaError): i64 {
         b = t;
     }
     var denom: f64 = a - c;
-    if (f64_abs(denom) < 0.000000000000000000000000000001) {
+    if (_brahmanda_is_finite(denom) == 0) {
+        a = 0.5 * a;    # lit: R31, for eigenvalues next to an f64's end
+        b = 0.5 * b;    # lit: R31, the same
+        c = 0.5 * c;    # lit: R31, the same
+        denom = a - c;
+    }
+    if (denom == 0.0) {
         store64(out, 0);
         return BRAHMANDA_ERR_NONE;
     }
@@ -276,7 +284,8 @@ fn _brahmanda_svdw_first_crossing(sigma: f64): f64 {
 }
 
 # dn/d ln r in (Mpc/h)⁻³ of voids of radius `r` Mpc/h at z, by Sheth & van de Weygaert's excursion set with both
-# barriers: f(ln σ)/V |d ln σ/d ln r| at the linear radius r/BRAHMANDA_VOID_EXPANSION.
+# barriers: f(ln σ)/V |d ln σ/d ln r| at the linear radius r/BRAHMANDA_VOID_EXPANSION. It keeps the number of voids and
+# not their volume: expanded, those above 2 Mpc/h fill 1.08 of all space for Planck, as Jennings, Li & Hu (2013) say.
 fn brahmanda_void_abundance_svdw(out, r: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING
     _brahmanda_span(SK_TRACE, "brahmanda::cosmic_web::void_abundance_svdw");
@@ -299,8 +308,10 @@ fn brahmanda_void_abundance_svdw(out, r: f64, z: f64, c: *BrahmandaCosmology, er
 # ── the Minkowski functionals ───────────────────────────────────────────────────────────────────────────────────────
 
 # V₀ to V₃ per unit volume of the region above the threshold ν of a Gaussian random field, in Matsubara's (2003)
-# normalization, the four f64s at `out`, all written or none: `sigma0` is the field's standard deviation and `sigma1`
-# its gradient's.
+# normalization, the four f64s at `out`, all written or none: its volume fraction, a sixth of its surface area, its
+# integrated mean curvature over 3π and its Euler characteristic, minus the genus. ν is in units of σ₀, ν = δ/σ₀.
+# `sigma0` is the field's standard deviation, and `sigma1` its gradient's, in an inverse length: V₁ to V₃ carry that
+# length's powers −1 to −3.
 fn brahmanda_minkowski_functionals(out, nu: f64, sigma0: f64, sigma1: f64, err: *BrahmandaError): i64 {
     var context = "minkowski_functionals";
     var e = brahmanda_require_finite(nu, context, err);

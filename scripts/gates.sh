@@ -192,6 +192,9 @@ EOF
                 if [ $d = logging ] && ! grep -q '^4 is the level' "$OUT/steps/consumer-$t-$d.out"; then
                     fail "consumer-$t-$d (BRAHMANDA_LOG did not reach brahmanda)" "$OUT/steps/consumer-$t-$d.out"
                 fi
+                if [ $d = logging ]; then # "off" asks for level 0, which must not be taken for no request
+                    run "consumer-$t-off" '^0 is the level' env BRAHMANDA_LOG=off "${how[@]}" "build/gates/consumer-$t-$d"
+                fi
             done
         done
     else
@@ -252,6 +255,7 @@ if want reference; then
     beside test-ledger '^rust test ledger: .* 0 problems$' $PY scripts/rust_test_ledger.py . --complete
     beside upstream-self-test 'ok \(' $PY scripts/upstream_ledger.py --self-test
     beside upstream-ledger '^upstream ledger: .* 0 problems' $PY scripts/upstream_ledger.py --check
+    beside doc-moved '^m7_moved --check: [1-9][0-9]* rows .* 0 differ$' $PY scripts/probes/m7_moved.py --check
     beside doc-links '^doc links: [1-9][0-9]* .* 0 broken, [0-9]* names, 0 unknown$' $PY scripts/doc_links.py .
     if [ -d scripts/oracle/downloads ]; then
         beside published '^published --check: .* 0 differ from the record$' $PY scripts/oracle/published.py --check .

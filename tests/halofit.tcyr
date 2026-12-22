@@ -88,6 +88,10 @@ fn test_reference() {
     e = brahmanda_cosmology_new(&steep, 0.7, 0.3, 0.04, 0.0, 0.0, -2.8, 1.5, -1.0, 0.0, 2.7, 0);
     x = nl(1.0, 0.0, &steep);
     assert(near(x, 66.46491503142936, tol), "k = 1, z = 0 for n_s = −2.8, where R_nl is 3.2 Gpc/h (R26)");
+    var bare: BrahmandaCosmology;
+    e = brahmanda_cosmology_new(&bare, 0.7, 0.00000001, 0.0000000016, 0.0, 0.0, 0.6, 1.2, -1.0, 0.0, 2.7255, 0);
+    x = nl(0.1, 0.0, &bare);
+    assert(near(x, 28195364.977850083, tol), "Ω_m = 1e-8, where T(k) turns at a tiny k (2.0.0: 5e-5 off)");
     return 0;
 }
 
@@ -141,7 +145,8 @@ fn test_search() {
     # The amplitude whose σ is 1 at the search's lower end to the last bit, where the root is the end itself.
     var table: BrahmandaBuf;
     brahmanda_buf_init(&table, 0);
-    e = _brahmanda_buf_reserve(&table, 16 * _BRAHMANDA_MOMENT_PANELS, _BRAHMANDA_MOMENT_CELL);
+    var nodes = 16 * _brahmanda_moment_panels(_BRAHMANDA_MOMENT_LO, 0.01);
+    e = _brahmanda_buf_reserve(&table, nodes, _BRAHMANDA_MOMENT_CELL);
     var m: BrahmandaMoments;
     m.tf = &tf;
     m.n_s = c.n_s;
@@ -152,7 +157,7 @@ fn test_search() {
     m.filled = 0;
     var least: f64 = _brahmanda_exp(-2.0 * _BRAHMANDA_LN_10);
     var one: f64[3];
-    _brahmanda_moments(&one, &m, least);
+    _brahmanda_moments(&one, &m, least, 3);
     var amplitude: f64 = 1.0 / one[0];
     brahmanda_buf_drop(&table);
     assert(amplitude * one[0] == 1.0, "an amplitude with σ_G(0.01) = 1");
@@ -212,7 +217,8 @@ fn test_moments() {
     _brahmanda_eh_no_wiggle(&tf, c.omega_m, c.omega_b, c.h, c.t_cmb);
     var table: BrahmandaBuf;
     brahmanda_buf_init(&table, 0);
-    e = _brahmanda_buf_reserve(&table, 16 * _BRAHMANDA_MOMENT_PANELS, _BRAHMANDA_MOMENT_CELL);
+    var nodes = 16 * _brahmanda_moment_panels(_BRAHMANDA_MOMENT_LO, 0.01);
+    e = _brahmanda_buf_reserve(&table, nodes, _BRAHMANDA_MOMENT_CELL);
     var m: BrahmandaMoments;
     m.tf = &tf;
     m.n_s = c.n_s;
@@ -226,7 +232,7 @@ fn test_moments() {
     while (k < 6) {
         var got: f64[3];
         var want: f64[3];
-        _brahmanda_moments(&got, &m, radii[k]);
+        _brahmanda_moments(&got, &m, radii[k], 3);
         simpson_moments(&want, radii[k], &c, &tf);
         var p = 0;
         while (p < 3) {
@@ -236,7 +242,7 @@ fn test_moments() {
         k = k + 1;
     }
     assert_eq(bad, 0, "S₀, S₁ and S₂ at six radii");
-    assert(m.filled <= 16 * _BRAHMANDA_MOMENT_PANELS, "the table has room");
+    assert(m.filled <= 16 * _brahmanda_moment_panels(_BRAHMANDA_MOMENT_LO, 0.01), "the table has room");
     brahmanda_buf_drop(&table);
     return 0;
 }
@@ -254,7 +260,16 @@ fn test_memory() {
     fl_fail_after(-1);
     assert_eq(e, BRAHMANDA_ERR_OUT_OF_MEMORY, "a refused table is an error");
     assert(x == 7.0 && err.code == e, "which writes nothing but the record's code");
+    e = brahmanda_error_set(&err, BRAHMANDA_ERR_COMPUTATION, "older", 5);
+    fl_fail_after(0);
+    e = brahmanda_halofit_nl(&x, 1.0, 0.0, &c, &err);
+    fl_fail_after(-1);
+    assert(e == BRAHMANDA_ERR_OUT_OF_MEMORY && err.msg.len == 0, "a used record keeps no older message");
     brahmanda_error_drop(&err);
+    fl_fail_after(0);
+    e = brahmanda_halofit_nl(&x, 1.0, 0.0, &c, 0);
+    fl_fail_after(-1);
+    assert_eq(e, BRAHMANDA_ERR_OUT_OF_MEMORY, "and a record is not needed");
     fl_poison_enable();
     var live = fl_live_count();
     var k = 0;

@@ -120,7 +120,9 @@ fn _brahmanda_tinker08_alpha(delta: f64): f64 {
     return alpha;
 }
 
-# dn/d ln M by Tinker et al. (2008) at Δ = 200: f(σ) = A ((σ/b)^−a + 1) e^(−c/σ²), its parameters evolving with z.
+# dn/d ln M by Tinker et al. (2008): f(σ) = A ((σ/b)^−a + 1) e^(−c/σ²), its parameters evolving with z, at Δ = 200. `m`
+# is the mass within 200 times the mean matter density, not the critical density of brahmanda_virial_radius: a cluster
+# of 1e15 M_sun by the second has 1.4e15 by the first. Calibrated to z = 2.5, and extrapolated unchecked above.
 fn brahmanda_tinker08_dndlnm(out, m: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING
     _brahmanda_span(SK_TRACE, "brahmanda::halo::tinker08_dndlnm");
@@ -165,7 +167,7 @@ fn _brahmanda_tinker10_bias_nu(nu: f64, delta: f64): f64 {
     return 1.0 - big_a * nu_a / (nu_a + dc_a) + 0.183 * nu_b + big_c * nu_c;
 }
 
-# Tinker et al.'s (2010) linear bias at Δ = 200.
+# Tinker et al.'s (2010) linear bias at Δ = 200, for brahmanda_tinker08_dndlnm's mass: 200 times the mean density.
 fn brahmanda_bias_tinker10(out, m: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     var nu: f64 = 0.0;
     var e = brahmanda_peak_height(&nu, m, z, c, err);

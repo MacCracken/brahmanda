@@ -23,7 +23,7 @@ enum BrahmandaErrorCode {
     BRAHMANDA_ERR_OUT_OF_MEMORY = 6;
     # A JSON document was malformed or did not fit the type.
     BRAHMANDA_ERR_DESERIALIZE = 7;
-    # A caller's buffer was too small for the result.
+    # A caller's buffer was too small for the result. No function of this version returns it.
     BRAHMANDA_ERR_BUFFER_TOO_SMALL = 8;
 }
 

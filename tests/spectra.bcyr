@@ -22,7 +22,8 @@ include "src/power_data.cyr"
 include "src/power.cyr"
 include "src/halofit_data.cyr"
 include "src/halofit.cyr"
-include "src/angular_data.cyr"
+include "src/halo_data.cyr"
+include "src/halo.cyr"
 include "src/angular.cyr"
 
 const WINDOWS = 15;       # the least of these is the figure to read on a busy host

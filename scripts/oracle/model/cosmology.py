@@ -61,7 +61,12 @@ def new(h, omega_m, omega_b, omega_k, omega_r, n_s, sigma_8, w0, wa, t_cmb):
         raise N.invalid_structure("Cosmology: w0 and wa must be finite")
     if not (math.isfinite(t_cmb) and t_cmb > 0.0):
         raise N.invalid_structure("Cosmology: t_cmb must be positive and finite")
-    return from_valid_params(h, omega_m, omega_b, omega_k, omega_r, n_s, sigma_8, w0, wa, t_cmb)
+    made = from_valid_params(h, omega_m, omega_b, omega_k, omega_r, n_s, sigma_8, w0, wa, t_cmb)
+    if not math.isfinite(made.rho_crit):
+        raise N.invalid_structure("Cosmology: h is so large that the critical density is not finite")
+    if not math.isfinite(made.omega_lambda):
+        raise N.invalid_structure("Cosmology: omega_m, omega_k and omega_r must leave omega_lambda finite")
+    return made
 
 
 def _preset(fn):

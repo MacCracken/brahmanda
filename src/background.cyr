@@ -2,11 +2,11 @@
 # background expansion, D18).
 # spec: power_spectrum.rs
 #
-# 1.0.1's formulas in its order of operations, but for these repairs: CPT92's denominator without its cancellation (R20,
-# ADR 003 row 28), growth_rate as the fit differentiated (R3, row 25), and the integrals over ln(1 + z) by hisab's rule
-# in panels that follow E² (R8, R9, R25, rows 26 and 27; ADR 007), whose widths are in the generated
-# src/background_data.cyr. Every function that can fail returns a BRAHMANDA_ERR_* code and writes its value at `out`; on
-# a failure `out` is as it was.
+# 1.0.1's formulas in its order of operations, but for these repairs: CPT92's fit without its denominator's cancellation
+# (R20, ADR 003 row 28) and with curvature apart (R27, row 53), growth_rate as the fit differentiated (R3, row 25), and
+# the integrals over ln(1 + z) by hisab's rule in panels that follow E² (R8, R9, R25, rows 26 and 27; ADR 007), whose
+# widths are in the generated src/background_data.cyr. Every function that can fail returns a BRAHMANDA_ERR_* code and
+# writes its value at `out`; on a failure `out` is as it was.
 
 # BRAHMANDA_ERR_NONE for a finite z above −1. Otherwise BRAHMANDA_ERR_NON_FINITE, which names `context`, or
 # BRAHMANDA_ERR_INVALID_STRUCTURE with `reason`: 1.0.1's require_redshift.
@@ -72,27 +72,68 @@ fn _brahmanda_cpt92_den(x: f64, y: f64): f64 {
     return p + 1.5 * x + y * (2.0 + x) / 140.0;    # lit: R20's rearranged denominator
 }
 
-# CPT92's D(z) for CPL dark energy, unnormalized and unchecked, with Ω_m(z) = Ω_m(1 + z)³/E²(z) and
-# Ω_DE(z) = 1 − Ω_m(z).
+# E²(z)'s terms over its matter, the four f64s at `out`: ρ = Ω_r(1 + z)/Ω_m, κ = Ω_k/((1 + z)Ω_m), λ = Ω_DE q/Ω_m with
+# q = ρ_DE(z)/ρ_DE(0)/(1 + z)³, and their sum with the matter's own 1, s = 1/Ω_m(z). They stay in range for every z.
+fn _brahmanda_matter_shares(out, z: f64, c: *BrahmandaCosmology): i64 {
+    var opz: f64 = 1.0 + z;
+    var q: f64 = 0.0;
+    if (c.w0 == -1.0 && c.wa == 0.0) {
+        q = 1.0 / opz / opz / opz;
+    } else {
+        var p: f64 = _brahmanda_powf(opz, 3.0 * (c.w0 + c.wa));
+        var x: f64 = _brahmanda_exp(-3.0 * c.wa * z / opz);
+        q = p * x;
+    }
+    var rad: f64 = c.omega_r * opz / c.omega_m;
+    var curv: f64 = c.omega_k / opz / c.omega_m;
+    var de: f64 = c.omega_lambda * q / c.omega_m;
+    var s: f64 = 1.0 + rad + curv + de;
+    store64(out, load64(&rad));
+    store64(out + 8, load64(&curv));
+    store64(out + 16, load64(&de));
+    store64(out + 24, load64(&s));
+    return 0;
+}
+
+# CPT92's denominator x^(4/7) − y + (1 + x/2)(1 + y/70) over x, for x = Ω_m(z) and y all but matter and curvature,
+# 1 − x − Ω_k(z), from the four f64s at `share`: G = s^(3/7) + 3/2 + κ + (ρ + λ)(2 + 1/s)/140 (R27, ADR 003 row 53).
+# D goes as a/G. Only a closed universe's κ is negative.
 #must_use
-fn _brahmanda_growth_w_unnorm(z: f64, c: *BrahmandaCosmology): f64 {
-    var a: f64 = 1.0 / (1.0 + z);
-    var cube: f64 = _brahmanda_powi(1.0 + z, 3);
-    var e2: f64 = _brahmanda_e2_of_z(z, c);
-    var om_z: f64 = c.omega_m * cube / e2;
-    var ol_z: f64 = 1.0 - om_z;
-    var den: f64 = _brahmanda_cpt92_den(om_z, ol_z);
-    return 2.5 * om_z / den * a;
+fn _brahmanda_growth_den(share): f64 {
+    var rad: f64 = load64(share);
+    var curv: f64 = load64(share + 8);
+    var de: f64 = load64(share + 16);
+    var s: f64 = load64(share + 24);
+    var p: f64 = _brahmanda_powf(s, 3.0 / 7.0);    # lit: R27, 1 − CPT92's 4/7
+    return p + 1.5 + curv + (rad + de) * (2.0 + 1.0 / s) / 140.0;    # lit: R27, the rearranged denominator
 }
 
-# D(z)/D(0) from _brahmanda_growth_w_unnorm, finite.
+# G at z.
+#must_use
+fn _brahmanda_growth_den_at(z: f64, c: *BrahmandaCosmology): f64 {
+    var share: f64[4];
+    _brahmanda_matter_shares(&share, z, c);
+    var g: f64 = _brahmanda_growth_den(&share);
+    return g;
+}
+
+# The growth fit has no value where its denominator is not positive, in a closed universe that all but bounced.
+fn _brahmanda_no_growth(err: *BrahmandaError, context: cstring): i64 {
+    return _brahmanda_computation(err, context, "the growth fit has no value here: its denominator is not positive");
+}
+
+# D(z)/D(0) = G(0)/G(z)/(1 + z), finite.
 fn _brahmanda_growth_w_norm(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
-    var d: f64 = _brahmanda_growth_w_unnorm(z, c);
-    var d0: f64 = _brahmanda_growth_w_unnorm(0.0, c);
-    return brahmanda_ensure_finite(out, d / d0, "growth_factor_w", err);
+    var now: f64 = _brahmanda_growth_den_at(0.0, c);
+    var then: f64 = _brahmanda_growth_den_at(z, c);
+    if (now <= 0.0 || then <= 0.0 || _brahmanda_growth_lasts(z, c) == 0) {
+        return _brahmanda_no_growth(err, "growth_factor_w");
+    }
+    return brahmanda_ensure_finite(out, now / then / (1.0 + z), "growth_factor_w", err);    # lit: R27, a over G
 }
 
-# CPT92's D(a), unnormalized, for a flat cosmology of matter and Ω_Λ: growth_factor's own closure.
+# CPT92's D(a), unnormalized, for a flat cosmology of matter and Ω_Λ: growth_factor's own closure. An infinity where
+# its denominator is not positive.
 #must_use
 fn _brahmanda_growth_flat(zz: f64, omega_m: f64, omega_lambda: f64): f64 {
     var a: f64 = 1.0 / (1.0 + zz);
@@ -100,50 +141,55 @@ fn _brahmanda_growth_flat(zz: f64, omega_m: f64, omega_lambda: f64): f64 {
     var om_z: f64 = omega_m / (omega_m + omega_lambda * a3);
     var ol_z: f64 = omega_lambda * a3 / (omega_m + omega_lambda * a3);
     var den: f64 = _brahmanda_cpt92_den(om_z, ol_z);
+    if (den <= 0.0) { return 1.0 / 0.0; }
     var d: f64 = 2.5 * om_z / den;
     return d * a;
 }
 
 # D(z)/D(0) by Carroll, Press & Turner (1992) for flat ΛCDM: it reads Ω_m and Ω_Λ, and leaves out w₀, w_a, radiation
-# and curvature, which brahmanda_growth_factor_w takes in.
+# and curvature, which brahmanda_growth_factor_w takes in. BRAHMANDA_ERR_COMPUTATION where the fit's denominator is not
+# positive, at z or today, with an Ω_Λ below 0.
 fn brahmanda_growth_factor(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     var e = _brahmanda_require_redshift(z, "growth_factor", "growth_factor: z must be > -1", err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     var d_z: f64 = _brahmanda_growth_flat(z, c.omega_m, c.omega_lambda);
     var d_0: f64 = _brahmanda_growth_flat(0.0, c.omega_m, c.omega_lambda);
+    if (d_z == 1.0 / 0.0 || d_0 == 1.0 / 0.0) { return _brahmanda_no_growth(err, "growth_factor"); }
     return brahmanda_ensure_finite(out, d_z / d_0, "growth_factor", err);
 }
 
-# D(z)/D(0) by CPT92 for CPL dark energy, with Ω_m(z) from the whole E(z). A fit for Ω_m(z) ≳ 0.1; in Planck's far
-# future, below z ≈ −0.5, it makes D fall with time.
+# D(z)/D(0) by CPT92 with the whole E(z): radiation, curvature and CPL dark energy. The fit is for a cosmological
+# constant and Ω_m(z) ≳ 0.1, where it is good to 0.7 %, curved or flat. It does not know w: it is 2 % off at z = 1 for
+# each 0.1 of w₀ + 1, to the wrong side. Nor does it know what radiation does to growth: for Planck it is 0.6 % low at
+# z = 30, 2.3 % at 100 and 22 % at 1100. In Planck's far future, below z ≈ −0.5, it makes D fall with time.
+# BRAHMANDA_ERR_COMPUTATION where its denominator is not positive, in a closed universe that all but bounced.
 fn brahmanda_growth_factor_w(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     var e = _brahmanda_require_redshift(z, "growth_factor_w", "growth_factor_w: z must be > -1", err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     return _brahmanda_growth_w_norm(out, z, c, err);
 }
 
-# f(z) = d ln D/d ln a of brahmanda_growth_factor_w's fit, differentiated (R3). With x = Ω_m(z) and its denominator
-# g(x) (R20), f = 1 + (d ln x/d ln a)(1 − x g′(x)/g(x)), where d ln x/d ln a = (r₄ − k₂ + 3w l₀)/E², r₄ = Ω_r(1 + z)⁴,
-# k₂ = Ω_k(1 + z)², l₀ = Ω_Λ ρ_DE/ρ_DE0: no term cancels in matter domination.
+# f(z) = d ln D/d ln a of brahmanda_growth_factor_w's fit, differentiated (R3, R27), with its limits: 2.4 % below the
+# exact rate for Planck today, and 7 % above for w₀ = −0.9. D goes as a/G, so f = 1 − G′/G, and with ρ′ = −ρ, κ′ = κ and
+# λ′ = −3wλ no term of G′ cancels in matter domination. Like E(z) it is local: beyond a pole of the fit, or a bounce,
+# where D(z)/D(0) is refused, it has a value again. It is refused only where G(z) itself is not positive.
 fn brahmanda_growth_rate(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     var e = _brahmanda_require_redshift(z, "growth_rate", "growth_rate: z must be > -1", err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
-    var opz: f64 = 1.0 + z;
-    var opz2: f64 = opz * opz;
-    var de: f64 = _brahmanda_de_density_ratio(z, c);
-    var r4: f64 = c.omega_r * opz2 * opz2;
-    var m3: f64 = c.omega_m * opz2 * opz;
-    var k2: f64 = c.omega_k * opz2;
-    var l0: f64 = c.omega_lambda * de;
-    var e2: f64 = r4 + m3 + k2 + l0;
-    var w: f64 = c.w0 + c.wa * z / opz;
-    var x: f64 = m3 / e2;
-    var dlnx: f64 = (r4 - k2 + 3.0 * w * l0) / e2;    # lit: R3, d ln Ω_m(z)/d ln a
-    var y: f64 = 1.0 - x;
-    var g: f64 = _brahmanda_cpt92_den(x, y);
-    var p: f64 = _brahmanda_powf(x, -3.0 / 7.0);    # lit: R3, g′(x)
-    var dg: f64 = 4.0 / 7.0 * p + 1.5 - (1.0 + 2.0 * x) / 140.0;    # lit: R3, g′(x)
-    return brahmanda_ensure_finite(out, 1.0 + dlnx * (1.0 - x * dg / g), "growth_rate", err);
+    var share: f64[4];
+    _brahmanda_matter_shares(&share, z, c);
+    var g: f64 = _brahmanda_growth_den(&share);
+    if (g <= 0.0) { return _brahmanda_no_growth(err, "growth_rate"); }    # lit: R27, past G's pole
+    var rad: f64 = share[0];
+    var curv: f64 = share[1];
+    var de: f64 = share[2];
+    var s: f64 = share[3];
+    var w3: f64 = 3.0 * (c.w0 + c.wa * z / (1.0 + z));    # lit: R27, λ′ = −3wλ
+    var bend: f64 = (-rad + curv - w3 * de) / s;
+    var p: f64 = _brahmanda_powf(s, 3.0 / 7.0);    # lit: R27, G's power
+    var steep: f64 = ((rad + w3 * de) * (2.0 + 1.0 / s) + (rad + de) * (bend / s)) / 140.0;    # lit: R27, G′'s y
+    var slope: f64 = 3.0 / 7.0 * p * bend + curv - steep;    # lit: R27, G′
+    return brahmanda_ensure_finite(out, 1.0 - slope / g, "growth_rate", err);
 }
 
 # ── distances and times ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -158,8 +204,8 @@ fn _brahmanda_gl(f, ctx, a: f64, b: f64, panels): f64 {
 }
 
 # a²E²(a) by its terms, the four f64s at `out`: Ω_r/a², Ω_m/a, Ω_k and Ω_DE a² ρ_DE(a)/ρ_DE(1). Between E²'s, whose
-# radiation overflows from z = 1e77 on, and a⁴E²'s, whose dark energy underflows there, these stay in range to
-# z = 1e154.
+# radiation overflows from z = 1e77 on, and a⁴E²'s, whose dark energy underflows there, these stay in range for a from
+# 1e-150 up, but for a w₀ + w_a above 1.
 fn _brahmanda_a2_terms(out, a: f64, c: *BrahmandaCosmology): i64 {
     var de: f64 = a * a;
     if (c.w0 != -1.0 || c.wa != 0.0) {
@@ -208,16 +254,13 @@ fn _brahmanda_log_bend(out, a: f64, c: *BrahmandaCosmology): i64 {
     return 0;
 }
 
-# The width of a march's panel that starts at the scale factor a: `cap`, halved until ln E² bends by no more than
+# `cap`, halved until a logarithm whose |L″| and |L‴| are the two f64s at `bend` bends by no more than
 # _BRAHMANDA_MARCH_BEND over it, and to _BRAHMANDA_MARCH_FLOOR at the narrowest. `stretch` is d ln(1 + z) over the
-# march's own variable there. The rule's error is set by how near E²'s zeros come in the complex plane: a cosmology
-# whose E² dips towards 0 inside the range has a pair of them beside it, and the bend sees them coming.
+# march's own variable.
 #must_use
-fn _brahmanda_march_width(a: f64, stretch: f64, c: *BrahmandaCosmology, cap: f64): f64 {
-    var bend: f64[2];
-    _brahmanda_log_bend(&bend, a, c);
-    var l2: f64 = bend[0];
-    var l3: f64 = bend[1];
+fn _brahmanda_halved(bend, stretch: f64, cap: f64): f64 {
+    var l2: f64 = load64(bend);
+    var l3: f64 = load64(bend + 8);
     var w: f64 = cap;
     var u: f64 = w * stretch;
     while (w > _BRAHMANDA_MARCH_FLOOR
@@ -228,16 +271,177 @@ fn _brahmanda_march_width(a: f64, stretch: f64, c: *BrahmandaCosmology, cap: f64
     return w;
 }
 
+# The width of a march's panel that starts at the scale factor a: `cap`, halved as ln E² bends there. The rule's error
+# is set by how near E²'s zeros come in the complex plane: a cosmology whose E² dips towards 0 inside the range has a
+# pair of them beside it, and the bend sees them coming. Where dark energy crosses the other terms there are zeros
+# π/|slope| away, which the bend does not see until it is among them: so a panel is no wider than _BRAHMANDA_MARCH_STEEP
+# over dark energy's slope either, 3(1 + w) now and its change over the panel, unless dark energy is gone for good
+# (R28). 0 where a term below 0 leaves E² at 0 or less: beside a zero of E² the panels close in until the terms cancel
+# to the last bit, and a bend over 0 says nothing.
+#must_use
+fn _brahmanda_march_width(a: f64, stretch: f64, c: *BrahmandaCosmology, cap: f64): f64 {
+    var bend: f64[2];
+    if (c.omega_k < 0.0 || c.omega_lambda < 0.0) {
+        var t: f64[4];
+        _brahmanda_a2_terms(&t, a, c);
+        var e2: f64 = t[0] + t[1] + t[2] + t[3];
+        if (e2 <= 0.0) { return 0.0; }
+    }
+    _brahmanda_log_bend(&bend, a, c);
+    var w: f64 = _brahmanda_halved(&bend, stretch, cap);
+    if (c.w0 == -1.0 && c.wa == 0.0) { return w; }
+    var last: f64 = 3.0 * (1.0 + c.w0 + c.wa);
+    var d2: f64 = 3.0 * c.wa * a;
+    var now: f64 = last - d2;
+    if (now <= 0.0 && last <= 0.0) {
+        var term: f64[4];
+        _brahmanda_a2_terms(&term, a, c);
+        var r4: f64 = term[0];
+        var m3: f64 = term[1];
+        var k2: f64 = term[2];
+        var l0: f64 = term[3];
+        if (l0 <= _BRAHMANDA_MARCH_GONE * (r4 + m3 + k2)) { return w; }
+    }
+    var slope: f64 = f64_abs(now);
+    var turn: f64 = f64_abs(d2);
+    var u: f64 = w * stretch;
+    while (w > _BRAHMANDA_MARCH_FLOOR && u * (slope + turn * u) > _BRAHMANDA_MARCH_STEEP) {
+        w = w * 0.5;
+        u = w * stretch;
+    }
+    return w;
+}
+
+# |L″| and |L‴| at z, the two f64s at `out`, for L = ln|G| as a function of ln(1 + z), G the growth fit's denominator
+# (R27): large near a complex zero of G, where D has a pole. ρ, κ and λ go as (1 + z)¹, (1 + z)⁻¹ and dark energy's own,
+# whose logarithm has the slope 3w(z). p1 to p3 and i1 to i3 are the derivatives of s^(3/7) and 1/s over themselves, m1
+# to m3 those of ρ + λ, and v1 to v3 those of (ρ + λ)/s.
+fn _brahmanda_growth_bend(out, z: f64, c: *BrahmandaCosmology): i64 {
+    var share: f64[4];
+    _brahmanda_matter_shares(&share, z, c);
+    var rad: f64 = share[0];
+    var curv: f64 = share[1];
+    var de: f64 = share[2];
+    var s: f64 = share[3];
+    var a: f64 = 1.0 / (1.0 + z);
+    var d2: f64 = 3.0 * c.wa * a;
+    var d1: f64 = 3.0 * (c.w0 + c.wa) - d2;
+    var e2: f64 = d1 * d1 + d2;
+    var e3: f64 = d1 * d1 * d1 + 3.0 * d1 * d2 - d2;
+    var r1: f64 = (rad - curv + d1 * de) / s;
+    var r2: f64 = (rad + curv + e2 * de) / s;
+    var r3: f64 = (rad - curv + e3 * de) / s;
+    var p: f64 = _brahmanda_powf(s, 3.0 / 7.0);
+    var i1: f64 = -r1;
+    var i2: f64 = 2.0 * r1 * r1 - r2;
+    var i3: f64 = 6.0 * r1 * r2 - r3 - 6.0 * r1 * r1 * r1;
+    var p1: f64 = 3.0 / 7.0 * r1;
+    var p2: f64 = 3.0 / 7.0 * (r2 - 4.0 / 7.0 * r1 * r1);
+    var p3: f64 = 3.0 / 7.0 * (r3 - 12.0 / 7.0 * r1 * r2 + 44.0 / 49.0 * r1 * r1 * r1);    # lit: R27, s^(3/7)'s third
+    var m0: f64 = rad + de;
+    var m1: f64 = rad + d1 * de;
+    var m2: f64 = rad + e2 * de;
+    var m3: f64 = rad + e3 * de;
+    var v1: f64 = (m1 + m0 * i1) / s;
+    var v2: f64 = (m2 + 2.0 * m1 * i1 + m0 * i2) / s;
+    var v3: f64 = (m3 + 3.0 * m2 * i1 + 3.0 * m1 * i2 + m0 * i3) / s;
+    var g: f64 = _brahmanda_growth_den(&share);
+    var g1: f64 = (p * p1 - curv + (2.0 * m1 + v1) / 140.0) / g;    # lit: R27, G′
+    var g2: f64 = (p * p2 + curv + (2.0 * m2 + v2) / 140.0) / g;    # lit: R27, G″
+    var g3: f64 = (p * p3 - curv + (2.0 * m3 + v3) / 140.0) / g;    # lit: R27, G‴
+    var second: f64 = f64_abs(g2 - g1 * g1);
+    var third: f64 = f64_abs(g3 - 3.0 * g1 * g2 + 2.0 * g1 * g1 * g1);
+    store64(out, load64(&second));
+    store64(out + 8, load64(&third));
+    return 0;
+}
+
+# 1 where E² and the growth fit's G are above 0 at z, which without curvature or dark energy below 0 they always are.
+#must_use
+fn _brahmanda_grows(z: f64, c: *BrahmandaCosmology): i64 {
+    if (c.omega_k >= 0.0 && c.omega_lambda >= 0.0) { return 1; }
+    var share: f64[4];
+    _brahmanda_matter_shares(&share, z, c);
+    var g: f64 = _brahmanda_growth_den(&share);
+    if (share[3] <= 0.0 || g <= 0.0) { return 0; }
+    return 1;
+}
+
+# 1 where E² and the growth fit's G stay positive all the way from 0 to z. Where one does not, D(z)/D(0) has gone
+# through a pole, or a universe that was never there, and means nothing though both ends may look well. They do where
+# dark energy's density is not negative and κ, which is largest at the lowest z, is above −1: then s > 0, and G > ½.
+# Elsewhere this looks along the way at the steps of Limber's march, which close in on a zero of either and do not pass
+# it.
+#must_use
+fn _brahmanda_growth_lasts(z: f64, c: *BrahmandaCosmology): i64 {
+    var low: f64 = 1.0 + _brahmanda_min(z, 0.0);
+    if (c.omega_lambda >= 0.0 && c.omega_k / low / c.omega_m > -1.0) { return 1; }
+    var end: f64 = _brahmanda_log1p(z);
+    var way: f64 = f64_abs(end);
+    var bend: f64[2];
+    var t: f64 = 0.0;
+    var panels = 0;
+    while (panels < _BRAHMANDA_MARCH_PANELS) {
+        var u: f64 = t;
+        if (end < 0.0) { u = -t; }
+        var zz: f64 = _brahmanda_expm1(u);
+        if (_brahmanda_grows(zz, c) == 0) { return 0; }
+        if (t >= way) { return 1; }
+        var shrink: f64 = _brahmanda_exp(-u);
+        var w: f64 = _brahmanda_march_width(shrink, 1.0, c, _BRAHMANDA_MARCH_CAP);
+        if (w <= 0.0) { return 0; }
+        _brahmanda_growth_bend(&bend, zz, c);
+        var v: f64 = _brahmanda_halved(&bend, 1.0, _BRAHMANDA_MARCH_CAP);
+        t = _brahmanda_min(t + _brahmanda_min(w, v), way);
+        panels = panels + 1;
+    }
+    return 0;
+}
+
+# 1 where ∫ dt/E from the scale factor a down is no more than about twice 1/E(a): where matter, radiation and curvature
+# have more than dark energy, since theirs rises as (1 + z)² at the least; and where dark energy's rises, and goes on
+# rising, by a slope of 1 or more. 0 where dark energy has the most and is to fall again, as from w₀ + w_a < −2/3 with
+# w_a < 0; and where its density is negative, unless the terms that rise as fast as it, or faster, have more: otherwise
+# E² has a zero ahead, and the universe no beginning.
+#must_use
+fn _brahmanda_settled(a: f64, c: *BrahmandaCosmology): i64 {
+    var term: f64[4];
+    _brahmanda_a2_terms(&term, a, c);
+    var r4: f64 = term[0];
+    var m3: f64 = term[1];
+    var k2: f64 = term[2];
+    var l0: f64 = term[3];
+    var last: f64 = 3.0 * (1.0 + c.w0 + c.wa);
+    var now: f64 = last - 3.0 * c.wa * a;
+    if (l0 < 0.0) {
+        var steep: f64 = _brahmanda_max(last, now);
+        var hold: f64 = 0.0;
+        if (steep <= 4.0) { hold = r4; }
+        if (steep <= 3.0) { hold = hold + m3; }
+        if (steep <= 2.0) { hold = hold + k2; }
+        if (-l0 < hold) { return 1; }
+        return 0;
+    }
+    if (l0 <= r4 + m3 + k2) { return 1; }
+    if (last >= 1.0 && now >= 1.0) { return 1; }
+    return 0;
+}
+
 # ∫₀^end f(ctx, t) dt over t = ln((1 + z′)/(1 + z)), from the scale factor a0 = 1/(1 + z) down, for an f made of 1/E
-# (R25). hisab's rule marches up from t = 0 in panels as wide as _brahmanda_march_width allows, and ends at `end`, which
-# may be infinite, at a panel that does not change the sum, or at a sum that is not finite.
+# (R25). hisab's rule marches up from t = 0 in panels as wide as _brahmanda_march_width allows, and ends at `end`, or at
+# a sum that is not finite; and with an infinite `end`, at a panel that does not change the sum, and whose mean f, were
+# the panel not a narrow one, would not either, once what is left is no more than about twice f there. Inside a finite
+# range f may fall and come back: w₀ = 80, w_a = −130. A NaN where E² is 0 or less at a panel's start, and for a range
+# of more than _BRAHMANDA_MARCH_PANELS panels, as of a w₀ or w_a of many thousands.
 #must_use
 fn _brahmanda_march(f, ctx, a0: f64, c: *BrahmandaCosmology, end: f64, cap: f64): f64 {
     var total: f64 = 0.0;
     var t: f64 = 0.0;
-    while (1 == 1) {
+    var panels = 0;
+    while (panels < _BRAHMANDA_MARCH_PANELS) {
         var shrink: f64 = _brahmanda_exp(-t);
         var w: f64 = _brahmanda_march_width(a0 * shrink, 1.0, c, cap);
+        if (w <= 0.0) { return 0.0 / 0.0; }
         var hi: f64 = end;
         var last = 1;
         if (w < end - t) {
@@ -246,11 +450,16 @@ fn _brahmanda_march(f, ctx, a0: f64, c: *BrahmandaCosmology, end: f64, cap: f64)
         }
         var piece: f64 = _brahmanda_gl(f, ctx, t, hi, 1);
         var grown: f64 = total + piece;
-        if (last == 1 || grown == total || _brahmanda_is_finite(grown) == 0) { return grown; }
+        if (last == 1 || _brahmanda_is_finite(grown) == 0) { return grown; }
+        if (grown == total && grown + piece / w == grown && _brahmanda_is_finite(end) == 0) {
+            shrink = _brahmanda_exp(-hi);
+            if (_brahmanda_settled(a0 * shrink, c) == 1) { return grown; }
+        }
         total = grown;
         t = hi;
+        panels = panels + 1;
     }
-    return total;
+    return 0.0 / 0.0;
 }
 
 # (1 + z)/E(z) at u = ln(1 + z): the comoving distance's integrand.
@@ -261,12 +470,35 @@ fn _brahmanda_distance_integrand(c: *BrahmandaCosmology, u: f64): f64 {
     return (1.0 + zz) / f64_sqrt(e2);
 }
 
-# χ(z) in units of c/H₀, by the march.
+# 1 where E²(z) is positive. Otherwise the universe bounced, and never was at z.
+#must_use
+fn _brahmanda_reaches(z: f64, c: *BrahmandaCosmology): i64 {
+    var e2: f64 = _brahmanda_e2_of_z(z, c);
+    if (e2 > 0.0) { return 1; }
+    return 0;
+}
+
+# χ(z) in units of c/H₀, by the march; a NaN for a z the universe never was at, and for one above 1.3e154, whose square
+# is past an f64.
 #must_use
 fn _brahmanda_distance_integral(z: f64, c: *BrahmandaCosmology): f64 {
+    if (_brahmanda_reaches(z, c) == 0) { return 0.0 / 0.0; }
     var u: f64 = _brahmanda_log1p(z);
     var integral: f64 = _brahmanda_march(&_brahmanda_distance_integrand, c, 1.0, c, u, _BRAHMANDA_MARCH_CAP);
     return integral;
+}
+
+# 1 where the universe is ever at z: E² is positive all the way from today, which only curvature or dark energy below 0
+# can end. A time or a count of stars from z up does not see a stretch below it.
+#must_use
+fn _brahmanda_ever(z: f64, c: *BrahmandaCosmology): i64 {
+    if (c.omega_k >= 0.0 && c.omega_lambda >= 0.0) { return 1; }
+    var p: BrahmandaAgeFrom;
+    p.a0 = 1.0;
+    p.c = c;
+    var u: f64 = _brahmanda_log1p(z);
+    var way: f64 = _brahmanda_march(&_brahmanda_age_integrand, &p, 1.0, c, u, _BRAHMANDA_MARCH_CAP);
+    return _brahmanda_is_finite(way);
 }
 
 # χ(z) in Mpc, not h⁻¹ Mpc: (c/H₀) ∫ (1 + z′)/E du over u = ln(1 + z′) from 0 to ln(1 + z), by the march.
@@ -314,7 +546,8 @@ fn brahmanda_angular_diameter_distance(out, z: f64, c: *BrahmandaCosmology, err:
     return brahmanda_ensure_finite(out, chi / (1.0 + z), "angular_diameter_distance", err);
 }
 
-# dV/(dz dΩ) = (c/H₀) χ²(z)/E(z) in Mpc³ per steradian.
+# dV/(dz dΩ) = (c/H₀) χ²(z)/E(z) in Mpc³ per steradian, for a flat universe: a curved one's has its transverse distance
+# in place of χ, 10 % more at z = 1 for Ω_m = 0.3 and Ω_k = 0.7.
 fn brahmanda_comoving_volume_element(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     var e = brahmanda_require_finite(z, "comoving_volume_element", err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
@@ -351,8 +584,11 @@ fn brahmanda_lookback_time(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaE
         store64(out, 0);
         return BRAHMANDA_ERR_NONE;
     }
-    var u: f64 = _brahmanda_log1p(z);
-    var integral: f64 = _brahmanda_march(&_brahmanda_lookback_integrand, c, 1.0, c, u, _BRAHMANDA_MARCH_CAP);
+    var integral: f64 = 0.0 / 0.0;
+    if (_brahmanda_reaches(z, c) == 1) {
+        var u: f64 = _brahmanda_log1p(z);
+        integral = _brahmanda_march(&_brahmanda_lookback_integrand, c, 1.0, c, u, _BRAHMANDA_MARCH_CAP);
+    }
     return brahmanda_ensure_finite(out, integral / (c.h0_si * _BRAHMANDA_GYR_S), "lookback_time", err);
 }
 
@@ -378,7 +614,8 @@ fn _brahmanda_age_integrand(p: *BrahmandaAgeFrom, t: f64): f64 {
 # The age at z in Gyr: (1/H₀) ∫ dt/E over t = ln((1 + z′)/(1 + z)) from 0 to infinity, by the march; about 13.8 Gyr at
 # Planck's z = 0. Dark energy alone may fade as slowly as one likes: by t = _BRAHMANDA_END_OF_ALONE it is a power of a
 # to the last bit, and the rest of the integral is the integrand there over 3(1 + w₀ + w_a)/2. With w₀ + w_a ≤ −1 it is
-# infinitely old, and refused.
+# infinitely old, and refused. So is a z of 1e140 or so and more: √(a²E²) starts between 2^-448 and 2^459, for its terms
+# to stay in an f64's range all the way.
 fn brahmanda_age_of_universe(out, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING
     _brahmanda_span(SK_TRACE, "brahmanda::power_spectrum::age_of_universe");
@@ -392,9 +629,18 @@ fn brahmanda_age_of_universe(out, z: f64, c: *BrahmandaCosmology, err: *Brahmand
     if (alone == 1 && c.w0 + c.wa <= -1.0) {
         return _brahmanda_invalid_structure(err, "age_of_universe: infinite without matter, radiation or curvature");
     }
+    if (_brahmanda_ever(z, c) == 0) {
+        return _brahmanda_computation(err, "age_of_universe", "the universe is never at this redshift");
+    }
     var p: BrahmandaAgeFrom;
     p.a0 = 1.0 / (1.0 + z);
     p.c = c;
+    var first: f64 = _brahmanda_age_integrand(&p, 0.0);
+    var most: f64 = _brahmanda_powi(2.0, 448);
+    var least: f64 = _brahmanda_powi(2.0, -459);
+    if (first >= most || first <= least) {
+        return _brahmanda_computation(err, "age_of_universe", "E(z) is too large or too small to integrate from");
+    }
     var end: f64 = 1.0 / 0.0;
     if (alone == 1) { end = _BRAHMANDA_END_OF_ALONE; }
     var integral: f64 = _brahmanda_march(&_brahmanda_age_integrand, &p, p.a0, c, end, _BRAHMANDA_MARCH_CAP);

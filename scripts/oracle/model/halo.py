@@ -24,9 +24,13 @@ TINKER_DELTA, LOG_M_HALO_MAX = 200.0, 16.0
 
 NFW_SERIES_BELOW = 0.5          # R1 (P4)
 NFW_TERMS = 34                  # y < 1/3 there: (1/3)^34/36 < 2^-55
-SCHECHTER_WIDTH = 0.75          # R11: the widest panel over u = ln x below x = 1 (P4)
-SCHECHTER_X_WIDTH = 3.0         # and over x itself above (P4)
-SCHECHTER_NATS = 50.0           # x runs this far past max(x_min, 1, α + 1) (P4)
+SCHECHTER_WIDTH = 0.75          # R11: the widest panel over ln x (P4)
+SCHECHTER_FOLDS = 8.0           # R33: and the most e-folds the integrand may change by over one
+SCHECHTER_NONE = 800.0          # past the peak, an integrand e^(−800) and less is a count of 0
+SCHECHTER_FULL = 712.0          # and a peak of e^712 one past an f64
+SCHECHTER_PANELS = 4096
+SCHECHTER_LEAST = 2.0 ** -1000  # the least M*/M*₀ the march starts from: e^t overflows short of the peak below some 1e-307
+SCHECHTER_START = 64.0          # e-folds below the peak, before it, where the march starts at the earliest
 SHAM_FOLDS = 10.0               # R24: a panel of n(>M)'s march is this many e-folds of the mass function's own decay, (M4,
 SHAM_CAP = 2.0                  # and no wider than this in ln M                       scripts/probes/m4_sham.py)
 
@@ -118,13 +122,15 @@ def halo_properties(m, c):
     N.require_finite(m, "HaloProperties::from_mass")
     r_vir = virial_radius(m, c)
     conc = concentration_dutton_maccio(m, c)
-    return m, r_vir, N.div(r_vir, conc), conc
+    return m, r_vir, N.ensure_finite(N.div(r_vir, conc), "HaloProperties::from_mass"), conc
 
 
 def lagrangian_radius(m, c):
     N.require_finite(m, "lagrangian_radius")
     if m <= 0.0:
         raise N.invalid_structure("lagrangian_radius: mass must be positive")
+    if c.omega_m == 0.0:
+        raise N.invalid_structure("lagrangian_radius: omega_m must be positive")
     m_kg = m * M_SUN
     rho_m = c.omega_m * c.rho_crit
     r_m = N.cbrt(N.div(3.0 * m_kg, 4.0 * PI * rho_m))
@@ -220,6 +226,8 @@ def mass_accretion_wechsler(m0, z, alpha):
         N.require_finite(v, "mass_accretion_wechsler")
     if m0 <= 0.0:
         raise N.invalid_structure("mass_accretion_wechsler: mass must be positive")
+    if z <= -1.0:
+        raise N.invalid_structure("mass_accretion_wechsler: z must be > -1")
     if alpha <= 0.0:
         raise N.invalid_structure("mass_accretion_wechsler: alpha must be positive")
     return N.ensure_finite(m0 * N.exp(-alpha * z), "mass_accretion_wechsler")
@@ -237,46 +245,78 @@ def mass_accretion_mcbride(m0, z, beta, gamma):
         N.require_finite(v, "mass_accretion_mcbride")
     if m0 <= 0.0:
         raise N.invalid_structure("mass_accretion_mcbride: mass must be positive")
-    if gamma <= 0.0:
-        raise N.invalid_structure("mass_accretion_mcbride: gamma must be positive")
+    if z <= -1.0:
+        raise N.invalid_structure("mass_accretion_mcbride: z must be > -1")
+    if gamma < 0.0:
+        raise N.invalid_structure("mass_accretion_mcbride: gamma must be non-negative")
     return N.ensure_finite(m0 * N.powf(1.0 + z, beta) * N.exp(-gamma * z), "mass_accretion_mcbride")
 
 
-def schechter_smf(log_m, log_m0, phi_star, alpha):
+def schechter_smf(log_m, log_m0, phi_star, alpha, old=False):
+    """φ = ln 10 φ* x^(α+1) e^(−x), its root squared: apart, as in 1.0.1, one factor leaves an f64 where φ does not (R33)."""
     for v in (log_m, log_m0, phi_star, alpha):
         N.require_finite(v, "schechter_smf")
     if phi_star <= 0.0:
         raise N.invalid_structure("schechter_smf: phi_star must be positive")
-    x = N.powf(10.0, log_m - log_m0)
-    phi = LN_10 * phi_star * N.powf(x, alpha + 1.0) * N.exp(-x)
-    return N.ensure_finite(phi, "schechter_smf")
+    dex = log_m - log_m0
+    x = N.powf(10.0, dex)
+    if old:
+        return N.ensure_finite(LN_10 * phi_star * N.powf(x, alpha + 1.0) * N.exp(-x), "schechter_smf")
+    half = N.exp(0.5 * ((alpha + 1.0) * dex * LN_10 - x))
+    return N.ensure_finite(LN_10 * phi_star * half * half, "schechter_smf")
 
 
 def schechter_cumulative(log_min, log_m0, phi_star, alpha, old=False):
-    """n(>M*) = ∫ φ d log M from log M*_min up. R11: the whole integral, φ* ∫_x_min^∞ x^α e^(−x) dx, by hisab's rule: over
-    u = ln x below x = 1, where x^(α+1) e^(−x) is smooth in u, then over x itself to max(x_min, 1, α + 1) + SCHECHTER_NATS,
-    where it has fallen e^-50 below its start. 1.0.1 used 200 Simpson panels over log M up to log M*₀ + 4: 7 % off at
-    log M* = 13."""
+    """n(>M*) = ∫ φ d log M from log M*_min up. R11: the whole integral, φ* ∫_x_min^∞ x^α e^(−x) dx, as φ* ∫ x^(α+1) e^(−x) dt over
+    x = r e^t, where the integrand has no singularity, by hisab's rule in panels that march up from x_min. r is the greater of x_min and the
+    integrand's peak, α + 1, and the integrand is taken over its value there, whose root is multiplied in twice at the end: so no factor
+    leaves an f64 alone, and no exponent is large where the integral is. Each panel is as wide as leaves the integrand's logarithm, whose
+    slope is α + 1 − x, a change of SCHECHTER_FOLDS at most, and no wider than SCHECHTER_WIDTH; they end, past the peak, at one that adds
+    nothing (R33). Short of the peak they start SCHECHTER_START e-folds below it at the earliest: the integral there is less than e^(−64)
+    of the whole. 1.0.1 used 200 Simpson panels over log M up to log M*₀ + 4: 7 % off at log M* = 13."""
     N.require_finite(log_min, "schechter_cumulative")
     N.require_finite(log_m0, "schechter_cumulative")
-    log_max = log_m0 + 4.0
-    if log_min >= log_max:
-        return 0.0
     if old:
         from .background import simpson
-        n = simpson(lambda lm: schechter_smf(lm, log_m0, phi_star, alpha), log_min, log_max, 200)
+        log_max = log_m0 + 4.0
+        if log_min >= log_max:
+            return 0.0
+        n = simpson(lambda lm: schechter_smf(lm, log_m0, phi_star, alpha, True), log_min, log_max, 200)
         return N.ensure_finite(n, "schechter_cumulative")
-    schechter_smf(log_min, log_m0, phi_star, alpha)             # its checks, in its order
-    x_min = N.powf(10.0, log_min - log_m0)
+    N.require_finite(phi_star, "schechter_cumulative")
+    N.require_finite(alpha, "schechter_cumulative")
+    if phi_star <= 0.0:
+        raise N.invalid_structure("schechter_cumulative: phi_star must be positive")
+    dex = log_min - log_m0
+    x_min = N.powf(10.0, dex)
+    top = alpha + 1.0
+    ln_x = dex * LN_10
+    if x_min >= top:
+        t, ref, ln_ref_value = 0.0, x_min, top * ln_x - x_min
+        if ln_ref_value < -SCHECHTER_NONE:
+            return 0.0
+    else:
+        ln_top = N.ln(top)
+        t, ref, ln_ref_value = N.max_(ln_x - ln_top, -1.0 - SCHECHTER_START / top), top, top * (ln_top - 1.0)
+        if ln_ref_value > SCHECHTER_FULL:
+            raise N.computation("schechter_cumulative", "the count is past an f64")
+    if ref * N.exp(t) < SCHECHTER_LEAST:
+        raise N.computation("schechter_cumulative", "M*/M*₀ is too small to integrate from")
+    half = N.exp(0.5 * ln_ref_value)
+
+    def f(t):
+        return N.exp(top * t - ref * N.exp_m1(t))
     total = 0.0
-    if x_min < 1.0:
-        u_lo = N.ln(x_min)
-        total = gauss_legendre(lambda u: N.powf(N.exp(u), alpha + 1.0) * N.exp(-N.exp(u)), u_lo, 0.0,
-                               MP._panels(-u_lo, SCHECHTER_WIDTH))
-    x_lo = N.max_(x_min, 1.0)
-    x_hi = N.max_(x_lo, alpha + 1.0) + SCHECHTER_NATS
-    total += gauss_legendre(lambda x: N.powf(x, alpha) * N.exp(-x), x_lo, x_hi, MP._panels(x_hi - x_lo, SCHECHTER_X_WIDTH))
-    return N.ensure_finite(phi_star * total, "schechter_cumulative")
+    for _ in range(SCHECHTER_PANELS):
+        x = ref * N.exp(t)
+        w = SCHECHTER_WIDTH
+        while w > 0.0 and w * (abs(top - x) + x * w) > SCHECHTER_FOLDS:
+            w *= 0.5
+        new = total + gauss_legendre(f, t, t + w, 1)
+        if (new == total and x >= top) or not math.isfinite(new):
+            return N.ensure_finite(phi_star * half * new * half, "schechter_cumulative")
+        total, t = new, t + w
+    return N.ensure_finite(N.NAN, "schechter_cumulative")
 
 
 def n_halo_101(log_m_h, z, c):
@@ -323,6 +363,8 @@ def sham_stellar_mass(m_halo, z, log_m0, phi_star, alpha, c, old=False):
     lo, hi = 6.0, log_m0 + 3.0
     if schechter_cumulative(lo, log_m0, phi_star, alpha, old) < n_halo:
         raise N.computation("sham_stellar_mass", "halo abundance exceeds n_gal(>10^6 M_sun); outside the search range")
+    if not old and schechter_cumulative(hi, log_m0, phi_star, alpha) > n_halo:       # ADR 003 row 65
+        raise N.computation("sham_stellar_mass", "halo abundance is below n_gal(>10^3 M*_0); outside the search range")
     for _ in range(60):
         mid = 0.5 * (lo + hi)
         if schechter_cumulative(mid, log_m0, phi_star, alpha, old) > n_halo:

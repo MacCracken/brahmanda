@@ -3,11 +3,14 @@ them (R4, R12, R23; ADR 007).
 
     python3 -I -B scripts/probes/m6_meshes.py [--workers 6]          # about a minute
 
-- limber: ∫ P/χ² dχ over s = ln(z_max/z), by the march and at other caps, and by P4's graded mesh over t = √(z/z_max). Two sets of
-  cosmologies from the truth gate's samplers: its usual draws, those of n_s above 2.8 on their own (the integral diverges at 3), and ones tuned to loiter, whose E² nears 0 inside
-  the range. "no pole" leaves the growth fit's pole out of the bend. Held to a march of far finer panels.
+- limber: ∫ P/χ² dχ over s = ln(z_max/z), by the march and at other caps, and by P4's graded mesh over t = √(z/z_max). Four sets of
+  cosmologies: the truth gate's usual draws; those of n_s above 2.8 on their own (the integral diverges at 3); ones tuned to loiter,
+  whose E² nears 0 inside the range; and ones whose growth fit's denominator G comes down to 0.05 or 0.005 there. "no growth" leaves
+  ln G's bend out of the panels' width. Held to a march of far finer panels.
 - moments: S₀, S₁ and S₂ at radii of the search's range, at several panel widths. Held to panels of 1/8 up to kR = 9.
-- isw: the closed form, and P4's integral of Φ′, against the exact mathematics.
+- isw: the closed form, and P4's integral of Φ′, against the exact mathematics. Radiation gives Φ a turning point, and beside it the difference
+  passes through 0, where the last places of the redshifts are most of it: a rule's large errors there are not all its own, and
+  truth_check.py, which allows for that, is the measure of the closed form.
 
 A difference is in units of 2^-53, relative; for a loitering cosmology times the least share that E² has of its terms, since a rounding of
 a term is 1/share of E². The first two run on glibc's functions, which are fast: the rules alone are measured.
@@ -45,14 +48,19 @@ def share(z, c):
     return best
 
 
+def growth(z, c):
+    """a over the growth fit's denominator, to a constant."""
+    return 1.0 / (1.0 + z) / MB.growth_den(*MB.matter_shares(z, c))
+
+
 def limber_f(l, z_max, c):
     """C_l's integrand over s, with A_s and the constants left out; an ArithmeticError at the growth fit's pole."""
-    tf, g0 = MP.EhNoWiggle(c.omega_m, c.omega_b, c.h, c.t_cmb), MB.growth_w_unnorm(0.0, c)
+    tf, g0 = MP.EhNoWiggle(c.omega_m, c.omega_b, c.h, c.t_cmb), growth(0.0, c)
 
     def f(s):
         z = z_max * math.exp(-s)
         chi = MB.comoving_distance(z, c)
-        d = MB.growth_w_unnorm(z, c) / g0
+        d = growth(z, c) / g0
         if d < 0.0:
             raise ArithmeticError("pole")
         k = (l + 0.5) / chi / c.h
@@ -62,20 +70,19 @@ def limber_f(l, z_max, c):
     return f
 
 
-def limber_march(f, z_max, c, cap, bend=0.5, floor=2.0 ** -12, pole_share=MP.POLE_SHARE):
-    """(the sum, its panels) by the march's rule."""
-    fields = list(c)
-    fields[1] = c.omega_m * pole_share
-    near, old = type(c)(*fields), (MB.MARCH_BEND, MB.MARCH_FLOOR)
+def limber_march(f, z_max, c, cap, bend=0.5, floor=MB.MARCH_FLOOR, growths=True):
+    """(the sum, its panels) by the march's rule, or by the distances' alone, without the growth fit's bend."""
+    old = MB.MARCH_BEND, MB.MARCH_FLOOR
     total, s, n = 0.0, 0.0, 0
     while True:
         z = z_max * math.exp(-s)
         a = 1.0 / (1.0 + z)
         MB.MARCH_BEND, MB.MARCH_FLOOR = bend, floor
-        w = MB.march_width(a, z * a, near, cap)
+        w = MB.march_width(a, z * a, c, cap)
+        w = min(w, MB.halved(*MB.growth_bend(z, c), z * a, cap)) if growths else w
         MB.MARCH_BEND, MB.MARCH_FLOOR = old
         new, n = total + gauss_legendre(f, s, s + w, 1), n + 1
-        if new == total or not math.isfinite(new):
+        if (new == total and z < MP.LIMBER_NEAR) or not math.isfinite(new) or n == MB.MARCH_PANELS:
             return new, n
         total, s = new, s + w
 
@@ -92,7 +99,7 @@ def limber_graded(f):
 def limber_rows(seed):
     N.use("libm")
     r, out = random.Random(seed), []
-    for kind, count in (("drawn", 5), ("loitering", 5), ("peaking at 200", 1), ("peaking at 221", 1)):
+    for kind, count in (("drawn", 5), ("loitering", 5), ("grazing 0.05", 1), ("grazing 0.005", 1)):
         for _ in range(count):
             l = r.choice((1, 10, 100, r.randint(2, 2000)))
             if kind == "drawn":
@@ -101,9 +108,9 @@ def limber_rows(seed):
             elif kind == "loitering":
                 z, *f = C.loitering(r)
                 f[2] = 0.1 * f[1]
-            else:                                                                   # Ω_m(z) short of the growth fit's pole
-                z, f = C.peaked(C.lg(r, 0.03, 0.5), float(kind.split()[-1]))
-                z *= 2.0
+            else:                                                                   # the growth fit's denominator nearly 0
+                z, f = C.grazing(C.lg(r, 0.005, 0.04), float(kind.split()[-1]))
+                z = 2.0 * z + 0.1
             c = MC.Cosmology(*f)
             name = "drawn, n_s > 2.8" if kind == "drawn" and c.n_s > 2.8 else kind
             try:
@@ -111,7 +118,7 @@ def limber_rows(seed):
                 g = limber_f(l, z, c)
                 ref, _ = limber_march(g, z, c, 0.25, 0.03, 2.0 ** -18)
                 got = {k: limber_march(g, z, c, cap) for k, cap in CAPS.items()}
-                got["no pole"] = limber_march(g, z, c, 0.75, pole_share=1.0)
+                got["no growth"] = limber_march(g, z, c, 0.75, growths=False)
                 got["P4's mesh"] = (limber_graded(g), 57)
             except ArithmeticError as e:
                 out.append(("limber", f"{name}: {'pole' if str(e) == 'pole' else 'overflow'}", "", 0.0, 0))
@@ -154,11 +161,11 @@ def isw_rows(seed):
 
     def integral(a, b, c):
         """P4's: −2∫ Φ′ dz over ln(1 + z), Φ′ = Φ(1 − f)/(1 + z), in panels no wider than 0.75."""
-        g0, lo, hi = MB.growth_w_unnorm(0.0, c), N.ln_1p(a), N.ln_1p(b)
+        g0, lo, hi = growth(0.0, c), N.ln_1p(a), N.ln_1p(b)
 
         def f(u):
             z = N.exp_m1(u)
-            return (1.0 + z) * MB.growth_w_unnorm(z, c) / g0 * (1.0 - MB.growth_rate(z, c))
+            return (1.0 + z) * growth(z, c) / g0 * (1.0 - MB.growth_rate(z, c))
         return -2.0 * gauss_legendre(f, lo, hi, max(1, math.ceil((hi - lo) / 0.75)))
     for kind, sample, count in (("drawn", {c.name: c for c in C.CASES}["background.integrated_sachs_wolfe"].sample, 12),
                                 ("loitering", C.isw_loitering, 6)):
@@ -172,7 +179,9 @@ def isw_rows(seed):
                     try:
                         v = g(a, b, c)
                         e = abs(float((T.Real(v) - want) / want)) * UNIT * low if math.isfinite(v) else math.inf
-                    except (N.BrahmandaError, ArithmeticError):
+                    except N.BrahmandaError:                         # past the growth fit's pole: refused
+                        continue
+                    except ArithmeticError:
                         e = math.inf
                     out.append(("isw", kind, rule, e, 0))
     return out

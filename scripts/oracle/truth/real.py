@@ -245,10 +245,6 @@ def cross(a, b):
     return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 
 
-def norm(a):
-    return sqrt(dot(a, a))
-
-
 def ulp(x):
     """The spacing of binary64 at a float's magnitude."""
     return math.ulp(x) if math.isfinite(x) else math.inf

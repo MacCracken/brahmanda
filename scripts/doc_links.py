@@ -1,9 +1,9 @@
-"""Every relative link in the documentation names a file that exists, and every name of brahmanda's that a reader is told to use is
+"""Every relative link in the documentation names a file that exists, and a heading of it where it names one; and every name of brahmanda's that a reader is told to use is
 one the library has.
 
     python3 -I -B scripts/doc_links.py .
 
-Reads the Markdown files at the root and under docs/ and scripts/; links to other sites and to headings are not followed. The
+Reads the Markdown files at the root and under docs/ and scripts/; links to other sites are not followed. The
 names are those in the README and the guides, read against src/ and the names the surface gate will ask for. rust-old/ is
 not read. (falak 2.0.1's script.)
 """
@@ -16,12 +16,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import surface_parity  # noqa: E402
 
 
+def slugs(text):
+    """The names GitHub gives a Markdown text's headings: in lower case, without punctuation, a hyphen for a space, and −1, −2, … for the
+    next of the same name."""
+    text = re.sub(r"^```.*?^```", "", text, flags=re.M | re.S)
+    out = {}
+    for h in re.findall(r"^#+ +(.+?) *$", text, re.M):
+        s = re.sub(r"[^\w\- ]", "", re.sub(r"\[(.+?)\]\(.*?\)", r"\1", h).lower()).replace(" ", "-")
+        out[s] = out.get(s, -1) + 1
+    return {s if k == 0 else f"{s}-{k}" for s, n in out.items() for k in range(n + 1)}
+
+
 def main(argv):
     root = Path(argv[1] if len(argv) > 1 else ".")
     files = [*root.glob("*.md"), *(root / "docs").rglob("*.md"), *(root / "scripts").rglob("*.md")]
-    links = [(f, m) for f in sorted(files) for m in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", f.read_text(encoding="utf-8"))
+    links = [(f, m) for f in sorted(files) for m in re.findall(r"\]\(([^)\s]+)\)", f.read_text(encoding="utf-8"))
              if not re.match(r"[a-z]+:", m)]
-    broken = [(f, m) for f, m in links if not (f.parent / m).exists()]
+    broken = []
+    for f, m in links:
+        path, _, heading = m.partition("#")
+        to = f.parent / path if path else f
+        if not to.exists() or (heading and to.suffix == ".md" and heading not in slugs(to.read_text(encoding="utf-8"))):
+            broken.append((f, m))
     for f, m in broken:
         print(f"  {f}: {m}")
     # BRAHMANDA_LOG is a variable of the environment, BRAHMANDA_LOGGING a flag of the build; `brahmanda_*` and the like are patterns.

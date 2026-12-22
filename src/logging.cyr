@@ -187,7 +187,7 @@ fn _brahmanda_event_field(ev: *BrahmandaBuf, key: cstring, word): i64 {
 }
 
 # Appends the C string `s` in quotes, as Rust's Debug writes a `&str`: a quote, a backslash, a tab, a carriage return
-# and a newline escaped by a backslash, NUL as `\0`, the other control characters as `\u{…}`, and the rest as it is.
+# and a newline escaped by a backslash, the other control characters as `\u{…}`, and the rest as it is.
 #must_use
 fn _brahmanda_event_quoted(ev: *BrahmandaBuf, s: cstring): i64 {
     var e = _brahmanda_buf_cstr(ev, "\"");
@@ -204,8 +204,6 @@ fn _brahmanda_event_quoted(ev: *BrahmandaBuf, s: cstring): i64 {
             e = e | _brahmanda_buf_cstr(ev, "\\r");
         } elif (c == 10) {
             e = e | _brahmanda_buf_cstr(ev, "\\n");
-        } elif (c == 0) {
-            e = e | _brahmanda_buf_cstr(ev, "\\0");
         } elif (c < 32 || c == 127) {
             var hex = "0123456789abcdef";
             e = e | _brahmanda_buf_cstr(ev, "\\u{");

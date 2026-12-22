@@ -120,9 +120,11 @@ static Q e2(const Cosmo *c, Q opz) {
     return ((c->orad * opz + c->om) * opz + c->ok) * opz * opz + c->ol * de;
 }
 
-/* Carroll, Press & Turner (1992): (5/2) x/(x^(4/7) − y + (1 + x/2)(1 + y/70)), with Ω_m(z) = x and Ω_DE(z) = y = 1 − x. */
+/* Carroll, Press & Turner (1992): (5/2) x/(x^(4/7) − y + (1 + x/2)(1 + y/70)), with x = Ω_m(z), and y all of
+   E² but matter and curvature (R27). */
 static Q cpt92(const Cosmo *c, Q opz) {
-    Q x = c->om * opz * opz * opz / e2(c, opz), y = 1 - x;
+    Q whole = e2(c, opz), x = c->om * opz * opz * opz / whole;
+    Q y = 1 - x - c->ok * opz * opz / whole;
     return 2.5Q * x / (powq(x, 4 / 7.0Q) - y + (1 + x / 2) * (1 + y / 70));
 }
 

@@ -92,13 +92,13 @@ def cosmo_age(r, z):
     raise RuntimeError("no physical cosmology drawn")
 
 
-def loitering(r):
-    """(z, a closed cosmology whose expansion all but stops between now and z): E²'s least is 1e-6 to 0.1 of its terms' size. Ω_k is
+def loitering(r, deepest=1e-6):
+    """(z, a closed cosmology whose expansion all but stops between now and z): E²'s least is `deepest` to 0.1 of its terms' size. Ω_k is
     found by bisection between a cosmology that never stops and one that does (R25)."""
     while True:
         om, w0 = r.choice((r.uniform(0.005, 0.6), lg(r, 1e-4, 0.6))), r.choice((-1.0, -1.0, r.uniform(-1.6, -0.9)))
         orad, wa = r.choice((0.0, 9.2e-5)), r.choice((0.0, r.uniform(-0.5, 0.3))) if w0 != -1.0 else 0.0
-        end, goal = r.uniform(1.0, 9.0), lg(r, 1e-6, 0.1)
+        end, goal = r.uniform(1.0, 9.0), lg(r, deepest, 0.1)
 
         def least(ok):
             ol = 1.0 - om - ok - orad
@@ -121,6 +121,34 @@ def loitering(r):
             lo, hi = (lo, mid) if least(mid)[0] > goal else (mid, hi)
         if 0.05 < least(hi)[1] < end - 0.05:
             return math.expm1(end), *record((r.uniform(0.5, 0.9), om, min(om, 0.04), hi, orad, 0.965, 0.811, w0, wa, 2.7255))
+
+
+def beside_a_zero(r):
+    """(z, a cosmology) with a zero of E² beside the range: a dip to 1e-12 of its terms, or a bounce just past z (R28)."""
+    if r.random() < 0.5:
+        return loitering(r, 1e-12)
+    while True:
+        om, ok, w0 = lg(r, 0.01, 0.6), -r.uniform(0.2, 1.5), r.choice((-1.0, r.uniform(-1.5, -0.8)))
+        f = record((r.uniform(0.5, 0.9), om, 0.1 * om, ok, r.choice((0.0, 9.2e-5)), 0.965, 0.811, w0, 0.0, 2.7255))
+        c, lo, w = MC.Cosmology(*f), 0.0, 3.0
+        u = next((k / 200 for k in range(1, 601) if not MB.e2_of_z(math.expm1(k / 200), c) > 0.0), None)
+        if u is None:
+            continue
+        lo, hi = u - 1 / 200, u
+        for _ in range(60):
+            w = 0.5 * (lo + hi)
+            lo, hi = (w, hi) if MB.e2_of_z(math.expm1(w), c) > 0.0 else (lo, w)
+        z = math.expm1(lo) * (1.0 - lg(r, 1e-13, 0.1))
+        if z > 0.0 and MB.e2_of_z(z, c) > 0.0:
+            return z, *f
+
+
+def hump(r):
+    """(z, a cosmology) whose dark energy rises above everything into the past and falls below it again: w₀ of 5 to 90 and w₀ + w_a of −1 to
+    −60, the rest matter with some curvature and radiation (R28)."""
+    w0 = lg(r, 5.0, 90.0)
+    f = record((0.7, r.uniform(0.1, 0.5), 0.04, r.choice((0.0, 0.1)), r.choice((0.0, 9.2e-5)), 0.965, 0.811, w0, -w0 - lg(r, 1.0, 60.0), 2.7255))
+    return r.choice((r.uniform(0.0, 3.0), lg(r, 1.0, 1e3))), *f
 
 
 def redshift(r):
@@ -189,6 +217,9 @@ def background_cases():
     # R25: the same integrals through a dip of E². Fewer rows: the truth's own integrals are dear there.
     for name, fn in (("comoving_distance", TB.comoving_distance), ("lookback_time", TB.lookback_time)):
         add(f"background.{name}.loitering", model_c(getattr(MB, name)), truth_c(fn), E_IN + (H, H0), loitering, cost=25)
+        add(f"background.{name}.zero", model_c(getattr(MB, name)), truth_c(fn), E_IN + (H, H0), beside_a_zero, cost=60)
+        add(f"background.{name}.hump", model_c(getattr(MB, name)), truth_c(fn), E_IN + (H, H0), hump, cost=60)
+    add("background.age_of_universe.hump", model_c(MB.age_of_universe), truth_c(TB.age_of_universe), E_IN + (H0,), hump, cost=60)
     add("background.age_of_universe.loitering", model_c(MB.age_of_universe), truth_c(TB.age_of_universe), E_IN + (H0,),
         lambda r: (0.0, *loitering(r)[1:]), cost=25)
     add("background.age_of_universe.far", model_c(MB.age_of_universe), truth_c(TB.age_of_universe), E_IN + (H0,), far_or_alone, cost=12)
@@ -200,7 +231,7 @@ def far_or_alone(r):
     if r.random() < 0.5:
         return lg(r, 1e60, 1e140), *r.choice((PLANCK, WMAP, record((0.7, 1.0, 0.04, 0.0, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255))))
     slope, wa = lg(r, 1e-6, 1.0), r.choice((0.0, 0.0, r.uniform(-1.0, 1.0)))
-    return r.choice((0.0, lg(r, 1e-3, 1e3))), *record((0.7, 0.0, 0.0, 0.0, 0.0, 0.965, 0.811, -1.0 + slope - wa, wa, 2.7255))
+    return r.choice((0.0, lg(r, 1e-3, 1e3), lg(r, 1e60, 1e134))), *record((0.7, 0.0, 0.0, 0.0, 0.0, 0.965, 0.811, -1.0 + slope - wa, wa, 2.7255))
 
 
 def window_x(r):
@@ -310,6 +341,9 @@ def power_cases():
                     lambda k, om, ob, h: TP.no_wiggle(k, om, ob, h, TR.Real(t0))))
     out.append(Case("power.transfer_function_eh_wiggle", tf_args, MP.transfer_function_eh_wiggle,
                     lambda k, om, ob, h: TP.wiggle(k, om, ob, h, TR.Real(t0)), old=_old_g(MP.transfer_function_eh_wiggle)))
+    out.append(Case("power.transfer_function_eh_wiggle.little_matter",
+                    lambda r: (lambda om: (lg(r, 1e-5, 1e3), om, om * r.uniform(0.01, 0.2), r.uniform(0.3, 0.9)))(lg(r, 1e-5, 0.05)),
+                    MP.transfer_function_eh_wiggle, lambda k, om, ob, h: TP.wiggle(k, om, ob, h, TR.Real(t0))))      # R29
     out.append(Case("power.primordial_power", cosmo_args(lambda r: (lg(r, 1e-5, 1e3),)), with_c(MP.primordial_power, 1),
                     truth_with_c(lambda k, c: TR.power(k, c.n_s), 1), moved=shifted((NS,), 1)))
     aspl = lambda c: TP.a_s(c)  # noqa: E731
@@ -340,12 +374,41 @@ def power_cases():
                     lambda *f: aspl(TB.Cosmo(f)), cost=50, moved=tuple(m - 1 for m in SHAPE + (S8,))))
     out.append(Case("power.sigma_and_log_slope.steep", lambda r: (radius(r), 0.0, *steep(r)), with_c(MP.sigma_and_log_slope, 2),
                     truth_with_c(lambda r_, z, c: (TH.sigma(r_, z, c), TH.slope(r_, c)), 2), "rr", cost=50, moved=shifted(POWER_IN, 2)))
+    out.append(Case("power.sigma_and_log_slope.far", lambda r: far_radius(r, 1e6), with_c(MP.sigma_and_log_slope, 2),
+                    truth_with_c(lambda r_, z, c: (TH.sigma(r_, z, c), TH.slope(r_, c)), 2), "rr", cost=50, moved=shifted(POWER_IN, 2), loose=True))
+    for name, filt in (("sigma_r_tophat", MC.TOPHAT), ("sigma_r_gaussian", MC.GAUSSIAN), ("sigma_r_sharp_k", MC.SHARP_K)):
+        out.append(Case(f"power.{name}.far", lambda r: far_radius(r, 1e50),
+                        with_c(lambda r_, z, c, f=filt: MP.sigma_r_filter(r_, z, c, f), 2),
+                        truth_with_c(lambda r_, z, c, f=filt: TR.sqrt(TP.a_s(c) * TP.sigma2_raw(r_, c, f)) * TB.growth_factor_w(z, c), 2),
+                        cost=50, moved=shifted(POWER_IN, 2), loose=True))
     for name, filt in (("sigma_r_gaussian", MC.GAUSSIAN), ("sigma_r_sharp_k", MC.SHARP_K)):
         out.append(Case(f"power.{name}.steep", lambda r: (radius(r), 0.0, *steep(r)),
                         with_c(lambda r_, z, c, f=filt: MP.sigma_r_filter(r_, z, c, f), 2),
                         truth_with_c(lambda r_, z, c, f=filt: TR.sqrt(TP.a_s(c) * TP.sigma2_raw(r_, c, f)) * TB.growth_factor_w(z, c), 2),
                         cost=50, moved=shifted(POWER_IN, 2)))
     return out
+
+
+def schechter_far(r):
+    """Any slope, up to where the count leaves an f64: x^(α+1) or e^(−x) alone leaves it sooner (R33)."""
+    alpha = r.choice((r.uniform(-30.0, -1.9), r.uniform(0.5, 170.0)))
+    return r.uniform(8.0, 13.9 if alpha > 100.0 else 13.4), 10.65, 4.5e-3, alpha
+
+
+def far_radius(r, most):
+    """A radius far outside the mass functions', and an n_s from all of the top hat's range (R35). σ is held to its truth up to R = 1e50.
+    Its slope is past K from about 1e12, and 1.5e-14 off at 1e43: a rounding of ln k, near −100 there, is 1e-14 of k^(3+n_s), and no
+    input's own rounding moves the slope by as much."""
+    f = list(cosmo_matter(r, 0.0))
+    f[5] = r.uniform(-2.8, 4.0)
+    return (r.choice((lg(r, 1e3, most), lg(r, most * 1e-4, most), lg(r, 1e-8, 1e-2))), 0.0, *f)
+
+
+def little_matter(r):
+    """Matter so thin that T(k) turns below the least k of Halofit's usual mesh, and a spectrum that still has a nonlinear scale (R34)."""
+    om = lg(r, 1e-10, 1e-5)
+    c = MC.new(r.uniform(0.6, 0.8), om, r.uniform(0.0, 0.2) * om, 0.0, 0.0, r.uniform(0.6, 1.2), r.uniform(0.6, 1.2), -1.0, 0.0, 2.7255)
+    return (lg(r, 1e-3, 30.0), 0.0, *c)
 
 
 def steep(r):
@@ -391,6 +454,8 @@ def halo_cases():
     out.append(Case("halo.schechter_cumulative", smf, MH.schechter_cumulative, TH.schechter_cumulative,
                     old=lambda *a: MH.schechter_cumulative(*a, old=True),
                     edges=[(lm, 10.65, 4.5e-3, -1.2) for lm in (6.0, 10.0, 12.0, 13.0, 14.0, 14.6)]))
+    out.append(Case("halo.schechter_cumulative.far", schechter_far, MH.schechter_cumulative, TH.schechter_cumulative))      # R33
+    out.append(Case("halo.schechter_smf.far", schechter_far, MH.schechter_smf, TH.schechter_smf))
 
     def sham_args(r):
         """Halos rare enough to match a galaxy above 1e6 M_sun, up to the 1e16 that SHAM refuses."""
@@ -406,6 +471,15 @@ def halo_cases():
 
 # ── the web, galaxies and the Sachs-Wolfe effects (4c) ──────────────────────────────────────────────────────────────
 
+def sersic_far(r):
+    """(r, R_e, n) for an n above 20, or so small that b_n leaves an f64's range, and there half the radii near √2 R_e, where the profile
+    falls from 1 to 0 (R30)."""
+    if r.random() < 0.5:
+        return lg(r, 1e-3, 30.0) * 5.0, 5.0, lg(r, 20.0, 1e18)
+    n = lg(r, 1e-9, 2e-3)
+    return 5.0 * r.choice((lg(r, 0.01, 100.0), math.exp(0.5 * math.log(2.0) + n * r.uniform(-8.0, 4.0)))), 5.0, n
+
+
 def web_cases():
     sgn = lambda r: r.choice((-1.0, 1.0))  # noqa: E731
     out = [
@@ -418,7 +492,8 @@ def web_cases():
         Case("web.void_density_profile_hsw", lambda r: (lg(r, 0.01, 200.0), r.uniform(5.0, 40.0), r.uniform(-0.9, -0.3), r.uniform(0.5, 4.0),
                                                         r.uniform(4.0, 12.0), r.uniform(5.0, 40.0)), MW.void_density_profile_hsw,
              lambda x, rv, dc, a, b, rs: dc * (1 - TR.power(x / rs, a)) / (1 + TR.power(x / rv, b))),
-        Case("web.filamentarity", lambda r: tuple(r.uniform(-5.0, 5.0) for _ in range(3)), lambda a, b, c: MW.filamentarity((a, b, c)),
+        Case("web.filamentarity", lambda r: (lambda s: tuple(s * r.uniform(-5.0, 5.0) for _ in range(3)))(r.choice((1.0, 1.0, lg(r, 1e-60, 1e60)))),
+             lambda a, b, c: MW.filamentarity((a, b, c)),
              TW.filamentarity),
         Case("web.minkowski_functionals", lambda r: (r.choice((r.uniform(-4.0, 4.0), sgn(r) * lg(r, 1e-6, 30.0), 1.0, -1.0)),
                                                      lg(r, 0.01, 10.0), lg(r, 0.01, 10.0)),
@@ -433,6 +508,7 @@ def web_cases():
              edges=[(n,) for n in (0.05, 0.058, 0.5, 1.0, math.nextafter(1.0, 0), 4.0, 10.0)]),
         Case("galaxy.sersic_profile", lambda r: (r.choice((lg(r, 1e-3, 1.0), lg(r, 1.0, 20.0), 1.0)) * 5.0, 5.0, n_draw(r)),
              MW.sersic_profile, TW.sersic_profile, old=lambda *a: MW.sersic_profile(*a, old=True), cost=4),
+        Case("galaxy.sersic_profile.far", sersic_far, MW.sersic_profile, TW.sersic_profile, cost=2),
         Case("galaxy.faber_jackson_ratio", lambda r: (lg(r, 50.0, 500.0), lg(r, 50.0, 500.0)), MW.faber_jackson_ratio,
              lambda s, s0: (s / s0) ** 4),
         Case("galaxy.tully_fisher_ratio", lambda r: (lg(r, 50.0, 500.0), lg(r, 50.0, 500.0), r.uniform(2.5, 5.0)), MW.tully_fisher_ratio,
@@ -441,7 +517,7 @@ def web_cases():
              lambda x: TR.Real("-1.492") + TR.Real("1.847") * x - TR.Real("0.08026") * x * x),
         Case("galaxy.mass_metallicity_z", lambda r: (r.uniform(7.0, 12.5), r.uniform(0.0, 4.0)), MW.mass_metallicity_z,
              lambda x, z: TR.Real("-1.492") + TR.Real("1.847") * x - TR.Real("0.08026") * x * x - TR.Real("0.3") * z),
-        Case("galaxy.sfr_density_madau_dickinson", lambda r: (r.choice((r.uniform(0.0, 10.0), lg(r, 1e-8, 1.0), lg(r, 10.0, 1e3))),),
+        Case("galaxy.sfr_density_madau_dickinson", lambda r: (r.choice((r.uniform(0.0, 10.0), lg(r, 1e-8, 1.0), lg(r, 10.0, 1e3), lg(r, 1e3, 1e100))),),
              MW.sfr_density_madau_dickinson, TW.sfr),
         Case("galaxy.stellar_mass_density", with_z(lambda r: r.choice((0.0, r.uniform(0.0, 10.0), lg(r, 1e-6, 9.9)))),
              model_c(MW.stellar_mass_density), truth_c(TW.stellar_mass_density), moved=E_IN + (H0,), cost=12,
@@ -463,6 +539,8 @@ def web_cases():
     out.append(Case("power.halofit_nl", cosmo_args(lambda r: (r.choice((0.1, lg(r, 1e-3, 30.0), lg(r, 0.01, 3.0))), redshift_low(r))),
                     with_c(MP.halofit_nl, 2), truth_with_c(TP.halofit, 2), cost=60, moved=shifted(POWER_IN, 2),
                     old=with_c(lambda k, z, c: MP.halofit_nl(k, z, c, True), 2), loose=True))
+    out.append(Case("power.halofit_nl.little", little_matter, with_c(MP.halofit_nl, 2), truth_with_c(TP.halofit, 2), cost=60,
+                    moved=shifted(POWER_IN, 2), loose=True))
     out.append(Case("power.halofit_nl.steep", lambda r: (lg(r, 1e-3, 30.0), 0.0, *steep(r)), with_c(MP.halofit_nl, 2), truth_with_c(TP.halofit, 2),
                     cost=60, moved=shifted(POWER_IN, 2)))
     out.append(Case("background.integrated_sachs_wolfe.loitering", isw_loitering, lambda a, b, *f: MB.integrated_sachs_wolfe(a, b, MC.Cosmology(*f)),
@@ -487,32 +565,44 @@ def limber_args(r):
             return r.choice((1, 10, 100, r.randint(2, 2000))), r.choice((1.0, 5.0, r.uniform(0.1, 6.0), tiny)), *f
 
 
-def peaked(om, peak):
-    """(z, a closed ΛCDM universe) in which Ω_m(z) has its greatest value, `peak`, at z: by bisection in Ω_k."""
-    def top(ok):
-        ol, x = 1.0 - om - ok, -2.0 * ok / (3.0 * om)
-        e2 = om * x ** 3 + ok * x * x + ol
-        return math.inf if e2 <= 0.0 else om * x ** 3 / e2
+def least_den(c, top):
+    """The least of the growth fit's denominator G over ln(1 + z) from 0 to `top`, and the z it is at; −1 where E² is not positive."""
+    lo, hi, best = 0.0, top, (math.inf, 0.0)
+    for _ in range(3):
+        for k in range(201):
+            u = lo + (hi - lo) * k / 200
+            m = MB.matter_shares(math.expm1(u), c)
+            if m[3] <= 0.0:
+                return -1.0, math.expm1(u)
+            best = min(best, (MB.growth_den(*m), u))
+        w = (hi - lo) / 200
+        lo, hi = max(0.0, best[1] - w), min(top, best[1] + w)
+    return best[0], math.expm1(best[1])
+
+
+def grazing(om, least):
+    """(z, a closed ΛCDM universe) in which the growth fit's denominator has its least value, `least`, at z: by bisection in Ω_k. Below 0
+    the fit has a pole."""
     lo, hi = 0.0, -5.0
-    for _ in range(100):
+    for _ in range(60):
         mid = (lo + hi) / 2.0
-        lo, hi = (mid, hi) if top(mid) < peak else (lo, mid)
-    return -2.0 * lo / (3.0 * om) - 1.0, tuple(MC.new(0.7, om, 0.1 * om, lo, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7255))
+        c = MC.new(0.7, om, 0.1 * om, mid, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7255)
+        lo, hi = (mid, hi) if least_den(c, 3.4)[0] > least else (lo, mid)
+    c = MC.new(0.7, om, 0.1 * om, lo, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7255)
+    return least_den(c, 3.4)[1], tuple(c)
 
 
 def limber_loitering(r):
-    """A universe that slows down, but in which Ω_m(z) stays short of the growth fit's pole at 222.8: below 150, or in one row of four
-    peaking between 150 and 221; with a tenth of its matter baryons, since the transfer function has no value for nothing but baryons
-    in so little matter."""
+    """A universe that slows down, but in which the growth fit's denominator stays positive: by 0.05 at least, or in one row of four by
+    0.002 to 0.05 (about 2.5 is usual); with a tenth of its matter baryons, since the transfer function has no value for nothing but
+    baryons in so little matter."""
     if r.random() < 0.25:
-        z, f = peaked(lg(r, 0.03, 0.5), r.uniform(150.0, 221.0))
-        return r.choice((1, 10, 100, r.randint(2, 2000))), z * r.choice((1.0, 1.5, 3.0)), *f
+        z, f = grazing(lg(r, 0.005, 0.04), lg(r, 0.002, 0.05))
+        return r.choice((1, 10, 100, r.randint(2, 2000))), (z + 0.1) * r.choice((1.0, 1.5, 3.0)), *f
     while True:
         z, *f = loitering(r)
         f[2] = 0.1 * f[1]
-        c, top = MC.Cosmology(*f), math.log1p(z)
-        most = max(MB.N.div(c.omega_m * math.exp(3 * u), MB.e2_of_z(math.expm1(u), c)) for u in (top * k / 400 for k in range(401)))
-        if 3.0 < most < 150.0:
+        if least_den(MC.Cosmology(*f), math.log1p(z))[0] > 0.05:
             return r.choice((1, 10, 100, r.randint(2, 2000))), z, *f
 
 

@@ -215,7 +215,8 @@ fn round_log(p, n): i64 {
     return 0;
 }
 
-# One input: read, written, read again and written again.
+# One input: read, written, read again and written again; and read once more by a caller who wants no reason, and whose
+# answer and bytes are the same.
 fn round(form, p, n, starve): i64 {
     var err: BrahmandaError;
     var first: BrahmandaBuf;
@@ -237,6 +238,12 @@ fn round(form, p, n, starve): i64 {
     } else {
         expect(e == BRAHMANDA_ERR_DESERIALIZE && err.code == e, "a refusal is one of the document");
         expect(starve >= 0 || err.msg.len > 0, "... and gives its reason");
+    }
+    if (starve < 0) {
+        brahmanda_buf_drop(&second);
+        brahmanda_buf_init(&second, 0);
+        expect(through(form, p, n, 0, &second) == e, "the same answer without a record for the reason");
+        expect(second.len == first.len && memeq(first.ptr, second.ptr, first.len) == 1, "... and the same bytes");
     }
     brahmanda_error_drop(&err);
     brahmanda_buf_drop(&first);

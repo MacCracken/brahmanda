@@ -5,6 +5,9 @@
 # function reads what serde_json reads. Both return BRAHMANDA_ERR_NONE or the code of what went wrong, and change their
 # output only when they succeed. 1.0.1's seven types are records of f64s and unit enums, one record with an enum field;
 # these are the parts they need. (falak 2.0.1's src/json.cyr.)
+#
+# bayan reads a document with one call inside another for each level of nesting, 128 at the most, whatever the document
+# is of: that takes up to 116 KB of stack, which a thread that reads JSON from outside has to have.
 
 # ── writing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 # Each appends to `out` and returns BRAHMANDA_ERR_NONE or BRAHMANDA_ERR_OUT_OF_MEMORY, so a codec ORs the results. On a

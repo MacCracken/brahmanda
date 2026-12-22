@@ -2,13 +2,13 @@
 
 The Rust column is brahmanda 1.0.1's own record: 25 criterion benches (50 samples each), recorded 2026-12-14T06:26:03Z at commit `c6d3ac4`
 and copied as text from `rust-old/bench-history.csv`. No Rust is built or run for this file ([ADR 002](adr/002-cyrius-port-rust-spec-accuracy-reference.md)).
-Each Cyrius twin lands with its module (port plan §7). Speed is measured, never gated; a claim of a speedup carries its numbers here and in
+Each bench has a Cyrius twin. Speed is measured, never gated; a claim of a speedup carries its numbers here and in
 the CHANGELOG.
 
 **Method for the twins**: the minimum of three runs on one pinned core, with nothing else running, read against a floor (the same loop with
 no call).
 
-Figures are ns per call. "—" is a twin not yet landed. `slow/` is the name of the criterion group.
+Figures are ns per call. `slow/` is the name of the criterion group.
 
 | Bench | Rust 1.0.1 | Cyrius |
 |---|---:|---:|
@@ -37,6 +37,33 @@ Figures are ns per call. "—" is a twin not yet landed. `slow/` is the name of 
 | `slow/bias_tinker10` | 38,983 | 404,643 |
 | `slow/void_abundance_svdw` | 76,662 | 836,019 |
 | `slow/sham_stellar_mass` | 16,538,000 | 101,190,000 |
+
+## 2.0.1 against 2.0.0
+
+The table above is 2.0.0's. Here 2.0.0 was timed again beside 2.0.1, both programs in turn on one core of a quiet host (load average 1), the least time of
+three rounds, in ns (2026-12-22, cyrius 6.7.24). What is not named is within 2 %, or a floor.
+
+| Benchmark | 2.0.0 | 2.0.1 | |
+|---|---:|---:|---:|
+| `slow/void_abundance_svdw` | 812,036 | 430,629 | −47 % |
+| `slow/sham_stellar_mass` | 101,414,000 | 54,224,000 | −47 % |
+| `slow/press_schechter_dndlnm` | 823,308 | 440,929 | −46 % |
+| `slow/tinker08_dndlnm` | 824,052 | 441,487 | −46 % |
+| `slow/integrated_sachs_wolfe` | 1,011 | 776 | −23 % |
+| `slow/halofit_nl` | 636,803 | 533,556 | −16 % |
+| `slow/bias_tinker10` | 407,748 | 363,702 | −11 % |
+| `Cosmology::power_spectrum_amplitude (cold)` | 401,946 | 358,702 | −11 % |
+| `sigma_r` | 402,128 | 359,697 | −11 % |
+| `sersic_profile` | 252 | 226 | −10 % |
+| `classify_hessian_morphology` | 36 | 33 | −8 % |
+| `growth_factor_w` | 282 | 259 | −8 % |
+| `transfer_function_eh_wiggle` | 3,263 | 3,082 | −6 % |
+| `linear_power_spectrum` | 700 | 672 | −4 % |
+| `growth_rate` | 240 | 250 | +4 % |
+| `nfw_density` | 33 | 36 | +9 % |
+
+- **One pass for σ and its slope**: the pass for σ² leaves each node's part of the slope's integrand in a table, which the second reads.
+- **Halofit's search** works out S₀ at its bracket's ends, S₀ and S₁ at each step, and all three moments once.
 
 ## The twins, by milestone
 

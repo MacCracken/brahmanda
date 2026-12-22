@@ -41,7 +41,16 @@ cyrius build docs/examples/basic.cyr build/basic && ./build/basic
 ```
 
 **Units.** Masses are in M☉, a halo's lengths in kpc and velocities in km/s, distances in Mpc and times in Gyr. Wavenumbers are in h/Mpc, and the
-radii of σ(R) and of the void abundance in Mpc/h. Each function's comment in `src/` names its own.
+radii of σ(R) and of the void abundance in Mpc/h. Each function's comment in `src/` names its own. Three that are easy to miss:
+
+- `brahmanda_sham_stellar_mass` takes φ* in (Mpc/h)⁻³ per dex. Papers mostly print it in Mpc⁻³: divide that by h³.
+- `brahmanda_tinker08_dndlnm` and `brahmanda_bias_tinker10` are for halos of 200 times the mean density, and calibrated to z = 2.5. A
+  `BrahmandaHaloProperties` is 200 times the critical one.
+- `brahmanda_classify_web_environment` takes the tidal tensor's eigenvalues, `brahmanda_classify_hessian_morphology` and `brahmanda_filamentarity` the
+  density Hessian's, whose signs are the other way round.
+
+**Growth** is Carroll, Press & Turner's (1992) fit, which is for a cosmological constant. With dark energy that evolves it is off by about 2 % at
+z = 1 for each 0.1 of w₀ + 1.
 
 ## Work on it
 

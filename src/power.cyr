@@ -12,13 +12,20 @@
 # writes its value at `out`; on a failure `out` is as it was.
 
 # What an integrand of σ² or its slope reads: the transfer function, n_s, R, and the weight, as _brahmanda_sigma_low_f,
-# _smooth_f and _osc_f take it: 0 for σ², 1 for its slope.
+# _smooth_f and _osc_f take it: 0 for σ², 1 for its slope. The two integrals have the same nodes. `at` is 0, or where
+# the next node keeps what both need of it: σ²'s pass writes there, and the slope's reads it back in the same order.
 struct BrahmandaSigmaParts {
     tf;
     n_s: f64;
     r: f64;
     weight;
+    at;
 }
+
+# The f64s of that table: four for each node of the oscillating tail's 48 half periods, and two for each node of the 48
+# panels that the other two parts may have between them. They need about 28.
+const _BRAHMANDA_SIGMA_KEPT = 4608;
+const _BRAHMANDA_SIGMA_KEPT_PANELS = 48;
 
 # ── Δ² ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -46,15 +53,13 @@ fn _brahmanda_require_matter(c: *BrahmandaCosmology, err: *BrahmandaError): i64 
     return _brahmanda_invalid_structure(err, "power spectrum: omega_m must be positive");
 }
 
-# n_s where σ²'s whole integral exists: (−3, 4] for the top hat, the maintainer's decision of 2026-12-21 (ADR 003 row
-# 35), and above −3 for the other filters. `tophat_reason` and `any_reason` are the refusals' messages.
+# n_s where the top hat's whole σ² exists: (−3, 4], the maintainer's decision of 2026-12-21 (ADR 003 row 35). The other
+# filters' own integrals exist above −3, but A_s is normalized by the top hat's. `tophat_reason` and `any_reason` are
+# the refusals' messages.
 fn _brahmanda_n_s_ok(c: *BrahmandaCosmology, tophat, tophat_reason: cstring, any_reason: cstring,
   err: *BrahmandaError): i64 {
-    if (tophat == 1) {
-        if (c.n_s > _BRAHMANDA_N_S_LOW && c.n_s <= _BRAHMANDA_N_S_HIGH) { return BRAHMANDA_ERR_NONE; }
-        return _brahmanda_invalid_structure(err, tophat_reason);
-    }
-    if (c.n_s > _BRAHMANDA_N_S_LOW) { return BRAHMANDA_ERR_NONE; }
+    if (c.n_s > _BRAHMANDA_N_S_LOW && c.n_s <= _BRAHMANDA_N_S_HIGH) { return BRAHMANDA_ERR_NONE; }
+    if (tophat == 1) { return _brahmanda_invalid_structure(err, tophat_reason); }
     return _brahmanda_invalid_structure(err, any_reason);
 }
 
@@ -72,8 +77,21 @@ fn _brahmanda_sigma_low_weight(weight, x: f64): f64 {
 # Δ²(e^u)/A_s times the weight at x = e^u R: the part from k_lo to X1/R.
 #must_use
 fn _brahmanda_sigma_low_f(p: *BrahmandaSigmaParts, u: f64): f64 {
-    var d: f64 = _brahmanda_delta2_raw(u, p.n_s, p.tf);
-    var k: f64 = _brahmanda_exp(u);
+    var at = p.at;
+    var k: f64 = 0.0;
+    var d: f64 = 0.0;
+    if (at != 0 && p.weight == 1) {
+        d = load64(at);
+        k = load64(at + 8);
+    } else {
+        k = _brahmanda_exp(u);
+        d = _brahmanda_delta2_raw_k(k, u, p.n_s, p.tf);
+    }
+    if (at != 0) {
+        store64(at, load64(&d));
+        store64(at + 8, load64(&k));
+        p.at = at + 16;
+    }
     var w: f64 = _brahmanda_sigma_low_weight(p.weight, k * p.r);
     return d * w;
 }
@@ -95,20 +113,24 @@ fn _brahmanda_sigma_gauss_f(p: *BrahmandaSigmaParts, u: f64): f64 {
     return d * w;
 }
 
-# The top hat's smooth part at x: N = (9/2)(x² + 1)/x⁶ for σ², N′ = −9(2x² + 3)/x⁶ for its slope.
+# The top hat's smooth part at x: N = (9/2)(x² + 1)/x⁶ for σ², N′ = −9(2x² + 3)/x⁶ for its slope. Where x⁶ overflows the
+# leading term is all of it (R35).
 #must_use
 fn _brahmanda_sigma_smooth_weight(weight, x: f64): f64 {
     var x6: f64 = _brahmanda_powi(x, 6);
+    if (_brahmanda_is_finite(x6) == 0) {
+        var x4: f64 = _brahmanda_powi(x, 4);
+        if (weight == 0) { return 4.5 / x4; }    # lit: R35, the leading term
+        return -18.0 / x4;    # lit: R35, its derivative's
+    }
     if (weight == 0) { return 4.5 * (x * x + 1.0) / x6; }    # lit: R5, the top hat's smooth part
     return -9.0 * (2.0 * x * x + 3.0) / x6;                 # lit: R6, its derivative's
 }
 
-# Its oscillating part: O = (9/2)((x² − 1) cos 2x − 2x sin 2x)/x⁶, O′ = 9((3 − 4x²) cos 2x + (6x − x³) sin 2x)/x⁶.
+# Its oscillating part: O = (9/2)((x² − 1) cos 2x − 2x sin 2x)/x⁶, O′ = 9((3 − 4x²) cos 2x + (6x − x³) sin 2x)/x⁶, from
+# c2 = cos 2x, s2 = sin 2x and x6 = x⁶.
 #must_use
-fn _brahmanda_sigma_osc_weight(weight, x: f64): f64 {
-    var x6: f64 = _brahmanda_powi(x, 6);
-    var c2: f64 = _brahmanda_cos(2.0 * x);
-    var s2: f64 = _brahmanda_sin(2.0 * x);
+fn _brahmanda_sigma_osc_weight(weight, x: f64, c2: f64, s2: f64, x6: f64): f64 {
     if (weight == 0) { return 4.5 * ((x * x - 1.0) * c2 - 2.0 * x * s2) / x6; }        # lit: R5, the oscillating part
     return 9.0 * ((3.0 - 4.0 * x * x) * c2 + (6.0 * x - x * x * x) * s2) / x6;        # lit: R6, its derivative's
 }
@@ -116,10 +138,23 @@ fn _brahmanda_sigma_osc_weight(weight, x: f64): f64 {
 # The smooth tail's integrand over s = ln(x/X1).
 #must_use
 fn _brahmanda_sigma_smooth_f(p: *BrahmandaSigmaParts, s: f64): f64 {
-    var e: f64 = _brahmanda_exp(s);
-    var x: f64 = _BRAHMANDA_SIGMA_X1 * e;
-    var u: f64 = _brahmanda_ln(x / p.r);
-    var d: f64 = _brahmanda_delta2_raw(u, p.n_s, p.tf);
+    var at = p.at;
+    var x: f64 = 0.0;
+    var d: f64 = 0.0;
+    if (at != 0 && p.weight == 1) {
+        d = load64(at);
+        x = load64(at + 8);
+    } else {
+        var e: f64 = _brahmanda_exp(s);
+        x = _BRAHMANDA_SIGMA_X1 * e;
+        var u: f64 = _brahmanda_ln(x / p.r);
+        d = _brahmanda_delta2_raw(u, p.n_s, p.tf);
+    }
+    if (at != 0) {
+        store64(at, load64(&d));
+        store64(at + 8, load64(&x));
+        p.at = at + 16;
+    }
     var w: f64 = _brahmanda_sigma_smooth_weight(p.weight, x);
     return d * w;
 }
@@ -127,10 +162,24 @@ fn _brahmanda_sigma_smooth_f(p: *BrahmandaSigmaParts, s: f64): f64 {
 # The oscillating tail's integrand over x.
 #must_use
 fn _brahmanda_sigma_osc_f(p: *BrahmandaSigmaParts, x: f64): f64 {
-    var u: f64 = _brahmanda_ln(x / p.r);
-    var d: f64 = _brahmanda_delta2_raw(u, p.n_s, p.tf);
-    var w: f64 = _brahmanda_sigma_osc_weight(p.weight, x);
-    return d * w / x;
+    var at = p.at;
+    var node: f64[4];
+    if (at != 0 && p.weight == 1) {
+        memcpy(&node, at, 32);
+    } else {
+        var u: f64 = _brahmanda_ln(x / p.r);
+        node[0] = _brahmanda_delta2_raw(u, p.n_s, p.tf);
+        var sine, cosine = _brahmanda_sin_cos(2.0 * x);
+        node[1] = cosine;
+        node[2] = sine;
+        node[3] = _brahmanda_powi(x, 6);
+    }
+    if (at != 0) {
+        memcpy(at, &node, 32);
+        p.at = at + 32;
+    }
+    var w: f64 = _brahmanda_sigma_osc_weight(p.weight, x, node[1], node[2], node[3]);
+    return node[0] * w / x;
 }
 
 # ── σ² and its slope, whole (R5, R6) ────────────────────────────────────────────────────────────────────────────────
@@ -148,22 +197,34 @@ fn _brahmanda_panels(needed: f64, width: f64): i64 {
 }
 
 # k_lo, below which σ² is its closed leading term: lower for a steep spectrum, for which that term is much of the whole
-# and T(k) has to be 1 to the last place (R26).
+# and T(k) has to be 1 to the last place (R26); and lower with Ω_m h/Θ², in whose units T(k) turns (R34).
 #must_use
-fn _brahmanda_k_lo(r: f64, n_s: f64): f64 {
+fn _brahmanda_k_lo(r: f64, n_s: f64, tf: *BrahmandaEhNoWiggle): f64 {
+    var turn: f64 = tf.omega_m_h / tf.theta2;
     var k: f64 = 0.0;
     if (n_s < _BRAHMANDA_STEEP_BELOW) {
         k = _brahmanda_min(_BRAHMANDA_STEEP_K_LO_Q, _BRAHMANDA_STEEP_K_LO_X / r);
+        k = _brahmanda_min(k, _BRAHMANDA_STEEP_K_LO_TURN * turn);
     } else {
         k = _brahmanda_min(_BRAHMANDA_SIGMA_K_LO_Q, _BRAHMANDA_SIGMA_K_LO_X / r);
+        k = _brahmanda_min(k, _BRAHMANDA_SIGMA_K_LO_TURN * turn);
     }
     return k;
+}
+
+# The smooth tail's length in s = ln(x/X1): to where it has fallen SMOOTH_NATS e-folds past the transfer function's
+# turnover.
+#must_use
+fn _brahmanda_sigma_smooth_length(r: f64, n_s: f64): f64 {
+    var big: f64 = _brahmanda_max(1.0, r * _BRAHMANDA_SIGMA_K_TURN / _BRAHMANDA_SIGMA_X1);
+    var turn: f64 = _brahmanda_ln(big);
+    return turn + _BRAHMANDA_SIGMA_SMOOTH_NATS / (5.0 - n_s);                           # lit: R5, x^(n_s − 5)
 }
 
 # The part from 0 to X1/R: the leading term below k_lo, whose weight goes as x^power, then the rule over ln k.
 #must_use
 fn _brahmanda_sigma_low(p: *BrahmandaSigmaParts, power: f64): f64 {
-    var k_lo: f64 = _brahmanda_k_lo(p.r, p.n_s);
+    var k_lo: f64 = _brahmanda_k_lo(p.r, p.n_s, p.tf);
     var u_lo: f64 = _brahmanda_ln(k_lo);
     var u_hi: f64 = _brahmanda_ln(_BRAHMANDA_SIGMA_X1 / p.r);
     var d: f64 = _brahmanda_delta2_raw(u_lo, p.n_s, p.tf);
@@ -174,13 +235,11 @@ fn _brahmanda_sigma_low(p: *BrahmandaSigmaParts, power: f64): f64 {
     return head + body;
 }
 
-# The part above X1: the smooth tail up to where it has fallen SMOOTH_NATS e-folds past the transfer function's
-# turnover, and the oscillating one, whose last partial sums are averaged pairwise OSC_AVERAGES times.
+# The part above X1: the smooth tail, and the oscillating one, whose last partial sums are averaged pairwise
+# OSC_AVERAGES times.
 #must_use
 fn _brahmanda_sigma_tail(p: *BrahmandaSigmaParts): f64 {
-    var big: f64 = _brahmanda_max(1.0, p.r * _BRAHMANDA_SIGMA_K_TURN / _BRAHMANDA_SIGMA_X1);
-    var turn: f64 = _brahmanda_ln(big);
-    var s_max: f64 = turn + _BRAHMANDA_SIGMA_SMOOTH_NATS / (5.0 - p.n_s);           # lit: R5, x^(n_s − 5)
+    var s_max: f64 = _brahmanda_sigma_smooth_length(p.r, p.n_s);
     var panels = _brahmanda_panels(s_max, _BRAHMANDA_SIGMA_SMOOTH_WIDTH);
     var part_s: f64 = _brahmanda_gl(&_brahmanda_sigma_smooth_f, p, 0.0, s_max, panels);
     var half: f64 = _BRAHMANDA_PI / 2.0;
@@ -207,14 +266,12 @@ fn _brahmanda_sigma_tail(p: *BrahmandaSigmaParts): f64 {
     return part_s + sums[0];
 }
 
-# σ²(R)/A_s for `filter`, at z = 0: BRAHMANDA_ERR_INVALID_STRUCTURE without matter or with n_s outside the filter's
-# range.
+# σ²(R)/A_s for `filter`, at z = 0. BRAHMANDA_ERR_INVALID_STRUCTURE without matter or with n_s outside its range, and
+# BRAHMANDA_ERR_COMPUTATION for an R above _BRAHMANDA_SIGMA_R_MOST, whose x⁶ overflows, or _SMOOTH's for the other two
+# filters, or a σ² that has lost digits or come to 0 (R35).
 fn _brahmanda_sigma2_unnormalized(out, r: f64, c: *BrahmandaCosmology, filter, err: *BrahmandaError): i64 {
-    var e = _brahmanda_require_matter(c, err);
-    if (e != BRAHMANDA_ERR_NONE) { return e; }
-    var tophat = filter == BRAHMANDA_FILTER_FUNCTION_TOP_HAT;
-    e = _brahmanda_n_s_ok(c, tophat, "sigma_r: n_s must be in (-3, 4] for the top-hat integral",
-      "sigma_r: n_s must be above -3 for the integral to converge", err);
+    if (filter == BRAHMANDA_FILTER_FUNCTION_TOP_HAT) { return _brahmanda_sigma2_and_slope(out, 0, r, c, err); }
+    var e = _brahmanda_sigma_in_range(r, c, 0, err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     var tf: BrahmandaEhNoWiggle;
     _brahmanda_eh_no_wiggle(&tf, c.omega_m, c.omega_b, c.h, c.t_cmb);
@@ -223,50 +280,95 @@ fn _brahmanda_sigma2_unnormalized(out, r: f64, c: *BrahmandaCosmology, filter, e
     p.n_s = c.n_s;
     p.r = r;
     p.weight = 0;
+    p.at = 0;
     var n_s: f64 = c.n_s;
-    var value: f64 = 0.0;
-    if (filter == BRAHMANDA_FILTER_FUNCTION_SHARP_K || filter == BRAHMANDA_FILTER_FUNCTION_GAUSSIAN) {
-        var k_lo: f64 = _brahmanda_k_lo(r, n_s);
-        var u_lo: f64 = _brahmanda_ln(k_lo);
-        var top: f64 = 1.0 / r;              # k_lo is at most K_LO_X/R, always below it
-        var f = &_brahmanda_sigma_sharp_f;
-        if (filter == BRAHMANDA_FILTER_FUNCTION_GAUSSIAN) {
-            top = _BRAHMANDA_SIGMA_GAUSSIAN_X / r;
-            f = &_brahmanda_sigma_gauss_f;
-        }
-        var u_hi: f64 = _brahmanda_ln(top);
-        var d_lo: f64 = _brahmanda_delta2_raw(u_lo, n_s, &tf);
-        var head: f64 = d_lo / (3.0 + n_s);          # lit: R5, the closed leading term
-        var panels = _brahmanda_panels(u_hi - u_lo, _BRAHMANDA_SIGMA_LOW_WIDTH);
-        var body: f64 = _brahmanda_gl(f, &p, u_lo, u_hi, panels);
-        value = head + body;
-    } else {
-        var low: f64 = _brahmanda_sigma_low(&p, 0.0);
-        var tail: f64 = _brahmanda_sigma_tail(&p);
-        value = low + tail;
+    var k_lo: f64 = _brahmanda_k_lo(r, n_s, &tf);
+    var u_lo: f64 = _brahmanda_ln(k_lo);
+    var top: f64 = 1.0 / r;              # k_lo is at most K_LO_X/R, always below it
+    var f = &_brahmanda_sigma_sharp_f;
+    if (filter == BRAHMANDA_FILTER_FUNCTION_GAUSSIAN) {
+        top = _BRAHMANDA_SIGMA_GAUSSIAN_X / r;
+        f = &_brahmanda_sigma_gauss_f;
     }
+    var u_hi: f64 = _brahmanda_ln(top);
+    var d_lo: f64 = _brahmanda_delta2_raw(u_lo, n_s, &tf);
+    var head: f64 = d_lo / (3.0 + n_s);          # lit: R5, the closed leading term
+    var panels = _brahmanda_panels(u_hi - u_lo, _BRAHMANDA_SIGMA_LOW_WIDTH);
+    var body: f64 = _brahmanda_gl(f, &p, u_lo, u_hi, panels);
+    var value: f64 = head + body;
+    e = _brahmanda_sigma2_kept(value, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
     store64(out, load64(&value));
     return BRAHMANDA_ERR_NONE;
 }
 
-# d(σ²/A_s)/d ln R for the top hat, unchecked: the same parts, with the weight 2W W′ x.
-#must_use
-fn _brahmanda_dsigma2_dlnr_unnormalized(r: f64, c: *BrahmandaCosmology): f64 {
+# The checks of σ²'s integral that need no integral.
+fn _brahmanda_sigma_in_range(r: f64, c: *BrahmandaCosmology, tophat, err: *BrahmandaError): i64 {
+    var e = _brahmanda_require_matter(c, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    e = _brahmanda_n_s_ok(c, tophat, "sigma_r: n_s must be in (-3, 4] for the top-hat integral",
+      "sigma_r: n_s must be in (-3, 4] for sigma_8's normalization", err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var most: f64 = _BRAHMANDA_SIGMA_R_MOST_SMOOTH;
+    if (tophat == 1) { most = _BRAHMANDA_SIGMA_R_MOST; }
+    if (r > most) {
+        return _brahmanda_computation(err, "sigma_r", "R is too large for the integral");
+    }
+    return BRAHMANDA_ERR_NONE;
+}
+
+# Refuses a σ²/A_s under 2^-960, whose terms have lost digits.
+fn _brahmanda_sigma2_kept(value: f64, err: *BrahmandaError): i64 {
+    var least: f64 = _brahmanda_powi(2.0, -960);    # lit: R35, 2^-960
+    if (value < least) { return _brahmanda_computation(err, "sigma_r", "sigma is too small for the integral"); }
+    return BRAHMANDA_ERR_NONE;
+}
+
+# σ²(R)/A_s for the top hat at `out`, and, unless `slope` is 0, d(σ²/A_s)/d ln R at `slope`, unchecked: the same parts
+# with the weight 2W W′ x. The slope reads the transfer function's values, and the tail's sines, from σ²'s pass.
+fn _brahmanda_sigma2_and_slope(out, slope, r: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    var e = _brahmanda_sigma_in_range(r, c, 1, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
     var tf: BrahmandaEhNoWiggle;
     _brahmanda_eh_no_wiggle(&tf, c.omega_m, c.omega_b, c.h, c.t_cmb);
     var p: BrahmandaSigmaParts;
     p.tf = &tf;
     p.n_s = c.n_s;
     p.r = r;
-    p.weight = 1;
-    var low: f64 = _brahmanda_sigma_low(&p, 2.0);
+    p.weight = 0;
+    p.at = 0;
+    var kept: f64[_BRAHMANDA_SIGMA_KEPT];
+    var table = 0;
+    if (slope != 0) {
+        var k_lo: f64 = _brahmanda_k_lo(r, p.n_s, &tf);
+        var low_span: f64 = _brahmanda_ln(_BRAHMANDA_SIGMA_X1 / r) - _brahmanda_ln(k_lo);
+        var smooth_span: f64 = _brahmanda_sigma_smooth_length(r, p.n_s);
+        var panels = _brahmanda_panels(low_span, _BRAHMANDA_SIGMA_LOW_WIDTH);
+        panels = panels + _brahmanda_panels(smooth_span, _BRAHMANDA_SIGMA_SMOOTH_WIDTH);
+        if (panels <= _BRAHMANDA_SIGMA_KEPT_PANELS) { table = &kept; }
+    }
+    p.at = table;
+    var low: f64 = _brahmanda_sigma_low(&p, 0.0);
     var tail: f64 = _brahmanda_sigma_tail(&p);
-    return low + tail;
+    var value: f64 = low + tail;
+    e = _brahmanda_sigma2_kept(value, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (slope != 0) {
+        p.weight = 1;
+        p.at = table;
+        low = _brahmanda_sigma_low(&p, 2.0);
+        tail = _brahmanda_sigma_tail(&p);
+        var d: f64 = low + tail;
+        store64(slope, load64(&d));
+    }
+    store64(out, load64(&value));
+    return BRAHMANDA_ERR_NONE;
 }
 
 # ── A_s ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# A_s = σ₈²/(σ²(8)/A_s), normalizing P(k) to σ₈: a NaN when that integral fails or is not positive and finite, with an
+# A_s = σ₈²/(σ²(8)/A_s), normalizing P(k) to σ₈: what multiplies k^n_s T²(k), k in h/Mpc, to give P(k) in (Mpc/h)³, and
+# not the primordial spectrum's 2.1e-9. A NaN when that integral fails or is not positive and finite, with an
 # error event. Worked out once per record and kept in it (D11); a copy made by brahmanda_cosmology_clone starts without.
 fn brahmanda_cosmology_power_spectrum_amplitude(c: *BrahmandaCosmology): f64 {
     var at = c;
@@ -287,6 +389,7 @@ fn brahmanda_cosmology_power_spectrum_amplitude(c: *BrahmandaCosmology): f64 {
     if (e == BRAHMANDA_ERR_NONE) {
         if (raw > 0.0 && _brahmanda_is_finite(raw) == 1) {
             value = c.sigma_8 * c.sigma_8 / raw;
+            if (_brahmanda_is_finite(value) == 0) { value = 0.0 / 0.0; }
         } else {
             #ifdef BRAHMANDA_LOGGING
             _brahmanda_event(SK_ERROR, "brahmanda::cosmology", "sigma_8 normalization integral is not positive",
@@ -356,7 +459,7 @@ fn brahmanda_sigma_r_filter(out, r: f64, z: f64, c: *BrahmandaCosmology, filter,
     }
     var tophat = filter == BRAHMANDA_FILTER_FUNCTION_TOP_HAT;
     e = _brahmanda_n_s_ok(c, tophat, "sigma_r_filter: n_s must be in (-3, 4] for the top-hat integral",
-      "sigma_r_filter: n_s must be above -3 for the integral to converge", err);
+      "sigma_r_filter: n_s must be in (-3, 4] for sigma_8's normalization", err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     var a_s: f64 = brahmanda_cosmology_power_spectrum_amplitude(c);
     var raw: f64 = 0.0;
@@ -382,14 +485,13 @@ fn _brahmanda_sigma_and_log_slope(out, r: f64, z: f64, c: *BrahmandaCosmology, e
     e = _brahmanda_require_redshift(z, "sigma_and_log_slope", "sigma_r: z must be > -1", err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     if (r <= 0.0) { return _brahmanda_invalid_structure(err, "sigma_r: radius must be positive"); }
-    e = _brahmanda_n_s_ok(c, 1, "sigma_r: n_s must be in (-3, 4] for the top-hat integral",
-      "sigma_r: n_s must be above -3 for the integral to converge", err);
+    e = _brahmanda_n_s_ok(c, 1, "sigma_r: n_s must be in (-3, 4] for the top-hat integral", "", err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     var a_s: f64 = brahmanda_cosmology_power_spectrum_amplitude(c);
     var raw: f64 = 0.0;
-    e = _brahmanda_sigma2_unnormalized(&raw, r, c, BRAHMANDA_FILTER_FUNCTION_TOP_HAT, err);
+    var draw: f64 = 0.0;
+    e = _brahmanda_sigma2_and_slope(&raw, &draw, r, c, err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
-    var draw: f64 = _brahmanda_dsigma2_dlnr_unnormalized(r, c);
     var d: f64 = 0.0;
     e = _brahmanda_growth_w_norm(&d, z, c, err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }

@@ -64,18 +64,23 @@ jobs:
             echo "::error::CHANGELOG.md has no section (or an empty one) for $TAG"
             exit 1
           fi
-          printf '%s\n' "$BODY" > "$RUNNER_TEMP/release-body.md"
+          HISAB=$(awk '/^\[deps.hisab\]/{found=1} found && /^tag = /{gsub(/"/, "", $3); print $3; exit}' cyrius.cyml)
+          [ -n "$HISAB" ] || { echo "::error::no hisab tag in cyrius.cyml"; exit 1; }
+          {
+            printf '%s\n\n' "$BODY"
+            echo "**The bundle by itself** (\`brahmanda.cyr\`) also needs the stdlib's \`ganita\` and [hisab $HISAB](https://github.com/MacCracken/hisab/releases/tag/$HISAB)'s bundle. \`cyrius deps\` brings both when brahmanda is named in your \`cyrius.cyml\`."
+          } > "$RUNNER_TEMP/release-body.md"
 
-      - name: Assets — the source tarball, the bundle with its dependency sidecar, and their checksums
+      - name: Assets — the source tarball, the bundle with its dependency sidecar, the licence, and their checksums
         # brahmanda is a library: what it publishes is its source and its bundle, not the scaffold binary src/main.cyr builds.
         run: |
           TAG="${GITHUB_REF_NAME}"
           NAME="${{ github.event.repository.name }}"
           mkdir -p build/release
           git archive --format=tar.gz --prefix="$NAME-$TAG/" -o "build/release/$NAME-$TAG.tar.gz" HEAD
-          cp dist/*.cyr dist/*.deps build/release/
+          cp dist/*.cyr dist/*.deps LICENSE build/release/
           cd build/release
-          sha256sum "$NAME-$TAG.tar.gz" *.cyr *.deps > SHA256SUMS
+          sha256sum "$NAME-$TAG.tar.gz" *.cyr *.deps LICENSE > SHA256SUMS
           cat SHA256SUMS
 
       - name: Create release
@@ -88,4 +93,5 @@ jobs:
             build/release/${{ github.event.repository.name }}-${{ github.ref_name }}.tar.gz
             build/release/*.cyr
             build/release/*.deps
+            build/release/LICENSE
             build/release/SHA256SUMS

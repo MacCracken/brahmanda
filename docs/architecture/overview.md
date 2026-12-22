@@ -5,7 +5,7 @@
 This page gives the Cyrius library's modules, then the map of the Rust 1.0.1 crate they were ported from. How each milestone went is in
 [`state.md`](../development/state.md).
 
-## Module map: Cyrius 2.0.0
+## Module map: Cyrius 2.0
 
 One bundle, `dist/brahmanda.cyr`. The order is the dependency order in `cyrius.cyml` `[lib]`, and no `src/` file includes another.
 

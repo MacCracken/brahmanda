@@ -34,7 +34,6 @@ include "src/morphology_data.cyr"
 include "src/morphology.cyr"
 include "src/halofit_data.cyr"
 include "src/halofit.cyr"
-include "src/angular_data.cyr"
 include "src/angular.cyr"
 include "tests/parity_core.cyr"
 
@@ -400,7 +399,7 @@ fn raise(which): i64 {
     match which {
         0 => { e = _brahmanda_non_finite_input(&err, nan, "nfw_density"); }
         1 => { e = _brahmanda_non_finite_result(&err, -inf, "comoving_distance"); }
-        2 => { e = _brahmanda_invalid_structure(&err, "sigma_r: \"n_s\" is out\tof (-3, 4]\n"); }
+        2 => { e = _brahmanda_invalid_structure(&err, "sigma_r: \"n_s\" is out\tof (-3, 4]\n\r\\\x01\x1f\x7f"); }
         3 => { e = _brahmanda_invalid_galaxy(&err, "sersic_profile: n must be positive"); }
         4 => { e = _brahmanda_computation(&err, "sham_stellar_mass", "cumulative halo density is not positive"); }
         _ => { e = _brahmanda_not_converged(&err, 100, "halofit_nl: σ_G(R_nl) = 1 root"); }
@@ -420,7 +419,7 @@ fn said(which): cstring {
         }
         2 => {
             return "brahmanda::error: invalid structure parameter "
-                + "reason=\"sigma_r: \\\"n_s\\\" is out\\tof (-3, 4]\\n\"";
+                + "reason=\"sigma_r: \\\"n_s\\\" is out\\tof (-3, 4]\\n\\r\\\\\\u{1}\\u{1f}\\u{7f}\"";
         }
         3 => { return "brahmanda::error: invalid galaxy parameter reason=\"sersic_profile: n must be positive\""; }
         4 => {

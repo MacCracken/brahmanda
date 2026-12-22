@@ -90,6 +90,13 @@ fn test_sham_refusals() {
     assert_eq(e, BRAHMANDA_ERR_NON_FINITE, "a NaN log M*₀");
     e = brahmanda_sham_stellar_mass(&x, 10000000000.0, 0.0, 10.65, 0.000000000001, -1.2, &c, 0);
     assert_eq(e, BRAHMANDA_ERR_COMPUTATION, "halos more common than any galaxy above 1e6 M_sun");
+    x = 7.0;
+    e = brahmanda_sham_stellar_mass(&x, m, 0.0, 10.65, 0.0045, 150.0, &c, 0);
+    assert(e == BRAHMANDA_ERR_COMPUTATION && x == 7.0, "more galaxies above 10³ M*₀ than halos above 1e12 M_sun");
+    e = brahmanda_sham_stellar_mass(&x, 1000.0 * m, 15.0, 10.65, 0.0045, 60.0, &c, 0);
+    assert(e == BRAHMANDA_ERR_COMPUTATION && x == 7.0, "... and than above 1e15 at z = 15 (2.0.0: 13.522)");
+    e = brahmanda_sham_stellar_mass(&x, m, 0.0, _brahmanda_powi(10.0, 230), 0.0045, 0.47, &c, 0);
+    assert(e == BRAHMANDA_ERR_COMPUTATION && x == 7.0, "a log M*₀ of 1e230, where the range is one number");
     e = brahmanda_sham_stellar_mass(&x, 0.0, 0.0, 10.65, 0.0045, -1.2, &c, 0);
     assert_eq(e, bad, "M = 0");
     e = brahmanda_sham_stellar_mass(&x, nan, 0.0, 10.65, 0.0045, -1.2, &c, 0);
@@ -127,6 +134,53 @@ fn test_abundance() {
     return 0;
 }
 
+# n(>M*) for any slope (R33): 2.0.0's fixed panels were too coarse for a large α, and it gave 0 far above log M*₀ before
+# it looked at φ* and α. The expected values are the truth's.
+fn test_schechter_far() {
+    test_group("n(>M*) for steep slopes and rare galaxies");
+    var x: f64 = 0.0;
+    var tight: f64 = 0.0000000000001;
+    var e = brahmanda_schechter_cumulative(&x, 9.0, 10.65, 0.0045, -25.0, 0);
+    var want: f64 = 7.292159013840521 * _brahmanda_powi(10.0, 35);
+    assert(e == BRAHMANDA_ERR_NONE && f64_abs(x / want - 1.0) < tight, "α = −25");
+    e = brahmanda_schechter_cumulative(&x, 9.0, 10.65, 0.0045, 100.0, 0);
+    want = 4.1996796949774863 * _brahmanda_powi(10.0, 155);
+    assert(e == BRAHMANDA_ERR_NONE && f64_abs(x / want - 1.0) < tight, "α = 100");
+    e = brahmanda_schechter_cumulative(&x, 12.9, 10.65, 0.0045, -1.2, 0);
+    want = 5.255502821755604 / _brahmanda_powi(10.0, 83);
+    assert(e == BRAHMANDA_ERR_NONE && f64_abs(x / want - 1.0) < tight, "log M* = 12.9, 5e-83 of them");
+    x = 7.0;
+    e = brahmanda_schechter_cumulative(&x, 20.0, 10.65, -1.0, -1.2, 0);
+    assert(e == BRAHMANDA_ERR_INVALID_STRUCTURE && x == 7.0, "φ* < 0 is refused where the count is 0 too");
+    e = brahmanda_schechter_cumulative(&x, 20.0, 10.65, 0.0045, 0.0 / 0.0, 0);
+    assert(e == BRAHMANDA_ERR_NON_FINITE && x == 7.0, "... and a NaN α");
+    # The march ends for every α: where the peak's own height is past an f64, and where the slope is past counting.
+    e = brahmanda_schechter_cumulative(&x, 10.0, 10.65, 0.0045, 100000.0, 0);
+    assert(e == BRAHMANDA_ERR_COMPUTATION && x == 7.0, "α = 100,000 is refused");
+    var huge: f64 = _brahmanda_powi(10.0, 300);
+    e = brahmanda_schechter_cumulative(&x, 10.65, 10.65, 0.0045, huge, 0);
+    assert(e == BRAHMANDA_ERR_COMPUTATION && x == 7.0, "... and 1e300");
+    e = brahmanda_schechter_cumulative(&x, 10.65, 10.65, 1.0, -huge, 0);
+    want = 0.36787944117144233 / huge;
+    assert(e == BRAHMANDA_ERR_NONE && f64_abs(x / want - 1.0) < tight, "α = −1e300 from M*₀ up: 1/e over |α|");
+    x = 7.0;
+    e = brahmanda_schechter_cumulative(&x, -300.0, 10.65, 0.0045, -1.2, 0);
+    assert(e == BRAHMANDA_ERR_COMPUTATION && x == 7.0, "log M* = −300 is refused");
+    e = brahmanda_schechter_cumulative(&x, 20.0, 10.65, 0.0045, 100000.0, 0);
+    assert(e == BRAHMANDA_ERR_NONE && x == 0.0, "past its peak the count is 0");
+    # Counts and φ in range whose factors x^(α+1) and e^(−x) are not (2.0.0: 0, or a refusal).
+    e = brahmanda_schechter_cumulative(&x, 13.526, 10.65, 1.0, 100.0, 0);
+    want = 1.722766480369817 / _brahmanda_powi(10.0, 39);
+    assert(e == BRAHMANDA_ERR_NONE && f64_abs(x / want - 1.0) < tight, "α = 100 at log M* = 13.526");
+    e = brahmanda_schechter_smf(&x, 13.526, 10.65, 1.0, 100.0, 0);
+    want = 2.5854750100047363 / _brahmanda_powi(10.0, 36);
+    assert(e == BRAHMANDA_ERR_NONE && f64_abs(x / want - 1.0) < tight, "... and its φ");
+    e = brahmanda_schechter_cumulative(&x, 10.0, 10.65, 1.0, 170.4, 0);
+    want = 5.67120846959365 * _brahmanda_powi(10.0, 307);
+    assert(e == BRAHMANDA_ERR_NONE && f64_abs(x / want - 1.0) < tight, "α = 170.4, all but the last that fits");
+    return 0;
+}
+
 # Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
 fn main(): i64 {
     alloc_init();
@@ -134,6 +188,7 @@ fn main(): i64 {
     test_sham();
     test_sham_refusals();
     test_abundance();
+    test_schechter_far();
     return assert_summary();
 }
 

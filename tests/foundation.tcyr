@@ -117,6 +117,49 @@ fn json_failures() {
     return 0;
 }
 
+# Reads `doc` as the type of three numbers a, b and c, with a record and without. 1 when both give the code of a refused
+# document, leave the output as it was, and the record says `why`.
+#must_use
+fn refuses(doc: cstring, why: cstring): i64 {
+    var rec: f64[3];
+    rec[0] = 7.0;
+    rec[1] = 7.0;
+    rec[2] = 7.0;
+    var err: BrahmandaError;
+    brahmanda_error_init(&err, 0);
+    var alone = _brahmanda_json_read_record(&rec, "a\0b\0c\0", doc, strlen(doc), 0);
+    var e = _brahmanda_json_read_record(&rec, "a\0b\0c\0", doc, strlen(doc), &err);
+    var same = alone == BRAHMANDA_ERR_DESERIALIZE && e == alone && says(&err, why) == 1;
+    brahmanda_error_drop(&err);
+    return same && rec[0] == 7.0 && rec[1] == 7.0 && rec[2] == 7.0;
+}
+
+# Each kind of document that is not three numbers, and the reason it is given.
+fn json_documents() {
+    test_group("what a document is refused for, with a record for the reason and without");
+    assert(refuses("", "deserialize error: unexpected EOF at byte 0") == 1, "nothing");
+    assert(refuses("   ", "deserialize error: unexpected EOF at byte 3") == 1, "   ");
+    assert(refuses("{", "deserialize error: unexpected EOF in string at byte 1") == 1, "{");
+    assert(refuses("{\"a\":1,}", "deserialize error: expected string at byte 7") == 1, "{'a':1,}");
+    var after = "deserialize error: trailing content after JSON value at byte 20";
+    assert(refuses("{\"a\":1,\"b\":2,\"c\":3} x", after) == 1,
+      "{'a':1,'b':2,'c':3} x");
+    assert(refuses("[1,2]", "deserialize error: c: missing") == 1, "[1,2]");
+    assert(refuses("[1,2,3,4]", "deserialize error: expected an object with the type's fields") == 1, "[1,2,3,4]");
+    assert(refuses("{\"a\":1,\"b\":\"x\",\"c\":3}", "deserialize error: b: expected a number") == 1,
+      "{'a':1,'b':'x','c':3}");
+    assert(refuses("{\"a\":null,\"b\":2,\"c\":3}", "deserialize error: a: expected a number") == 1,
+      "{'a':null,'b':2,'c':3}");
+    assert(refuses("{\"a\":1,\"a\":1,\"b\":2,\"c\":3}", "deserialize error: a: given twice") == 1,
+      "{'a':1,'a':1,'b':2,'c':3}");
+    assert(refuses("{\"a\":1,\"b\":2,\"c\":1e999}", "deserialize error: c: the number is out of range") == 1,
+      "{'a':1,'b':2,'c':1e999}");
+    var zero = "deserialize error: a number may not have a leading zero at byte 5";
+    assert(refuses("{\"a\":01,\"b\":2,\"c\":3}", zero) == 1,
+      "{'a':01,'b':2,'c':3}");
+    return 0;
+}
+
 # Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
 fn main(): i64 {
     alloc_init();
@@ -124,6 +167,7 @@ fn main(): i64 {
     var live = fl_live_count();
     errors();
     json_failures();
+    json_documents();
     test_group("what is left");
     assert_eq(fl_live_count(), live, "no block is left behind");
     assert_eq(fl_poison_violations(), 0, "nothing was written outside a block or after its free");

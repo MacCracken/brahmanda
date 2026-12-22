@@ -5,8 +5,8 @@
 
 ## Version
 
-**2.0.0** in `VERSION`, since 2026-12-22, on the maintainer's word. The tag is the maintainer's too. The Rust crate 1.0.1
-(tag `1.0.1`, commit affa1b5, crates.io 2026-12-14) is the last Rust release and the port's functional spec.
+**2.0.1** in `VERSION`, since 2026-12-22, on the maintainer's word; its tag is the maintainer's too. 2.0.0 is tagged and released (`9717f99`). The Rust
+crate 1.0.1 (tag `1.0.1`, commit affa1b5, crates.io 2026-12-14) is the last Rust release and the port's functional spec.
 
 ## Port progress
 
@@ -37,6 +37,22 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M7 Release: the integration and doc tests, the example, the guides, the workflows | done 2026-12-22 (`493998f`); `VERSION` 2.0.0 the same day. **M7 is complete, and with it the port** |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### 2.0.1, 2026-12-22: the audit of 2.0.0 and its repairs
+
+- **The record** is in [`docs/audit/2026-12-22-audit.md`](../audit/2026-12-22-audit.md): 63 findings by seven readers, each tried by a sceptic. 60 stood whole, 3 in part.
+  The repairs were reviewed the same way, by four more: 23 findings, each repaired or, where the code was right, its record.
+- **The one that matters**: the growth fit counted curvature as dark energy, in 1.0.1 and 2.0.0 (R27, ADR 003 row 53). The truth had been written from the
+  same reading, so the gate agreed. The growth equation is a probe now, `scripts/probes/audit_growth.py`.
+- **R28 to R35** (port plan §3.3, ADR 003 rows 54 to 65): the march beside a zero of E² and through a hump of dark energy, the wiggle fit for little matter,
+  Sersic's profile, eigenvalues in SI units, star formation at far z, Schechter's count, and σ(R)'s range at both ends of matter and radius.
+- **New refusals**, each where a number had meant nothing: D(z) past the fit's pole, a z beyond a bounce, derived fields that are not finite, σ(R) for R
+  above 1e50, the age from z ≈ 1e140, accretion at z ≤ −1.
+- **Speed**: the mass functions, the void count and SHAM take 46 to 47 % less time, Halofit 16 % ([benchmarks](../benchmarks-rust-v-cyrius.md#201-against-200)).
+- **The golden replay** is at 29,723 rows on the three targets, and the truth gate at 90 cases.
+- **The sweeps**: 92,465 rows drawn anew or hostile before the last repair and 79,279 after it, port against model, with no difference.
+- **The gate**: every gate passed, 65 steps in 644 s on a busy host, with nothing skipped: the 21 suites on ELF, with bounds, on aarch64 under qemu and as PE
+  under wine, and the truth gate at 90 cases and 8,523 rows, none past K = 16.
 
 ### The gate in six parts, 2026-12-22
 
@@ -81,7 +97,7 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 - **Two of P4's rules replaced**, on more cosmologies than P4 had ([port-parity.md](port-parity.md), `scripts/probes/m6_meshes.py`): the
   integrated effect (R4) is a closed form that cancels nothing, and Limber (R12) takes the distances' march.
 - **Refused, where 1.0.1 returns a number** ([ADR 003](../adr/003-port-divergences.md) rows 50 to 52): C_l for n_s from about 2.83 up, since
-  the integral diverges from 3; and C_l across a pole of CPT92's growth fit, at Ω_m(z) = 222.8, which only a universe that all but stops
+  the integral diverges from 3; and C_l across a pole of CPT92's growth fit, then at Ω_m(z) = 222.8 (2.0.1 moves it, row 53), which only a universe that all but stops
   expanding reaches. A z_max under some 1e-140 is refused too; from 1e-112 down 1.0.1 gives 0, where C_l is 0.045.
 - **R26, found and settled**: A_s and σ(R), committed in M3, were past K = 16 for n_s below about −2.1, by up to 3e-11, relative. The truth
   gate had drawn n_s from −1 up. For n_s of −1.5 and above no bit has moved. Five new truth cases draw n_s from −2.8 to −1: 1.6 at worst.
@@ -105,7 +121,7 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
   χ(10) came out 4.3% low. Planck's and WMAP's cosmologies were not affected.
 - **`_brahmanda_march`** (`src/background.cyr`): hisab's rule in panels that halve until ln E² bends little enough over each, from E²'s own
   terms ([ADR 007](../adr/007-quadrature-by-hisabs-rule.md)). The distances, both times and the stellar mass density use it.
-- **The age**: M5 had not swept its mesh, and it had the same fault. Its integrand is over a²E² now, which holds from z = 0 to 1e154, and
+- **The age**: M5 had not swept its mesh, and it had the same fault. Its integrand is over a²E² now, which holds from z = 0 to 1e140 (this said 1e154, which the audit refuted), and
   dark energy alone gets its tail in closed form: 1.0.1 gives 138 Gyr for w = −0.96, where the age is 233.
 - **The truth gate** has five new cases: four that loiter, at 0.6 or less over 33 to 41 rows each, and the age at the ends of its range,
   at 2.4 over 120. K is 16. `scripts/probes/m5_meshes.py` compares the old panels with the march on 1,213 cosmologies.
@@ -210,7 +226,7 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
   `test_integrate_lnk_rejects_non_finite` keeps its scenario on hisab's rule and the finite check.
 - **The three bench twins** (`tests/power.bcyr`): 425 µs for A_s cold, 411 µs for σ(8) and 740 ns for P(k), 11.6, 11.3 and 7 times
   1.0.1's; P6's floors are 231 µs and 557 ns.
-- **`tests/power.fcyr`**: 3,135 calls under the poisoned allocator, no property broken. σ can be negative, where CPT92's D(z)/D(0) is,
+- **`tests/power.fcyr`**: 3,135 calls under the poisoned allocator, no property broken. σ could be negative (2.0.1 refuses it), where CPT92's D(z)/D(0) is,
   for an Ω_m far above 1, as in 1.0.1; the harness checks that it has D's sign.
 - **CI** could not pass from M1 part 1 on, when `tests/parity.tcyr` began to replay the corpus: it never wrote `tests/golden/`, which
   is generated and not committed. `ci.yml` now writes it with Python 3.14 and MPFR, and holds it to the committed digests, before
@@ -500,12 +516,12 @@ The probes' records are in [`port-parity.md`](port-parity.md).
 
 - **Rust spec**: 5,602 lines in `src/`, of which 1,987 are library code (plan, facts table), and 1,230 in `tests/`, `examples/` and
   `benches/`. Frozen at `rust-old/`.
-- **Cyrius port**: 28 files in `dist/brahmanda.cyr`, 6,836 lines, of which 1,120 are pramana's special functions and 1,563 constants and tables,
+- **Cyrius port**: 27 files in `dist/brahmanda.cyr`, 7,339 lines, of which 1,120 are pramana's special functions and 1,581 constants and tables,
   nearly all generated; and the scaffold binary (`src/main.cyr`).
 
 ## Tests
 
-21 suites with 1,327 assertions, among them the replay of 28,511 golden rows on the three targets and of 554 log levels; 9 fuzz harnesses; and
+21 suites with 1,488 assertions, among them the replay of 29,723 golden rows on the three targets and of 554 log levels; 9 fuzz harnesses; and
 7 bench files. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts for all 343 tests, one of them not carried,
 all 25 benches and the example.
 
@@ -521,9 +537,10 @@ done (plan §11).
 
 ## Next
 
-The tag 2.0.0, which is the maintainer's, once CI has passed on the commit; then zugot's recipe (`marketplace/brahmanda.cyml`), which needs the
-release's checksum. After that: the audit, its repairs, and then the bridges and consumers (plan §11).
+The tag 2.0.1, which is the maintainer's, once CI has passed on the commit; then zugot's recipe (`marketplace/brahmanda.cyml`), when the maintainer says.
+After the release: 2.1.0, the bridges (plan §11).
 
-For the maintainer to decide: pramana's incomplete gamma has had no caller since M5. It is kept because D12 was accepted.
+For the maintainer to decide: pramana's incomplete gamma has had no caller since M5, and is kept because D12 was accepted; and `LICENSE` is the GPL's short
+notice and not its text, as in falak, hisab and cyrius.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

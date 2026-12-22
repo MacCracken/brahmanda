@@ -1,7 +1,6 @@
 """The truths of halo.rs (ADR 004): the profiles and relations exactly, the mass functions on the whole σ(R) integrals, and the
 cumulative Schechter function as the whole integral, φ* Γ(α + 1, x_min) (R11). Constants are the port's binary64 values.
 """
-import math
 from fractions import Fraction
 
 import constants as P3
@@ -149,10 +148,10 @@ def upper_gamma(a, x):
         return T.gamma_inc(a, x)
     f = lambda s: T.power(x + s, a - 1) * T.exp(-s)  # noqa: E731
     total, lo = TP._gl_adaptive(f, T.Real(0), T.Real(1)), T.Real(1)
-    for _ in range(7):
+    while lo < 128 or lo < 8 * a:
         total = total + TP._gl_adaptive(f, lo, lo * 2)
         lo = lo * 2
-    return T.exp(-x) * total                        # past s = 128, e^(−128) of the integral is left: below 2^-180
+    return T.exp(-x) * total                        # past s = 128 and 8a, under e^(−128) of the integral is left: below 2^-180
 
 
 def schechter_cumulative(log_min, log_m0, phi_star, alpha):
@@ -194,7 +193,3 @@ def sham_stellar_mass(m_halo, z, log_m0, phi_star, alpha, c):
     x = T.bisect(g, lo, hi, steps=40)
     dg = lambda lm: -schechter_smf(lm, log_m0, phi_star, alpha)  # noqa: E731
     return T.newton(g, dg, x)
-
-
-def ok_float(x):
-    return isinstance(x, float) and math.isfinite(x)

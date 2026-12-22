@@ -3,10 +3,10 @@
 # in eight.
 #
 # Whatever the arguments, a function returns: its panel counts stay bounded. It either succeeds with a finite value or
-# refuses with a code it can give and leaves `out` as it was, both f64s of it for σ and its slope. P(k) is not negative,
-# and σ has the sign of D(z): CPT92's D(z)/D(0) turns negative for an Ω_m far above 1, where the fit does not hold, in
-# 1.0.1 too. A_s is kept after its first call, and the second gives the same bits. Half the calls take an error record,
-# whose message is then made under the poisoned allocator.
+# refuses with a code it can give and leaves `out` as it was, both f64s of it for σ and its slope. Neither P(k) nor σ is
+# ever negative: one cosmology in four is curved, down to the closed ones in which the growth fit has a pole. A_s is
+# kept after its first call, and the second gives the same bits. Half the calls take an error record, whose message is
+# then made under the poisoned allocator.
 
 include "src/constants.cyr"
 include "src/special_data.cyr"
@@ -71,13 +71,12 @@ fn want(ok, what: cstring, x: f64): i64 {
     return 0;
 }
 
-# The properties of one call that gave `e` and wrote `x` where 7.0 was; `at` is its R or k, and `sign` has the sign that
-# a success has.
-fn judge(e, x: f64, at: f64, sign: f64, err: *BrahmandaError): i64 {
+# The properties of one call that gave `e` and wrote `x` where 7.0 was; `at` is its R or k.
+fn judge(e, x: f64, at: f64, err: *BrahmandaError): i64 {
     calls = calls + 1;
     if (e == BRAHMANDA_ERR_NONE) {
         want(_brahmanda_is_finite(x), "a success is finite", at);
-        want(x * sign >= 0.0, "it has its sign", at);
+        want(x >= 0.0, "it is not negative", at);
         return 0;
     }
     refused = refused + 1;
@@ -102,7 +101,9 @@ fn draw(c: *BrahmandaCosmology): i64 {
         w0 = unit() - 1.5;
         wa = 1.6 * unit() - 0.8;
     }
-    return brahmanda_cosmology_new(c, maybe(h), maybe(om), maybe(ob), 0.0, 0.0001, maybe(n_s), maybe(0.811), w0, wa,
+    var ok: f64 = 0.0;
+    if ((roll() & 3) == 0) { ok = 2.0 * unit() - 1.5; }
+    return brahmanda_cosmology_new(c, maybe(h), maybe(om), maybe(ob), ok, 0.0001, maybe(n_s), maybe(0.811), w0, wa,
       maybe(2.7255), 0);
 }
 
@@ -120,19 +121,17 @@ fn round(c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     var z: f64 = maybe(5.0 * unit() - 0.5);
     var x: f64 = 7.0;
     var e = brahmanda_linear_power_spectrum(&x, k, z, c, err);
-    judge(e, x, k, 1.0, err);
+    judge(e, x, k, err);
     x = 7.0;
-    var d: f64 = 0.0;
-    e = brahmanda_growth_factor_w(&d, z, c, 0);
     var filter = (roll() & 7) - 1;
     e = brahmanda_sigma_r_filter(&x, r, z, c, filter, err);
-    judge(e, x, r, d, err);
+    judge(e, x, r, err);
     if (filter < 0 || filter > 2) { want(e != BRAHMANDA_ERR_NONE, "a number that is no filter is refused", r); }
     var two: f64[2];
     two[0] = 7.0;
     two[1] = 7.0;
     e = _brahmanda_sigma_and_log_slope(&two, r, z, c, err);
-    judge(e, two[0], r, d, err);
+    judge(e, two[0], r, err);
     if (e == BRAHMANDA_ERR_NONE) {
         want(_brahmanda_is_finite(two[1]), "the slope is finite", r);
     } else {

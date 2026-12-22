@@ -121,7 +121,8 @@ def positional(text):
 
 
 def constants_file():
-    lines = [MARK, "#", "# brahmanda's constants: the public ones, and the private ones of single modules. Each with a published source is",
+    lines = [MARK, "#", "# Part of brahmanda, https://github.com/MacCracken/brahmanda, under GPL-3.0-only: see its LICENSE.", "#",
+             "# brahmanda's constants: the public ones, and the private ones of single modules. Each with a published source is",
              "# that source's exact value rounded once to binary64 (scripts/oracle/constants.py; ADR 003 rows 14 to 23 give what moved",
              "# from 1.0.1). The guard is 1.0.1's, as it was.", ""]
     last = None
@@ -197,6 +198,12 @@ def background_data():
              f"const _BRAHMANDA_MARCH_CAP = {positional(repr(MB.MARCH_CAP))};",
              f"const _BRAHMANDA_MARCH_FLOOR = {positional(repr(MB.MARCH_FLOOR))};",
              f"const _BRAHMANDA_MARCH_BEND = {positional(repr(MB.MARCH_BEND))};", "",
+             "# R28: nor is it wider than STEEP over dark energy's slope 3(1 + w), unless dark energy is under GONE of the rest for",
+             "# good. A range that needs more than PANELS is refused. Limber's march does not end above z = NEAR.",
+             f"const _BRAHMANDA_MARCH_STEEP = {positional(repr(MB.MARCH_STEEP))};",
+             f"const _BRAHMANDA_MARCH_GONE = {positional(repr(MB.MARCH_GONE))};",
+             f"const _BRAHMANDA_MARCH_PANELS = {MB.MARCH_PANELS};",
+             f"const _BRAHMANDA_LIMBER_NEAR = {positional(repr(MP.LIMBER_NEAR))};", "",
              "# Where, in ln(1 + z), dark energy alone has become a power of the scale factor: the age's tail is exact from there.",
              f"const _BRAHMANDA_END_OF_ALONE = {positional(repr(MB.END_OF_ALONE))};"]
     return "\n".join(lines) + "\n"
@@ -215,6 +222,13 @@ def power_data():
              f"const _BRAHMANDA_STEEP_BELOW = {positional(repr(MP.STEEP_BELOW))};",
              f"const _BRAHMANDA_STEEP_K_LO_Q = {positional(repr(MP.STEEP_K_LO_Q))};",
              f"const _BRAHMANDA_STEEP_K_LO_X = {positional(repr(MP.STEEP_K_LO_X))};",
+             "# Nor is k_lo above this share of Ω_m h/Θ², in whose units T(k) turns (R34).",
+             f"const _BRAHMANDA_SIGMA_K_LO_TURN = {positional(repr(MP.K_LO_TURN))};",
+             f"const _BRAHMANDA_STEEP_K_LO_TURN = {positional(repr(MP.STEEP_K_LO_TURN))};",
+             "# A top hat's R above this is refused: from about ten times it, the first x⁶ overflows (R35).",
+             f"const _BRAHMANDA_SIGMA_R_MOST = {positional(repr(MP.R_MOST))};",
+             "# And above this, 1e150, the other filters': from about 1e154 R² overflows.",
+             f"var _BRAHMANDA_SIGMA_R_MOST_SMOOTH: f64 = 0x{M.bits(MP.R_MOST_SMOOTH):016X};",
              f"const _BRAHMANDA_SIGMA_LOW_WIDTH = {positional(repr(MP.LOW_WIDTH))};",
              "# Above X1, the top hat's smooth part over s = ln(x/X1) in panels no wider than SMOOTH_WIDTH, up to",
              "# ln(max(1, R K_TURN/X1)) + SMOOTH_NATS/(5 − n_s); its oscillating part over OSC_HALVES half periods, whose last",
@@ -226,8 +240,8 @@ def power_data():
              f"const _BRAHMANDA_SIGMA_OSC_AVERAGES = {MP.OSC_AVERAGES};",
              "# The Gaussian's integral stops at x = GAUSSIAN_X.",
              f"const _BRAHMANDA_SIGMA_GAUSSIAN_X = {positional(repr(MP.GAUSSIAN_X))};",
-             "# The top hat's n_s range, (LOW, HIGH], the maintainer's decision of 2026-12-21 (ADR 003 row 35); any filter's integral",
-             "# needs n_s above LOW.",
+             "# The top hat's n_s range, (LOW, HIGH], the maintainer's decision of 2026-12-21 (ADR 003 row 35); the other",
+             "# filters' are normalized by its σ₈.",
              f"const _BRAHMANDA_N_S_LOW = {positional(repr(lo))};",
              f"const _BRAHMANDA_N_S_HIGH = {positional(repr(hi))};",
              "# No range that has a value takes a third of these panels.",
@@ -240,11 +254,15 @@ def halo_data():
              "# R1: the series below x = r/r_s = this, the closed form from it.",
              f"const _BRAHMANDA_NFW_SERIES_BELOW = {positional(repr(MH.NFW_SERIES_BELOW))};",
              f"const _BRAHMANDA_NFW_TERMS = {MH.NFW_TERMS};", "",
-             "# R11: Schechter's count over u = ln x below x = 1, in panels no wider than WIDTH, and over x above, no wider than",
-             "# X_WIDTH, to NATS past max(x_min, 1, α + 1).",
+             "# R11, R33: Schechter's count over ln x, in panels no wider than WIDTH, nor than changes its integrand by FOLDS e-folds.",
+             "# It is 0 where past the peak the integrand is below e^(−NONE), and past an f64 where the peak is above e^FULL.",
+             "# The panels start no more than START e-folds below a peak ahead, and there are at most PANELS.",
              f"const _BRAHMANDA_SCHECHTER_WIDTH = {positional(repr(MH.SCHECHTER_WIDTH))};",
-             f"const _BRAHMANDA_SCHECHTER_X_WIDTH = {positional(repr(MH.SCHECHTER_X_WIDTH))};",
-             f"const _BRAHMANDA_SCHECHTER_NATS = {positional(repr(MH.SCHECHTER_NATS))};", "",
+             f"const _BRAHMANDA_SCHECHTER_FOLDS = {positional(repr(MH.SCHECHTER_FOLDS))};",
+             f"const _BRAHMANDA_SCHECHTER_NONE = {positional(repr(MH.SCHECHTER_NONE))};",
+             f"const _BRAHMANDA_SCHECHTER_FULL = {positional(repr(MH.SCHECHTER_FULL))};",
+             f"const _BRAHMANDA_SCHECHTER_START = {positional(repr(MH.SCHECHTER_START))};",
+             f"const _BRAHMANDA_SCHECHTER_PANELS = {MH.SCHECHTER_PANELS};", "",
              "# R24: a panel of a halo abundance's march is FOLDS e-folds of the mass function's decay, and at most CAP in ln M",
              "# (scripts/probes/m4_sham.py).",
              f"const _BRAHMANDA_SHAM_FOLDS = {positional(repr(MH.SHAM_FOLDS))};",
@@ -255,20 +273,12 @@ def halo_data():
 def halofit_data():
     lines = [MARK, "#", "# The mesh of Halofit's Gaussian moments over ln k (scripts/oracle/model/power.py; R23).", "",
              "# Panels of WIDTH from ln k = LO, below it the closed leading term, to the first end past kR = Y; from LO_STEEP for n_s",
-             "# below _BRAHMANDA_STEEP_BELOW (R26). PANELS of them are the most, a steep spectrum's at the search's least radius, 0.01",
-             "# Mpc/h. LO, LO_STEEP and WIDTH are exact, so every radius shares its nodes with every other.",
+             "# below _BRAHMANDA_STEEP_BELOW (R26), and from a multiple of WIDTH lower down where T(k) turns at a smaller k (R34).",
+             "# All are exact, so every radius shares its nodes with every other.",
              f"const _BRAHMANDA_MOMENT_LO = {positional(repr(MP.MOMENT_LO))};",
              f"const _BRAHMANDA_MOMENT_LO_STEEP = {positional(repr(MP.MOMENT_LO_STEEP))};",
              f"const _BRAHMANDA_MOMENT_WIDTH = {positional(repr(MP.MOMENT_WIDTH))};",
-             f"const _BRAHMANDA_MOMENT_Y = {positional(repr(MP.MOMENT_Y))};",
-             f"const _BRAHMANDA_MOMENT_PANELS = {MP.MOMENT_PANELS};"]
-    return "\n".join(lines) + "\n"
-
-
-def angular_data():
-    lines = [MARK, "#", "# Limber's integral near the end of CPT92's growth fit (scripts/oracle/model/power.py; R12).", "",
-             f"# 1 − 1/x*, where the fit's denominator comes down to 0 at Ω_m(z) = x* = {float(MP.growth_pole()):.6f}.",
-             f"const _BRAHMANDA_POLE_SHARE = {positional(repr(MP.POLE_SHARE))};"]
+             f"const _BRAHMANDA_MOMENT_Y = {positional(repr(MP.MOMENT_Y))};"]
     return "\n".join(lines) + "\n"
 
 
@@ -278,15 +288,18 @@ def morphology_data():
              f"const _BRAHMANDA_SMD_CAP = {positional(repr(MW.SMD_CAP))};", "",
              "# The coefficients a piece has, the last piece, and that one's scale.",
              f"const _BRAHMANDA_SERSIC_TERMS = {SF.TERMS};", f"const _BRAHMANDA_SERSIC_LAST = {MW.SERSIC_LAST};",
-             f"const _BRAHMANDA_SERSIC_SMALL = {positional(repr(MW.SERSIC_SMALL))};", ""]
+             f"const _BRAHMANDA_SERSIC_SMALL = {positional(repr(MW.SERSIC_SMALL))};", "",
+             "# R30: the n below which the profile takes b_n's logarithm. R32: the (1 + z)/2.9 above which the star formation rate is",
+             "# a power.",
+             f"const _BRAHMANDA_SERSIC_TINY = {positional(repr(MW.SERSIC_TINY))};",
+             f"const _BRAHMANDA_SFR_FAR = {positional(repr(MW.SFR_FAR))};", ""]
     return "\n".join(lines + table_lines("morphology.rs")).rstrip("\n") + "\n"
 
 
 # The constants of the port's own rules that the replay reads back too.
 RULES = (("cosmology.rs::TOPHAT_SWITCH", "_BRAHMANDA_TOPHAT_SWITCH", MC.TOPHAT_SWITCH),
          ("power_spectrum.rs::MARCH_CAP", "_BRAHMANDA_MARCH_CAP", MB.MARCH_CAP),
-         ("power_spectrum.rs::G_SERIES_FROM", "_BRAHMANDA_G_SERIES_FROM", MP.G_SERIES_FROM),
-         ("power_spectrum.rs::POLE_SHARE", "_BRAHMANDA_POLE_SHARE", MP.POLE_SHARE))
+         ("power_spectrum.rs::G_SERIES_FROM", "_BRAHMANDA_G_SERIES_FROM", MP.G_SERIES_FROM))
 
 
 def constant_rows():
@@ -375,7 +388,6 @@ def float_rows(m, rng):
         for name, fn in (("sqrt", N.sqrt), ("ceil", N.ceil), ("abs", N.abs_)):
             m.row(f"f64::{name}", "B", [G.f(x)], [G.f(fn(x))])
         m.row("f64::is_finite", "A", [G.f(x)], [G.i(N.is_finite(x))])
-        m.row("f64::is_nan", "A", [G.f(x)], [G.i(int(x != x))])
     pairs = [(a, b) for a in SPECIAL for b in SPECIAL] + [(rng.uniform(-1e7, 1e7), rng.uniform(-1e7, 1e7)) for _ in range(60)]
     for a, b in pairs:
         for name, fn in (("max", N.max_), ("min", N.min_)):
@@ -417,7 +429,7 @@ def text_rows():
 COMMITTED = {"src/constants.cyr": constants_file, "src/cosmology_data.cyr": cosmology_data, "src/background_data.cyr": background_data,
              "src/transfer_data.cyr": transfer_data, "src/power_data.cyr": power_data,
              "src/halo_data.cyr": halo_data, "src/morphology_data.cyr": morphology_data,
-             "src/halofit_data.cyr": halofit_data, "src/angular_data.cyr": angular_data,
+             "src/halofit_data.cyr": halofit_data,
              "tests/parity_const.cyr": parity_const,
              "tests/parity_fns.cyr": lambda: physics.parity_fns(MARK),
              **{f"docs/examples/{n}.expected": lambda n=n: examples.text(n) for n in examples.NAMES}}

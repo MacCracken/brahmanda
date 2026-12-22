@@ -3,7 +3,7 @@
 # spec: power_spectrum.rs
 #
 # 1.0.1's fits in its order of operations, and the CMB temperature of the public entry points at Fixsen's (2009) value
-# (R17, ADR 003 row 23). Eq. 15's G(y), whose two terms cancel to leading order, is summed from y = 0.5 as a series of
+# (R17, ADR 003 row 18). Eq. 15's G(y), whose two terms cancel to leading order, is summed from y = 0.5 as a series of
 # positive terms (R22, row 34) whose table is in the generated src/transfer_data.cyr. A function that can fail returns a
 # BRAHMANDA_ERR_* code and writes its value at `out`; on a failure `out` is as it was.
 
@@ -139,7 +139,8 @@ fn _brahmanda_eh_wiggle(out: *BrahmandaEhWiggle, omega_m: f64, omega_b: f64, h: 
     var e2: f64 = f64_sqrt(1.0 + r_d);
     var e3: f64 = f64_sqrt(r_d + r_eq);
     var e4: f64 = f64_sqrt(r_eq);
-    var e5: f64 = _brahmanda_ln((e2 + e3) / (1.0 + e4));
+    # ln((e2 + e3)/(1 + e4)), whose argument comes down to 1 in little matter (R29).
+    var e5: f64 = _brahmanda_log1p((r_d / (e2 + 1.0) + r_d / (e3 + e4)) / (1.0 + e4));
     var s: f64 = 2.0 / (3.0 * k_eq) * e1 * e5;
     out.s = s;
     var q7: f64 = _brahmanda_powf(wb, 0.52);
@@ -158,13 +159,11 @@ fn _brahmanda_eh_wiggle(out: *BrahmandaEhWiggle, omega_m: f64, omega_b: f64, h: 
     return 0;
 }
 
-# T̃₀(k, α, β) of Eqs. 19–20, k in Mpc⁻¹.
+# T̃₀(k, α, β) of Eqs. 19–20 from its parts, which a k's three share: q = k/(13.41 k_eq), l = ln(e + 1.8βq) and C's
+# second term, 386/(1 + 69.9 q^1.08).
 #must_use
-fn _brahmanda_eh_t0_tilde(tf: *BrahmandaEhWiggle, k: f64, alpha: f64, beta: f64): f64 {
-    var q: f64 = k / (13.41 * tf.k_eq);
-    var p: f64 = _brahmanda_powf(q, 1.08);
-    var c: f64 = 14.2 / alpha + 386.0 / (1.0 + 69.9 * p);
-    var l: f64 = _brahmanda_ln(_BRAHMANDA_E + 1.8 * beta * q);
+fn _brahmanda_eh_t0_tilde(q: f64, alpha: f64, l: f64, c2: f64): f64 {
+    var c: f64 = 14.2 / alpha + c2;
     return l / (l + c * q * q);
 }
 
@@ -172,15 +171,18 @@ fn _brahmanda_eh_t0_tilde(tf: *BrahmandaEhWiggle, k: f64, alpha: f64, beta: f64)
 #must_use
 fn _brahmanda_eh_wiggle_transfer(tf: *BrahmandaEhWiggle, k_h: f64): f64 {
     var k: f64 = k_h * tf.h;
-    if (tf.f_b == 0.0) {
-        var t00: f64 = _brahmanda_eh_t0_tilde(tf, k, 1.0, 1.0);
-        return t00;
-    }
+    var q: f64 = k / (13.41 * tf.k_eq);    # lit: Eq. 10
+    var qp: f64 = _brahmanda_powf(q, 1.08);    # lit: Eq. 20's power
+    var c2: f64 = 386.0 / (1.0 + 69.9 * qp);    # lit: Eq. 20's second term
+    var l1: f64 = _brahmanda_ln(_BRAHMANDA_E + 1.8 * q);
+    var t3: f64 = _brahmanda_eh_t0_tilde(q, 1.0, l1, c2);
+    if (tf.f_b == 0.0) { return t3; }
     var ks: f64 = k * tf.s;
     var p1: f64 = _brahmanda_powi(ks / 5.4, 4);
     var f: f64 = 1.0 / (1.0 + p1);
-    var t1: f64 = _brahmanda_eh_t0_tilde(tf, k, 1.0, tf.beta_c);
-    var t2: f64 = _brahmanda_eh_t0_tilde(tf, k, tf.alpha_c, tf.beta_c);
+    var lb: f64 = _brahmanda_ln(_BRAHMANDA_E + 1.8 * tf.beta_c * q);
+    var t1: f64 = _brahmanda_eh_t0_tilde(q, 1.0, lb, c2);
+    var t2: f64 = _brahmanda_eh_t0_tilde(q, tf.alpha_c, lb, c2);
     var t_c: f64 = f * t1 + (1.0 - f) * t2;
     var p2: f64 = _brahmanda_powi(tf.beta_node / ks, 3);
     var cb: f64 = _brahmanda_cbrt(1.0 + p2);
@@ -193,7 +195,6 @@ fn _brahmanda_eh_wiggle_transfer(tf: *BrahmandaEhWiggle, k_h: f64): f64 {
         var sn: f64 = _brahmanda_sin(x);
         j0 = sn / x;
     }
-    var t3: f64 = _brahmanda_eh_t0_tilde(tf, k, 1.0, 1.0);
     var p3: f64 = _brahmanda_powi(ks / 5.2, 2);
     var p4: f64 = _brahmanda_powi(tf.beta_b / ks, 3);
     var p5: f64 = _brahmanda_powf(k / tf.k_silk, 1.4);
@@ -224,7 +225,7 @@ fn _brahmanda_validate_transfer_inputs(k: f64, omega_m: f64, omega_b: f64, h: f6
 }
 
 # T(k) of Eisenstein & Hu's no-wiggle fit, Eqs. 26–31, at k in h/Mpc, with T_CMB = 2.72548 K (Fixsen 2009, R17); the
-# functions on P(k) and σ(R) use the cosmology's own.
+# functions on P(k) and σ(R) use the cosmology's own. The fits are for 0.025 ≲ Ω_m h² ≲ 0.25.
 fn brahmanda_transfer_function_eh(out, k: f64, omega_m: f64, omega_b: f64, h: f64, err: *BrahmandaError): i64 {
     var context = "transfer_function_eh";
     var e = _brahmanda_validate_transfer_inputs(k, omega_m, omega_b, h, context, err);

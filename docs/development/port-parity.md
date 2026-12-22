@@ -189,7 +189,7 @@ once, and counts each candidate rule's own error in ulps of the exact value, wit
 
 **Outside the documented range**, and so not drawn:
 - **E² < 0 inside the range.** Such a cosmology bounces, and the integral has no real value. A rule whose nodes miss the negative stretch
-  returns a number anyway, in 1.0.1 and in the model; 4c takes this up with the rest of the edges.
+  returns a number anyway, in 1.0.1 and in 2.0.0. 2.0.1 refuses it (R28, ADR 003 row 54).
 - **The age of a universe of dark energy alone.** With no matter, radiation or positive curvature, its integrand goes like
   a^(3(1 + w₀ + w_a)/2 − 1) at a = 0, and 1.0.1 accepts it whenever w₀ + w_a > −1.
 

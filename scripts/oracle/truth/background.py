@@ -46,9 +46,10 @@ def cpt92(x, y):
 
 
 def growth_w_unnorm(opz, c):
-    """a times the fit, with Ω_m(z) = Ω_m(1+z)³/E² and Ω_DE(z) = 1 − Ω_m(z), as growth_factor_w documents."""
-    x = c.omega_m * opz ** 3 / e2(opz, c)
-    return cpt92(x, 1 - x) / opz
+    """a times the fit, with the density parameters at z that Eisenstein & Hu (1998) print beside it: Ω_m(z) = Ω_m(1+z)³/E², and an
+    Ω_Λ(z) that is all but matter and curvature, (Ω_Λ ρ_DE/ρ_DE0 + Ω_r(1+z)⁴)/E² (R27)."""
+    whole = e2(opz, c)
+    return cpt92(c.omega_m * opz ** 3 / whole, (c.omega_lambda * de_ratio(opz, c) + c.omega_r * opz ** 4) / whole) / opz
 
 
 def growth_factor_w(z, c):
@@ -77,7 +78,8 @@ def growth_rate(z, c):
 
 def _over_e(z, c, power):
     """∫₀ᶻ dz′ / ((1+z′)^power E(z′))."""
-    return I.integrate(lambda x: 1 / ((1 + x) ** power * T.sqrt(e2(1 + x, c))), 0, z, splits=sorted({*_splits(z), *_dips(0.0, z, c)}))
+    return I.integrate(lambda x: 1 / ((1 + x) ** power * T.sqrt(e2(1 + x, c))), 0, z,
+                       splits=sorted({*_splits(z), *_dips(0.0, z, c), *_hump(0.0, z, c)}))
 
 
 def _dips(z_lo, z_hi, c):
@@ -94,6 +96,12 @@ def _dips(z_lo, z_hi, c):
         return sum(t) / sum(map(abs, t))
     step, out = (hi - lo) / 400, []
     v = [share(lo + step * k) for k in range(401)]
+    beyond, w = hi, 1.0                                         # a zero just past z_hi: splits that close in on it by fours
+    if share(hi) < 1 / 3:
+        for _ in range(60):
+            w /= 2
+            beyond += w * (share(beyond + w) > 0)
+        out += [math.expm1(beyond - 4.0 ** -k) for k in range(1, 26) if lo < beyond - 4.0 ** -k < hi]
     for k in range(1, 400):
         if v[k] < 1 / 3 and v[k] <= v[k - 1] and v[k] < v[k + 1]:
             a, b = lo + step * (k - 1), lo + step * (k + 1)
@@ -102,7 +110,34 @@ def _dips(z_lo, z_hi, c):
                 a, b = (a, q) if share(p) < share(q) else (p, b)
             if lo + 1e-9 < a < hi - 1e-9:
                 out.append(math.expm1(a))
+            reach = math.sqrt(max(share(a), 0.0))               # its zeros are about this far away: splits that close in on them
+            out += [math.expm1(a + s * 4.0 ** -k) for s in (-1, 1) for k in range(1, 26) if 4.0 ** -k > reach / 4 and lo < a + s * 4.0 ** -k < hi]
     return out
+
+
+def _hump(z_lo, z_hi, c):
+    """Dark energy far from a constant can rise and fall by a hundred orders of size within ln(1 + z) = 5: splits about where it crosses
+    the other terms, which has complex zeros of E² π/|slope| away, and about its peak. To floats, as in _dips."""
+    om, ok, orad, ol, w0, wa = (float(getattr(c, k)) for k in ("omega_m", "omega_k", "omega_r", "omega_lambda", "w0", "wa"))
+    if abs(w0) + abs(wa) < 5.0:
+        return []
+    lo, hi = math.log1p(float(z_lo)), min(math.log1p(float(z_hi)), 60.0)
+
+    def over(u):
+        """(ln of dark energy over the rest, its slope)."""
+        x = math.exp(u)
+        rest = orad * x ** 4 + om * x ** 3 + ok * x * x
+        return (math.log(abs(ol)) + 3 * (1 + w0 + wa) * u - 3 * wa * (1 - 1 / x) - math.log(rest) if rest > 0.0 and ol != 0.0 else math.inf,
+                3 * (w0 + wa - wa / x))
+    out, n = [], 4000
+    for k in range(n):
+        a, b = lo + (hi - lo) * k / n, lo + (hi - lo) * (k + 1) / n
+        (fa, sa), (fb, sb) = over(a), over(b)
+        if (fa > 0.0) != (fb > 0.0):
+            out += [a + d / max(abs(sa), 1.0) for d in (-12.0, -3.0, 0.0, 3.0, 12.0)]
+        if (sa > 0.0) != (sb > 0.0):
+            out += [a + d / math.sqrt(max(abs(3 * wa) * math.exp(-a), 1.0)) for d in (-6.0, 0.0, 6.0)]
+    return [math.expm1(u) for u in out if lo + 1e-9 < u < hi - 1e-9]
 
 
 def _splits(z):
@@ -147,8 +182,10 @@ def age_of_universe(z, c):
         q = Fraction(3, 2) * (1 + c.w0 + c.wa)
         g = I.integrate(lambda v: T.exp(Fraction(3, 2) * c.wa * (1 - T.power(v, 1 / q))), 0, T.power(a, q)) if c.wa != 0 else T.power(a, q)
         return g / q / T.sqrt(c.omega_lambda) / (c.h0_si * GYR_S)
-    splits = [Fraction(1, 10 ** k) for k in range(1, 7) if 10 ** -k < float(a)]
-    splits = sorted([*splits, *(1 / (1 + d) for d in _dips(z, 1e9 * (1 + float(z)), c))], key=float)
+    # Dark energy that has risen a hundred orders stays above matter to a = 10⁻²⁶ and further, and 1/(a′E) goes nearly as 1/a′ till then.
+    steep = abs(float(c.w0)) + abs(float(c.wa)) >= 5.0
+    splits = [Fraction(1, 10 ** k) for k in range(1, 27 if steep else 7) if 10 ** -k < float(a)]
+    splits = sorted([*splits, *(1 / (1 + d) for d in (*_dips(z, 1e9 * (1 + float(z)), c), *_hump(z, 1e26 * (1 + float(z)), c)))], key=float)
 
     def f(x):
         return 1 / (x * T.sqrt(e2(1 / x, c)))

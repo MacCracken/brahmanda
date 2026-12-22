@@ -303,11 +303,6 @@ static int gl_adaptive(mpfr_t out, Fn f, const mpfr_t a, const mpfr_t b, const m
     mpfr_abs(d, d, R);
     mpfr_abs(t, both, R);
     mpfr_mul(t, t, TOL, R);
-    mpfr_t floor_;
-    init(floor_);
-    mpfr_set_ui_2exp(floor_, 1, -600, R);
-    mpfr_add(t, t, floor_, R);
-    mpfr_clear(floor_);
     int rc = 0;
     if (mpfr_cmp(d, t) <= 0) {
         mpfr_set(out, both, R);
@@ -409,11 +404,10 @@ static void wynn(mpfr_t best, mpfr_t *sums, int n) {
 static int osc_tail(mpfr_t out, Ctx *c) {
     enum { MAX = 400 };
     mpfr_t *sums = malloc(sizeof(mpfr_t) * MAX);
-    mpfr_t half, a, b, piece, total, est, prev, d, t, floor_;
-    init(half); init(a); init(b); init(piece); init(total); init(est); init(prev); init(d); init(t); init(floor_);
+    mpfr_t half, a, b, piece, total, est, prev, d, t;
+    init(half); init(a); init(b); init(piece); init(total); init(est); init(prev); init(d); init(t);
     mpfr_div_2ui(half, PI_, 1, R);
     mpfr_set_ui(total, 0, R);
-    mpfr_set_ui_2exp(floor_, 1, -400, R);
     int have_prev = 0, rc = 1, n = 0;
     for (int j = 0; j < MAX; j++) {
         mpfr_mul_ui(a, half, j, R);
@@ -432,7 +426,6 @@ static int osc_tail(mpfr_t out, Ctx *c) {
                 mpfr_abs(d, d, R);
                 mpfr_abs(t, est, R);
                 mpfr_mul(t, t, TOL, R);
-                mpfr_add(t, t, floor_, R);
                 if (mpfr_cmp(d, t) <= 0) { mpfr_set(out, est, R); rc = 0; break; }
             }
             mpfr_set(prev, est, R);
@@ -442,7 +435,7 @@ static int osc_tail(mpfr_t out, Ctx *c) {
     for (int i = 0; i < n; i++) mpfr_clear(sums[i]);
     free(sums);
     mpfr_clear(half); mpfr_clear(a); mpfr_clear(b); mpfr_clear(piece); mpfr_clear(total); mpfr_clear(est); mpfr_clear(prev);
-    mpfr_clear(d); mpfr_clear(t); mpfr_clear(floor_);
+    mpfr_clear(d); mpfr_clear(t);
     return rc;
 }
 

@@ -54,6 +54,9 @@ def minkowski(nu, s0, s1):
 def sersic_b(n):
     """The b with γ(2n, b) = Γ(2n)/2, that is Γ(2n, b) = Γ(2n)/2, by Newton in u = ln b, since b itself is below 1e-140 for n under 0.0011.
     From Ciotti & Bertin's first terms, or P's small-b form."""
+    if n > 100000:          # Ciotti & Bertin's (1999) own expansion, to n^-4: the next term is under 1e-29 of b_n
+        return (2 * n - T.Real(1) / 3 + 4 / (405 * n) + 46 / (25515 * n * n) + 131 / (1148175 * n ** 3)
+                - 2194697 / (30690717750 * n ** 4))
     a = 2 * n
     target = T.gamma(a) / 2
     u = T.log(T.Real(2) * n - T.Real(1) / 3) if n >= T.Real("0.5") else T.log((1 - T.Real("0.5772156649") * a) / 2) / a

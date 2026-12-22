@@ -3,8 +3,8 @@
 # spec: power_spectrum.rs
 #
 # C_l marches down in ln z by the distances' panels (R12, R25, ADR 003 row 38), and the integrated Sachs-Wolfe effect is
-# the closed form of its difference of two potentials, without the cancellation (R4, row 36). A function returns a
-# BRAHMANDA_ERR_* code and writes its value at `out`; on a failure `out` is as it was.
+# the closed form of its difference of two potentials, without the cancellation (R4 and R27, rows 36 and 53). A function
+# returns a BRAHMANDA_ERR_* code and writes its value at `out`; on a failure `out` is as it was.
 
 # ── Limber's C_l ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -25,17 +25,17 @@ struct BrahmandaLimberParts {
 }
 
 # P_lin(k, z)/(A_s χ² χ_max²) dχ/ds at z = z_max e^(−s), P in Mpc³ and k = (l + ½)/χ. A NaN, and `trouble`, where the
-# growth fit has passed its pole, or T(k) is 0 because its k² has overflowed. k^n_s goes first and T/(χ χ_max) comes in
-# twice: T² or P alone underflows, for a large n_s or a z_max below 1e-60.
+# growth fit's denominator is not positive, or T(k) is 0 because its k² has overflowed. k^n_s goes first and T/(χ χ_max)
+# comes in twice: T² or P alone underflows, for a large n_s or a z_max below 1e-60.
 fn _brahmanda_limber_f(p: *BrahmandaLimberParts, s: f64): f64 {
     var shrink: f64 = _brahmanda_exp(-s);
     var z: f64 = p.z_max * shrink;
-    var g: f64 = _brahmanda_growth_w_unnorm(z, p.c);
-    var d: f64 = g / p.g0;
-    if (d < 0.0) {
+    var g: f64 = _brahmanda_growth_den_at(z, p.c);
+    if (g <= 0.0 || p.g0 <= 0.0) {
         p.trouble = 1;
         return 0.0 / 0.0;
     }
+    var d: f64 = p.g0 / g / (1.0 + z);
     var integral: f64 = _brahmanda_distance_integral(z, p.c);
     var chi: f64 = p.c_over_h0 * integral;
     var k_h: f64 = p.l_half / chi / p.h;
@@ -56,8 +56,8 @@ fn _brahmanda_limber_f(p: *BrahmandaLimberParts, s: f64): f64 {
 # integrand falls as e^(−(3 − n_s)s) ln²k in the end, to the first panel that does not change the sum, once there
 # is one: from z_max ≈ 1e70 up D² underflows at the first nodes. Two kinds of cosmology are refused. The integral
 # diverges for n_s ≥ 3, and from n_s ≈ 2.83 up k^n_s overflows before the sum has settled. And it diverges where
-# the growth fit has a pole below z_max, at Ω_m(z) = 222.8, in a universe that all but stops expanding. So is a z_max
-# under some 1e-140, where T(k) underflows.
+# the growth fit has a pole below z_max, in a closed universe that all but bounced. So is a z_max under some 1e-140,
+# where T(k) underflows.
 fn brahmanda_angular_power_spectrum_limber(out, l, z_max: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING
     _brahmanda_span(SK_TRACE, "brahmanda::power_spectrum::angular_power_spectrum_limber");
@@ -79,7 +79,7 @@ fn brahmanda_angular_power_spectrum_limber(out, l, z_max: f64, c: *BrahmandaCosm
     _brahmanda_eh_no_wiggle(&tf, c.omega_m, c.omega_b, c.h, c.t_cmb);
     var a_s: f64 = brahmanda_cosmology_power_spectrum_amplitude(c);
     var h3: f64 = _brahmanda_powi(c.h, 3);
-    var g0: f64 = _brahmanda_growth_w_unnorm(0.0, c);
+    var g0: f64 = _brahmanda_growth_den_at(0.0, c);
     var lf: f64 = f64_from(l);
     var p: BrahmandaLimberParts;
     p.c = c;
@@ -95,29 +95,38 @@ fn brahmanda_angular_power_spectrum_limber(out, l, z_max: f64, c: *BrahmandaCosm
     p.chi_max = p.c_over_h0 * integral;
     p.trouble = 0;
 
-    # A_s comes in at the end: one that is 0 would leave no sum to end the march. The bend is that of
-    # E² − Ω_m(1 + z)³/x*, which is 0 at the growth fit's pole.
-    var near: BrahmandaCosmology;
-    brahmanda_cosmology_clone(&near, c);
-    near.omega_m = c.omega_m * _BRAHMANDA_POLE_SHARE;
+    # A_s comes in at the end: one that is 0 would leave no sum to end the march. A panel is as narrow as ln E² or the
+    # growth fit's own denominator asks.
+    var bend: f64[2];
     var total: f64 = 0.0;
     var s: f64 = 0.0;
-    var going = _brahmanda_is_finite(a_s);
-    while (going == 1) {
+    var panels = 0;
+    if (_brahmanda_is_finite(a_s) == 0) { return brahmanda_ensure_finite(out, a_s, context, err); }
+    while (panels < _BRAHMANDA_MARCH_PANELS) {
         var shrink: f64 = _brahmanda_exp(-s);
         var z: f64 = z_max * shrink;
         var a: f64 = 1.0 / (1.0 + z);
-        var w: f64 = _brahmanda_march_width(a, z * a, &near, _BRAHMANDA_MARCH_CAP);
-        var hi: f64 = s + w;
+        var w: f64 = _brahmanda_march_width(a, z * a, c, _BRAHMANDA_MARCH_CAP);
+        if (w <= 0.0 || _brahmanda_grows(z, c) == 0) {
+            return _brahmanda_computation(err, context, "the growth fit has a pole below z_max");
+        }
+        _brahmanda_growth_bend(&bend, z, c);
+        var v: f64 = _brahmanda_halved(&bend, z * a, _BRAHMANDA_MARCH_CAP);
+        var hi: f64 = s + _brahmanda_min(w, v);
         var piece: f64 = _brahmanda_gl(&_brahmanda_limber_f, &p, s, hi, 1);
         if (p.trouble == 1) { return _brahmanda_computation(err, context, "the growth fit has a pole below z_max"); }
         if (p.trouble == 2) { return _brahmanda_computation(err, context, "T(k) underflows for so small a z_max"); }
         var grown: f64 = total + piece;
-        if ((grown == total && total != 0.0) || _brahmanda_is_finite(grown) == 0) { going = 0; }
+        # A panel that adds nothing ends the march, but not above z = _BRAHMANDA_LIMBER_NEAR: dark energy of w₀ = 50 can
+        # hide what is below it (R28).
+        if ((grown == total && total != 0.0 && z < _BRAHMANDA_LIMBER_NEAR) || _brahmanda_is_finite(grown) == 0) {
+            return brahmanda_ensure_finite(out, grown * a_s, context, err);
+        }
         total = grown;
         s = hi;
+        panels = panels + 1;
     }
-    return brahmanda_ensure_finite(out, total * a_s, context, err);
+    return brahmanda_ensure_finite(out, 0.0 / 0.0, context, err);
 }
 
 # ── the Sachs-Wolfe effects ─────────────────────────────────────────────────────────────────────────────────────────
@@ -129,28 +138,11 @@ fn brahmanda_sachs_wolfe(out, phi: f64, err: *BrahmandaError): i64 {
     return brahmanda_ensure_finite(out, phi / 3.0, "sachs_wolfe", err);
 }
 
-# What the potential needs at one redshift, the three f64s at `out`: 1 + z; q = ρ_DE(z)/ρ_DE(0)/(1 + z)³; and
-# x = Ω_m(z) = 1/(1 + y), y = (Ω_r(1 + z) + Ω_k/(1 + z) + Ω_DE q)/Ω_m.
-fn _brahmanda_potential_parts(out, z: f64, c: *BrahmandaCosmology): i64 {
-    var opz: f64 = 1.0 + z;
-    var power: f64 = _brahmanda_powf(opz, 3.0 * (c.w0 + c.wa));
-    var fall: f64 = _brahmanda_exp(-3.0 * c.wa * z / opz);
-    var q: f64 = power * fall;
-    var y: f64 = (c.omega_r * opz + c.omega_k / opz + c.omega_lambda * q) / c.omega_m;
-    var x: f64 = 1.0 / (1.0 + y);
-    store64(out, load64(&opz));
-    store64(out + 8, load64(&q));
-    store64(out + 16, load64(&x));
-    return 0;
-}
-
 # The integrated Sachs-Wolfe effect of one linear mode between two redshifts, in units of today's potential Φ₀:
 # ΔT/T = 2[Φ(z_min) − Φ(z_max)], Φ(z) = (1 + z) D(z)/D(0) with brahmanda_growth_factor_w's D. Zero in
-# Einstein–de Sitter, and negative in ΛCDM, whose potentials decay. With x = Ω_m(z) and CPT92's denominator g(x),
-# Φ is x/g(x) over its value today, so the difference is (x₁g₂ − x₂g₁)/(g₁g₂), and its numerator two
-# terms of one sign,
-#     x₁x₂^(4/7) (1 − (x₂/x₁)^(3/7)) + (x₁ − x₂)(2 + x₁x₂)/140,
-# with x₁ − x₂ = x₁x₂ Δy from the differences of y's own terms (R4).
+# Einstein–de Sitter, and negative in ΛCDM, whose potentials decay. Φ is G(0)/G(z), G the growth fit's denominator
+# (R27), so the difference is G(0)(G₂ − G₁)/(G₁G₂), and G₂ − G₁ comes from the differences of G's terms, none of which
+# cancels within itself (R4): s₁^(3/7) expm1((3/7) ln(s₂/s₁)) + Δκ + (2Δμ + Δ(μ/s))/140 for μ = ρ + λ.
 fn brahmanda_integrated_sachs_wolfe(out, z_min: f64, z_max: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     var context = "integrated_sachs_wolfe";
     var e = brahmanda_require_finite(z_min, context, err);
@@ -159,35 +151,43 @@ fn brahmanda_integrated_sachs_wolfe(out, z_min: f64, z_max: f64, c: *BrahmandaCo
     if (z_min < 0.0 || z_max <= z_min) {
         return _brahmanda_invalid_structure(err, "integrated_sachs_wolfe: need 0 <= z_min < z_max");
     }
-    var one: f64[3];
-    var two: f64[3];
-    var now: f64[3];
-    _brahmanda_potential_parts(&one, z_min, c);
-    _brahmanda_potential_parts(&two, z_max, c);
-    _brahmanda_potential_parts(&now, 0.0, c);
-    var o1: f64 = one[0];
-    var x1: f64 = one[2];
-    var x2: f64 = two[2];
-    var x0: f64 = now[2];
-    var dz: f64 = z_max - z_min;
-    var da: f64 = dz / o1 / two[0];                                                   # 1/(1 + z_min) − 1/(1 + z_max)
-    var ln_o: f64 = _brahmanda_log1p(dz / o1);
-    var power: f64 = 3.0 * (c.w0 + c.wa) * ln_o - 3.0 * c.wa * da;                    # lit: ln(q₂/q₁), CPL's
-    var grow: f64 = _brahmanda_expm1(power);
-    var dq: f64 = one[1] * grow;
-    var dy: f64 = (c.omega_r * dz - c.omega_k * da + c.omega_lambda * dq) / c.omega_m;
-    var ln_ratio: f64 = 0.0;                                                          # ln(x₁/x₂)
-    if (dy >= 0.0) {
-        ln_ratio = _brahmanda_log1p(dy * x1);
-    } else {
-        var back: f64 = _brahmanda_log1p(-dy * x2);
-        ln_ratio = -back;
+    var one: f64[4];
+    var two: f64[4];
+    _brahmanda_matter_shares(&one, z_min, c);
+    _brahmanda_matter_shares(&two, z_max, c);
+    var g0: f64 = _brahmanda_growth_den_at(0.0, c);
+    var g1: f64 = _brahmanda_growth_den(&one);
+    var g2: f64 = _brahmanda_growth_den(&two);
+    if (g0 <= 0.0 || g1 <= 0.0 || g2 <= 0.0 || _brahmanda_growth_lasts(z_max, c) == 0) {
+        return _brahmanda_no_growth(err, context);
     }
-    var p2: f64 = _brahmanda_powf(x2, 4.0 / 7.0);                                     # lit: R4, CPT92's power
-    var less: f64 = _brahmanda_expm1(-(3.0 / 7.0) * ln_ratio);                        # lit: R4, 1 − 4/7
-    var top: f64 = -x1 * p2 * less + dy * x1 * x2 * (2.0 + x1 * x2) / 140.0;          # lit: R4, R20's denominator
-    var g0: f64 = _brahmanda_cpt92_den(x0, 1.0 - x0);
-    var g1: f64 = _brahmanda_cpt92_den(x1, 1.0 - x1);
-    var g2: f64 = _brahmanda_cpt92_den(x2, 1.0 - x2);
-    return brahmanda_ensure_finite(out, 2.0 * (top / g1 / g2 * g0 / x0), context, err);
+    var rad1: f64 = one[0];
+    var curv1: f64 = one[1];
+    var de1: f64 = one[2];
+    var s1: f64 = one[3];
+    var s2: f64 = two[3];
+    var o1: f64 = 1.0 + z_min;
+    var dz: f64 = z_max - z_min;
+    var da: f64 = dz / o1 / (1.0 + z_max);                                            # 1/(1 + z_min) − 1/(1 + z_max)
+    var d_curv: f64 = -c.omega_k * da / c.omega_m;
+    # ln(q₂/q₁) = 3[w(z₁)L + w_a(L − x/(1 + x))/(1 + z₁)], L = ln(1 + x), whose second bracket is the NFW mass's (R1).
+    var x: f64 = dz / o1;
+    var lg: f64 = _brahmanda_log1p(x);
+    var less: f64 = _brahmanda_nfw_factor(x);
+    var power: f64 = 3.0 * ((c.w0 + c.wa * z_min / o1) * lg + c.wa * less / o1);      # lit: R4, CPL's
+    var grow: f64 = _brahmanda_expm1(power);
+    var d_more: f64 = c.omega_r * dz / c.omega_m + de1 * grow;                        # Δρ + Δλ
+    var ds: f64 = d_curv + d_more;
+    var ln_s: f64 = 0.0;                                                              # ln(s₂/s₁)
+    if (ds >= 0.0) {
+        ln_s = _brahmanda_log1p(ds / s1);
+    } else {
+        var back: f64 = _brahmanda_log1p(-ds / s2);
+        ln_s = -back;
+    }
+    var p: f64 = _brahmanda_powf(s1, 3.0 / 7.0);                                      # lit: R27, G's power
+    var up: f64 = _brahmanda_expm1(3.0 / 7.0 * ln_s);                                 # lit: R27, G's power
+    var d_share: f64 = (d_more * (1.0 + curv1) - (rad1 + de1) * d_curv) / s1 / s2;    # Δ((ρ + λ)/s)
+    var top: f64 = p * up + d_curv + (2.0 * d_more + d_share) / 140.0;                # lit: R27, G₂ − G₁
+    return brahmanda_ensure_finite(out, 2.0 * (top / g1 / g2 * g0), context, err);
 }

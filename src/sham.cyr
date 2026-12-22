@@ -2,11 +2,10 @@
 # whose galaxies are as many as a halo's kind (halo.rs, D18).
 # spec: halo.rs
 #
-# The two counts are whole integrals by hisab's rule. n(>M*) = φ* ∫ x^α e^(−x) dx runs over u = ln x below x = 1 and
-# over x above, to where it has fallen e⁻⁵⁰ (R11, ADR 003 row 33). A halo's n(>M) = ∫ dn/d ln M dt runs over
-# t = ln(M′/M) in panels that march up with the mass function's own decay (R24, row 49). The meshes are in the generated
-# src/halo_data.cyr. A function returns a BRAHMANDA_ERR_* code and writes its value at `out`; on a failure `out` is as
-# it was.
+# The two counts are whole integrals by hisab's rule, in panels that march up with their integrand's own decay: n(>M*) =
+# φ* ∫ x^α e^(−x) dx over ln x (R11, R33, ADR 003 rows 33 and 57), and a halo's n(>M) = ∫ dn/d ln M dt over t = ln(M′/M)
+# (R24, row 49). The meshes are in the generated src/halo_data.cyr. A function returns a BRAHMANDA_ERR_* code and writes
+# its value at `out`; on a failure `out` is as it was.
 
 # What the integrand of a halo's n(>M) reads: the redshift, M, the cosmology, the caller's error record, and the code of
 # the first mass function that failed, after which the rest are not evaluated.
@@ -20,7 +19,8 @@ struct BrahmandaHaloCount {
 
 # ── the Schechter function ──────────────────────────────────────────────────────────────────────────────────────────
 
-# φ(log M*) = ln 10 φ* x^(α+1) e^(−x) per dex, x = 10^(log M* − log M*₀), in φ*'s unit.
+# φ(log M*) = ln 10 φ* x^(α+1) e^(−x) per dex, x = 10^(log M* − log M*₀), in φ*'s unit. The root of the last two factors
+# is multiplied in twice: apart, one leaves an f64 where φ does not (R33).
 fn brahmanda_schechter_smf(out, log_m: f64, log_m0: f64, phi_star: f64, alpha: f64, err: *BrahmandaError): i64 {
     var context = "schechter_smf";
     var e = brahmanda_require_finite(log_m, context, err);
@@ -29,64 +29,94 @@ fn brahmanda_schechter_smf(out, log_m: f64, log_m0: f64, phi_star: f64, alpha: f
     if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(alpha, context, err); }
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     if (phi_star <= 0.0) { return _brahmanda_invalid_structure(err, "schechter_smf: phi_star must be positive"); }
-    var x: f64 = _brahmanda_powf(10.0, log_m - log_m0);
-    var p: f64 = _brahmanda_powf(x, alpha + 1.0);
-    var minus: f64 = -x;
-    var fall: f64 = _brahmanda_exp(minus);
-    return brahmanda_ensure_finite(out, _BRAHMANDA_LN_10 * phi_star * p * fall, context, err);
+    var dex: f64 = log_m - log_m0;
+    var x: f64 = _brahmanda_powf(10.0, dex);
+    var ln_shape: f64 = (alpha + 1.0) * dex * _BRAHMANDA_LN_10 - x;
+    var half: f64 = _brahmanda_exp(0.5 * ln_shape);    # lit: R33, its root
+    return brahmanda_ensure_finite(out, _BRAHMANDA_LN_10 * phi_star * half * half, context, err);
 }
 
-# x^(α+1) e^(−x) at x = e^u, for α in the context: the count's integrand over u = ln x.
+# What the count's integrand reads: r, where it is 1, and α + 1.
+struct BrahmandaSchechterPower {
+    ref: f64;
+    top: f64;
+}
+
+# x^(α+1) e^(−x) at x = r e^t over its value at r: the count's integrand over t.
 #must_use
-fn _brahmanda_schechter_low_f(alpha_at, u: f64): f64 {
-    var alpha: f64 = load64(alpha_at);
-    var x: f64 = _brahmanda_exp(u);
-    var p: f64 = _brahmanda_powf(x, alpha + 1.0);
-    var minus: f64 = -x;
-    var fall: f64 = _brahmanda_exp(minus);
-    return p * fall;
+fn _brahmanda_schechter_f(p: *BrahmandaSchechterPower, t: f64): f64 {
+    var grow: f64 = _brahmanda_expm1(t);
+    var ratio: f64 = _brahmanda_exp(p.top * t - p.ref * grow);
+    return ratio;
 }
 
-# x^α e^(−x), its integrand over x.
-#must_use
-fn _brahmanda_schechter_high_f(alpha_at, x: f64): f64 {
-    var alpha: f64 = load64(alpha_at);
-    var p: f64 = _brahmanda_powf(x, alpha);
-    var minus: f64 = -x;
-    var fall: f64 = _brahmanda_exp(minus);
-    return p * fall;
-}
-
-# n(>M*), the galaxies above log M* = `log_min`, in φ*'s unit: the whole integral (R11). It is 0 from log M*₀ + 4 on, as
-# in 1.0.1, where e^(−x) is below e^−10000.
+# n(>M*), the galaxies above log M* = `log_min`, in φ*'s unit: the whole integral, φ* Γ(α + 1, x_min) (R11, R33). The
+# panels march up from x_min in t = ln(x/r), r the greater of x_min and the integrand's peak at x = α + 1, where its
+# value, a root of which is multiplied in twice at the end, is taken out. Each is as wide as leaves the integrand's
+# logarithm, whose slope is α + 1 − x, a change of _BRAHMANDA_SCHECHTER_FOLDS at most; past the peak, one that adds
+# nothing ends them. Short of it they start _BRAHMANDA_SCHECHTER_START e-folds below it at the earliest, for less than
+# e^−64 of the whole is there.
 fn brahmanda_schechter_cumulative(out, log_min: f64, log_m0: f64, phi_star: f64, alpha: f64,
   err: *BrahmandaError): i64 {
     var context = "schechter_cumulative";
     var e = brahmanda_require_finite(log_min, context, err);
     if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(log_m0, context, err); }
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(phi_star, context, err); }
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(alpha, context, err); }
     if (e != BRAHMANDA_ERR_NONE) { return e; }
-    if (log_min >= log_m0 + 4.0) {
-        store64(out, 0);
-        return BRAHMANDA_ERR_NONE;
+    if (phi_star <= 0.0) {
+        return _brahmanda_invalid_structure(err, "schechter_cumulative: phi_star must be positive");
     }
-    var phi: f64 = 0.0;
-    e = brahmanda_schechter_smf(&phi, log_min, log_m0, phi_star, alpha, err);
-    if (e != BRAHMANDA_ERR_NONE) { return e; }
-    var x_min: f64 = _brahmanda_powf(10.0, log_min - log_m0);    # lit: R11, 10^(log M* − log M*₀)
+    var dex: f64 = log_min - log_m0;
+    var x_min: f64 = _brahmanda_powf(10.0, dex);    # lit: R11, 10^(log M* − log M*₀)
+    var top: f64 = alpha + 1.0;    # lit: R11, over ln x
+    var ln_x: f64 = dex * _BRAHMANDA_LN_10;
+    var p: BrahmandaSchechterPower;
+    p.top = top;
+    var t: f64 = 0.0;
+    var ln_value: f64 = 0.0;    # of the integrand at r
+    if (x_min >= top) {
+        p.ref = x_min;
+        ln_value = top * ln_x - x_min;
+        if (ln_value < -_BRAHMANDA_SCHECHTER_NONE) {
+            store64(out, 0);
+            return BRAHMANDA_ERR_NONE;
+        }
+    } else {
+        var ln_top: f64 = _brahmanda_ln(top);
+        t = _brahmanda_max(ln_x - ln_top, -1.0 - _BRAHMANDA_SCHECHTER_START / top);    # lit: R33, START e-folds down
+        p.ref = top;
+        ln_value = top * (ln_top - 1.0);    # lit: R33, the peak's logarithm
+        if (ln_value > _BRAHMANDA_SCHECHTER_FULL) {
+            return _brahmanda_computation(err, context, "the count is past an f64");
+        }
+    }
+    var first: f64 = _brahmanda_exp(t);
+    var least: f64 = _brahmanda_powi(2.0, -1000);    # lit: R33, 2^-1000
+    if (p.ref * first < least) {
+        return _brahmanda_computation(err, context, "M*/M*₀ is too small to integrate from");
+    }
+    var half: f64 = _brahmanda_exp(0.5 * ln_value);    # lit: R33, its root
     var total: f64 = 0.0;
-    if (x_min < 1.0) {                                           # lit: R11, the split at x = 1
-        var u_lo: f64 = _brahmanda_ln(x_min);
-        var needed: f64 = -u_lo;
-        var panels = _brahmanda_panels(needed, _BRAHMANDA_SCHECHTER_WIDTH);
-        total = _brahmanda_gl(&_brahmanda_schechter_low_f, &alpha, u_lo, 0.0, panels);
+    var panels = 0;
+    while (panels < _BRAHMANDA_SCHECHTER_PANELS) {
+        var grow: f64 = _brahmanda_exp(t);
+        var x: f64 = p.ref * grow;
+        var slope: f64 = f64_abs(p.top - x);
+        var w: f64 = _BRAHMANDA_SCHECHTER_WIDTH;
+        while (w > 0.0 && w * (slope + x * w) > _BRAHMANDA_SCHECHTER_FOLDS) {
+            w = w * 0.5;    # lit: R33, halved
+        }
+        var piece: f64 = _brahmanda_gl(&_brahmanda_schechter_f, &p, t, t + w, 1);
+        var grown: f64 = total + piece;
+        if ((grown == total && x >= p.top) || _brahmanda_is_finite(grown) == 0) {
+            return brahmanda_ensure_finite(out, phi_star * half * grown * half, context, err);
+        }
+        total = grown;
+        t = t + w;
+        panels = panels + 1;
     }
-    var x_lo: f64 = _brahmanda_max(x_min, 1.0);                  # lit: R11, the split at x = 1
-    var x_top: f64 = _brahmanda_max(x_lo, alpha + 1.0);          # lit: R11, the peak of x^(α+1) e^(−x)
-    var x_hi: f64 = x_top + _BRAHMANDA_SCHECHTER_NATS;
-    var n = _brahmanda_panels(x_hi - x_lo, _BRAHMANDA_SCHECHTER_X_WIDTH);
-    var high: f64 = _brahmanda_gl(&_brahmanda_schechter_high_f, &alpha, x_lo, x_hi, n);
-    total = total + high;
-    return brahmanda_ensure_finite(out, phi_star * total, context, err);
+    return brahmanda_ensure_finite(out, 0.0 / 0.0, context, err);
 }
 
 # ── a halo's abundance ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -152,8 +182,11 @@ fn _brahmanda_halo_abundance(out, m: f64, z: f64, c: *BrahmandaCosmology, err: *
 }
 
 # log₁₀ M*/M_sun of the galaxies that are as many as the halos above `m_halo` M_sun at z: n_gal(>M*) = n_halo(>M), by 60
-# halvings of [6, log M*₀ + 3]. BRAHMANDA_ERR_INVALID_STRUCTURE for a halo of 1e16 M_sun or more, and
-# BRAHMANDA_ERR_COMPUTATION where the halos are more than the galaxies above 1e6 M_sun.
+# halvings of [6, log M*₀ + 3]. The halos are Press & Schechter's, without subhalos, in (Mpc/h)⁻³; so `phi_star` has to
+# be in (Mpc/h)⁻³ per dex as well. One in Mpc⁻³, as most papers print it, is divided by h³ first: as it is, it moves the
+# answer by half a dex and more. BRAHMANDA_ERR_INVALID_STRUCTURE for a halo of 1e16 M_sun or more, and
+# BRAHMANDA_ERR_COMPUTATION where the match is not in that range: the halos are more than the galaxies above 1e6 M_sun,
+# or fewer than those above 10³ M*₀.
 fn brahmanda_sham_stellar_mass(out, m_halo: f64, z: f64, log_m0: f64, phi_star: f64, alpha: f64, c: *BrahmandaCosmology,
   err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING
@@ -183,6 +216,13 @@ fn brahmanda_sham_stellar_mass(out, m_halo: f64, z: f64, log_m0: f64, phi_star: 
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     if (n_gal < n_halo) {
         var detail = "halo abundance exceeds n_gal(>10^6 M_sun); outside the search range";
+        return _brahmanda_computation(err, context, detail);
+    }
+    # And at the other end, where a steep α, or a log M*₀ so large that it swallows the 3, leaves too many galaxies.
+    e = brahmanda_schechter_cumulative(&n_gal, hi, log_m0, phi_star, alpha, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (n_gal > n_halo) {
+        var detail = "halo abundance is below n_gal(>10^3 M*_0); outside the search range";
         return _brahmanda_computation(err, context, detail);
     }
     var k = 0;

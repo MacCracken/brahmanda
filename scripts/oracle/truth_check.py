@@ -3,7 +3,7 @@
     python3 -I -B scripts/oracle/truth_check.py .                  # every case; exit 1 if a row is past K
     python3 -I -B scripts/oracle/truth_check.py . --rows 200       # fewer or more rows a case (default 1500, by cost)
     python3 -I -B scripts/oracle/truth_check.py . --floor 12       # the fewest a dear case gets (default 30)
-    python3 -I -B scripts/oracle/truth_check.py . --only window    # the cases whose names hold this
+    python3 -I -B scripts/oracle/truth_check.py . --only window    # the cases whose names hold this, or one of several: a,b
     python3 -I -B scripts/oracle/truth_check.py . --worst          # each case's worst arguments too
     python3 -I -B scripts/oracle/truth_check.py . --old            # 1.0.1's own formulas, where the port's differ
     python3 -I -B scripts/oracle/truth_check.py . --share 1/2      # the first of two halves of the cases, each case whole in one
@@ -105,9 +105,9 @@ def figure(case, args, model):
         return worst
 
 
-def job(name, seed, n, old):
+def job(name, seed, n, old, salt):
     case, began = CASES[name], time.process_time()
-    rng = random.Random(zlib.crc32(name.encode()) * 1000 + seed)
+    rng = random.Random(f"{salt}:{name}:{seed}" if salt else zlib.crc32(name.encode()) * 1000 + seed)
     model = case.old if old else case.model
     out, refused = [], {}
     rows = [tuple(e) for e in case.edges] if seed == 0 else []
@@ -166,12 +166,16 @@ def main(argv):
     p.add_argument("--old", action="store_true")
     p.add_argument("--times", action="store_true")
     p.add_argument("--share", default="1/1", help="k/n: the k-th of n shares of the cases, for n runs that make a whole one between them")
+    p.add_argument("--salt", default="", help="other rows than the gate's, for an audit")
     p.add_argument("--engines", action="store_true")
     p.add_argument("--workers", type=int, default=max(2, (os.cpu_count() or 4) // 2))
     a = p.parse_args(argv[1:])
     if a.engines:
         return engines(a.workers)
-    names = [c.name for c in C.CASES if a.only in c.name and (not a.old or c.old)]
+    names = [c.name for c in C.CASES if any(x in c.name for x in a.only.split(",")) and (not a.old or c.old)]
+    if not names:
+        print(f"truth_check: no case is named like {a.only!r}")
+        return 1
     k, n = map(int, a.share.split("/"))
     if not 1 <= k <= n:
         p.error(f"there is no share {a.share}")
@@ -181,7 +185,7 @@ def main(argv):
     for name in names:
         n = max(a.floor, a.rows // CASES[name].cost)
         parts = max(1, min(12, n * CASES[name].cost // 250))
-        jobs += [(name, s, n // parts + (s < n % parts), a.old) for s in range(parts)]
+        jobs += [(name, s, n // parts + (s < n % parts), a.old, a.salt) for s in range(parts)]
     jobs.sort(key=lambda j: -CASES[j[0]].cost)
     got, spent = {n: ([], [], {}) for n in names}, dict.fromkeys(names, 0.0)
     with ProcessPoolExecutor(a.workers) as pool:

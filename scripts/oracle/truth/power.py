@@ -168,7 +168,7 @@ def _gl_adaptive(f, a, b, whole=None, depth=0):
     mid = (a + b) / 2
     left, right = _gl(f, a, mid), _gl(f, mid, b)
     both = left + right
-    if abs(both - whole) <= _tol() * abs(both) + T.Real(Fraction(1, 2 ** 600)):
+    if abs(both - whole) <= _tol() * abs(both):
         return both
     if depth > 40:
         raise ArithmeticError("Gauss-Legendre: no convergence")
@@ -204,7 +204,7 @@ def _oscillating_tail(f):
         sums.append(total)
         if j >= 12 and j % 4 == 3:
             est = wynn(sums[-24:] if len(sums) > 24 else sums)
-            if previous is not None and abs(est - previous) <= abs(est) * _tol() + T.Real(Fraction(1, 2 ** 400)):
+            if previous is not None and abs(est - previous) <= abs(est) * _tol():
                 return est
             previous = est
     raise ArithmeticError("oscillating tail: Wynn's ε did not settle")
@@ -402,21 +402,14 @@ LIMBER_BITS = 110               # what the octaves leave out is below 2^-LIMBER_
 
 
 def _limber_edges(z_max, c):
-    """The mesh over t: octaves, and each panel split until ln(E² − Ω_m(1 + z)³/x*) bends little over it, x* where the growth fit's
-    denominator is 0. As floats: a mesh may be any."""
-    x_pole = 222.8
-    om, ok, orad, ol, w0, wa = (float(getattr(c, k)) for k in ("omega_m", "omega_k", "omega_r", "omega_lambda", "w0", "wa"))
+    """The mesh over t: octaves, and each panel split until ln E² and the logarithm of the growth fit's denominator bend little over it.
+    As floats, and the model's: a mesh may be any."""
+    from model import background as MB, cosmology as MC
+    c = MC.Cosmology(*(float(getattr(c, f)) for f in TB.FIELDS))
 
     def bend(t):
-        x = 1.0 + z_max * t * t
-        d2 = 3 * wa / x
-        d1 = 3 * (1 + w0 + wa) - d2
-        terms = ((orad * x * x, 4.0), (om * (1 - 1 / x_pole) * x, 3.0), (ok, 2.0))         # each over x²
-        l0 = ol * x ** (1 + 3 * (w0 + wa)) * math.exp(-3 * wa * (1 - 1 / x))
-        f = sum(v for v, _ in terms) + l0
-        a = (sum(v * n for v, n in terms) + d1 * l0) / f
-        b = (sum(v * n * n for v, n in terms) + (d1 * d1 + d2) * l0) / f
-        return abs(b - a * a)
+        z = z_max * t * t
+        return max(MB.log_bend(1.0 / (1.0 + z), c)[0], MB.growth_bend(z, c)[0])
     out = []
 
     def split(a, b, depth):

@@ -5,8 +5,15 @@
 # A panel is no wider than CAP, and is halved, to FLOOR at the narrowest, until the logarithm of E² bends by no more
 # than BEND over it: |L″| w² and |L‴| w³.
 const _BRAHMANDA_MARCH_CAP = 0.75;
-const _BRAHMANDA_MARCH_FLOOR = 0.000244140625;
+const _BRAHMANDA_MARCH_FLOOR = 0.00000000000002842170943040401;
 const _BRAHMANDA_MARCH_BEND = 0.5;
+
+# R28: nor is it wider than STEEP over dark energy's slope 3(1 + w), unless dark energy is under GONE of the rest for
+# good. A range that needs more than PANELS is refused. Limber's march does not end above z = NEAR.
+const _BRAHMANDA_MARCH_STEEP = 4.0;
+const _BRAHMANDA_MARCH_GONE = 0.0000000000000000008673617379884035;
+const _BRAHMANDA_MARCH_PANELS = 4096;
+const _BRAHMANDA_LIMBER_NEAR = 0.0009765625;
 
 # Where, in ln(1 + z), dark energy alone has become a power of the scale factor: the age's tail is exact from there.
 const _BRAHMANDA_END_OF_ALONE = 40.0;

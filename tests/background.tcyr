@@ -477,6 +477,163 @@ fn test_log_bend() {
     return 0;
 }
 
+# The growth fit keeps curvature out of its Ω_Λ(z), as its paper does (R27, ADR 003 row 53). An open universe without
+# dark energy has a closed form for the growing mode itself, D₁(x) = 1 + 3/x + 3√((1 + x)/x³) ln(√(1 + x) − √x), at
+# x = (1/Ω_m − 1)/(1 + z): Peebles (1980), §11.
+#must_use
+fn open_growth(z: f64, om: f64): f64 {
+    var x: f64 = (1.0 / om - 1.0) / (1.0 + z);
+    var root: f64 = f64_sqrt((1.0 + x) / (x * x * x));
+    var up: f64 = f64_sqrt(1.0 + x);
+    var ln: f64 = _brahmanda_ln(up - f64_sqrt(x));
+    return 1.0 + 3.0 / x + 3.0 * root * ln;
+}
+
+# The fit against that closed form for Ω_m = 0.3, and what is refused where its denominator or E² comes to 0.
+fn test_growth_curved() {
+    test_group("the growth fit in a curved universe");
+    var c: BrahmandaCosmology;
+    var e = made(&c, 0.7, 0.3, 0.04, 0.7, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255);
+    var k = 1;
+    while (k <= 10) {
+        var z: f64 = f64_from(k);
+        var got: f64 = at(&brahmanda_growth_factor_w, z, &c);
+        var now: f64 = open_growth(0.0, 0.3);
+        var then: f64 = open_growth(z, 0.3);
+        assert(near(got, then / now, 0.007), "within 0.7 % of the growing mode (1.0.1: 12 to 37 % low)");
+        k = k + 3;
+    }
+    var d: f64 = at(&brahmanda_growth_factor_w, 1.0, &c);
+    var f: f64 = at(&brahmanda_growth_rate, 1.0, &c);
+    var tight: f64 = 0.0000000000001;
+    assert(near(d, 0.6784795729680516, tight), "D(1) for Ω_m = 0.3, Ω_k = 0.7");
+    assert(near(f, 0.6334315490747524, tight), "and f(1)");
+    # Ω_k = −1.2: E² is 0 at z = 0.65, and by then the fit's denominator has been negative for a while.
+    e = made(&c, 0.7, 0.3, 0.04, -1.2, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255);
+    var bad = BRAHMANDA_ERR_COMPUTATION;
+    assert_eq(code_at(&brahmanda_growth_factor_w, 0.64, &c), bad, "D past the fit's pole is refused");
+    assert_eq(code_at(&brahmanda_growth_rate, 0.64, &c), bad, "... and so is f");
+    f = at(&brahmanda_growth_rate, 3.0, &c);
+    assert(near(f, 3.334562205411233, tight), "f is local, as E is: at z = 3 it has a value again");
+    # The flat form: dark energy below 0, today and just before the universe turns round.
+    e = made(&c, 0.7, 0.3, 0.04, 0.999, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255);
+    assert_eq(code_at(&brahmanda_growth_factor, 1.0, &c), bad, "growth_factor where Ω_m + Ω_Λ is 0.001");
+    e = made(&c, 0.7, 1.2831317628608185, 0.04, 0.0, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255);
+    assert_eq(code_at(&brahmanda_growth_factor, -0.395, &c), bad, "... and near a turnaround (2.0.0: −9.3)");
+    assert_eq(code_at(&brahmanda_growth_factor_w, -0.395, &c), bad, "... as growth_factor_w");
+    assert_eq(code_at(&brahmanda_growth_factor, 1.0, &c), BRAHMANDA_ERR_NONE, "... which has a past");
+    return 0;
+}
+
+# Dark energy that rises above everything into the past and falls below matter again (R28): the march has to see it
+# coming, and may not stop where dark energy has made 1/E all but 0.
+fn test_dark_energy_hump() {
+    test_group("dark energy that comes and goes");
+    var c: BrahmandaCosmology;
+    var e = made(&c, 0.7, 0.3, 0.04, 0.0, 0.0, 0.965, 0.811, 80.0, -130.0, 2.7255);
+    var tight: f64 = 0.0000000000001;
+    var x: f64 = at(&brahmanda_age_of_universe, 0.0, &c);
+    assert(near(x, 0.633535386068705, tight), "the age for w₀ = 80, w_a = −130 (2.0.0: 0.131)");
+    x = at(&brahmanda_lookback_time, 1100.0, &c);
+    assert(near(x, 0.6330699975410402, tight), "t_lb(1100) (2.0.0: 0.131)");
+    x = at(&brahmanda_comoving_distance, 1100.0, &c);
+    assert(near(x, 4404.133265782771, tight), "χ(1100)");
+    e = made(&c, 0.7, 0.3, 0.04, 0.0, 0.0, 0.965, 0.811, 80.0, -85.0, 2.7255);
+    x = at(&brahmanda_age_of_universe, 1.0, &c);
+    assert(near(x * _brahmanda_powi(10.0, 10), 1.5665660579368505, tight), "age(1) for w_a = −85 (2.0.0: 4e-27)");
+    return 0;
+}
+
+# E² has a zero at z = 1.147972415 for Ω_m = 0.05 and Ω_k = −0.4: that universe bounced, and nothing comes from beyond
+# (R28). 2.0.0's march was too coarse beside the zero, and could step over it. The expected values are the truth's.
+fn test_bounce() {
+    test_group("a universe that bounced");
+    var c: BrahmandaCosmology;
+    var e = made(&c, 0.7, 0.05, 0.04, -0.4, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255);
+    var tight: f64 = 0.000000000001;
+    var x: f64 = at(&brahmanda_comoving_distance, 1.147972, &c);
+    assert(near(x, 9256.389047746754, tight), "χ just before the bounce (2.0.0: 9256.236)");
+    x = at(&brahmanda_lookback_time, 1.1479724, &c);
+    assert(near(x, 18.004596709284364, tight), "and t_lb");
+    var bad = BRAHMANDA_ERR_COMPUTATION;
+    var past: f64[4];
+    past[0] = 1.1479725;    # where 2.0.0 gave a χ of 9260.2
+    past[1] = 1.2;
+    past[2] = 3.0;
+    past[3] = 1100.0;       # E² is positive again
+    var k = 0;
+    while (k < 4) {
+        var z: f64 = past[k];
+        assert_eq(code_at(&brahmanda_comoving_distance, z, &c), bad, "χ beyond it is refused");
+        assert_eq(code_at(&brahmanda_lookback_time, z, &c), bad, "... t_lb");
+        assert_eq(code_at(&brahmanda_comoving_volume_element, z, &c), bad, "... dV/dz");
+        assert_eq(code_at(&brahmanda_luminosity_distance, z, &c), bad, "... d_L");
+        assert_eq(code_at(&brahmanda_distance_modulus, z, &c), bad, "... μ");
+        assert_eq(code_at(&brahmanda_angular_diameter_distance, z, &c), bad, "... d_A");
+        k = k + 1;
+    }
+    assert_eq(code_at(&brahmanda_age_of_universe, 0.0, &c), bad, "it has no age");
+    assert_eq(code_at(&brahmanda_age_of_universe, 8.0, &c), bad, "nor beyond the bounce, where E² is above 0 for good");
+    # E² falls to 1e-12 of its terms and rises again, and then to 4e-13 of them below 0.
+    e = made(&c, 0.7, 0.3, 0.04, -1.0134604028709309, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255);
+    x = at(&brahmanda_comoving_distance, 5.0, &c);
+    assert(near(x, 119359.4816734658, 0.000001), "a dip that all but reaches 0 (2.0.0: 124702.7)");
+    e = made(&c, 0.7, 0.3, 0.04, -1.0134604028744556, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255);
+    assert_eq(code_at(&brahmanda_comoving_distance, 5.0, &c), bad, "and one that passes it (2.0.0: 201967.2)");
+    assert_eq(code_at(&brahmanda_age_of_universe, 0.0, &c), bad, "... has no age (2.0.0: 294.5)");
+    # Dark energy that goes as radiation, of a density just below 0: E² is 0 at 1 + z = 10⁸ and 10¹², where its panels
+    # are too narrow to add to the age.
+    e = made(&c, 0.7, 1.00000001, 0.04, 0.0, 0.0, 0.965, 0.811, 1.0 / 3.0, 0.0, 2.7255);
+    assert_eq(code_at(&brahmanda_age_of_universe, 0.0, &c), bad, "a bounce at z = 10⁸ leaves no age");
+    e = made(&c, 0.7, 1.000000000001, 0.04, 0.0, 0.0, 0.965, 0.811, 1.0 / 3.0, 0.0, 2.7255);
+    assert_eq(code_at(&brahmanda_age_of_universe, 0.0, &c), bad, "... nor one at 10¹²");
+    # A zero at 1 + z = 10¹⁸, of a density that rises faster than matter's and more slowly than radiation's, of which
+    # there is a trace.
+    e = made(&c, 0.7, 1.000000001, 0.04, 0.0, _brahmanda_powi(10.0, -50), 0.965, 0.811, 1.0 / 6.0, 0.0, 2.7255);
+    assert_eq(code_at(&brahmanda_age_of_universe, 0.0, &c), bad, "... nor one at 10¹⁸, whatever the radiation");
+    return 0;
+}
+
+# Bounces so shallow that E²'s terms cancel to the last bit at a panel's start, which a panel of the full width then
+# stepped over.
+fn test_shallow_bounces() {
+    test_group("shallow bounces");
+    var c: BrahmandaCosmology;
+    var bad = BRAHMANDA_ERR_COMPUTATION;
+    var e = made(&c, 0.7, 0.17021219216676153, 0.01, -0.6634467872318446, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255);
+    assert_eq(code_at(&brahmanda_hubble_parameter_ratio, 1.5985, &c), bad, "E² is below 0 at z = 1.5985");
+    assert_eq(code_at(&brahmanda_age_of_universe, 0.0, &c), bad, "so there is no age");
+    e = made(&c, 0.7, 0.5693519228158515, 0.01, -1.6600381638629496, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255);
+    assert_eq(code_at(&brahmanda_comoving_distance, 0.9539695100685026, &c), bad, "nor a distance beyond one");
+    e = made(&c, 0.7, 0.03236652228191783, 0.01, -0.20224573249869332, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255);
+    assert_eq(code_at(&brahmanda_age_of_universe, 0.0, &c), bad, "nor an age with one at z = 3.166");
+    # Phantom energy alone: a²E² comes to 0 with nothing to cancel, and χ is c/H₀ z⁷/7.
+    e = made(&c, 0.7, 0.0, 0.0, 0.0, 0.0, 0.965, 0.811, -5.0, 0.0, 2.7255);
+    var x: f64 = at(&brahmanda_comoving_distance, _brahmanda_powi(10.0, 24), &c) / _brahmanda_powi(10.0, 168);
+    assert(near(x, 299792.458 / 70.0 / 7.0, 0.000000000001), "phantom energy alone has a χ at z = 1e24");
+    return 0;
+}
+
+# What a range of too many panels, and an E(z) whose terms would leave the doubles on the way down, give (R28).
+fn test_march_ends() {
+    test_group("the ends of the march");
+    var c: BrahmandaCosmology;
+    var e = made(&c, 0.7, 0.3, 0.04, 0.0, 0.0, 0.965, 0.811, 100000.0, -200000.0, 2.7255);
+    var refused = code_at(&brahmanda_lookback_time, 1000.0, &c);
+    assert(refused != BRAHMANDA_ERR_NONE, "w₀ = 100000 is refused, and in a moment");
+    e = brahmanda_cosmology_planck2018(&c);
+    var far: f64 = _brahmanda_powi(10.0, 140);
+    var early: f64 = at(&brahmanda_age_of_universe, far, &c) * far * far;
+    assert(near(early, 755.8509677389632, 0.000000000001), "the age at z = 1e140");
+    assert_eq(code_at(&brahmanda_age_of_universe, 1000.0 * far, &c), BRAHMANDA_ERR_COMPUTATION, "... and at 1e143");
+    far = _brahmanda_powi(10.0, 134);
+    # With dark energy alone E falls towards 0 instead, and the terms leave at the other end.
+    e = made(&c, 0.7, 0.0, 0.0, 0.0, 0.0, 0.965, 0.811, -0.999, 0.0, 2.7255);
+    assert_eq(code_at(&brahmanda_age_of_universe, far, &c), BRAHMANDA_ERR_NONE, "dark energy alone, at z = 1e134");
+    assert_eq(code_at(&brahmanda_age_of_universe, 1000000.0 * far, &c), BRAHMANDA_ERR_COMPUTATION, "... and at 1e140");
+    return 0;
+}
+
 # Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
 fn main(): i64 {
     alloc_init();
@@ -504,6 +661,11 @@ fn main(): i64 {
     test_loitering();
     test_age_extremes();
     test_log_bend();
+    test_growth_curved();
+    test_dark_energy_hump();
+    test_bounce();
+    test_shallow_bounces();
+    test_march_ends();
     return assert_summary();
 }
 

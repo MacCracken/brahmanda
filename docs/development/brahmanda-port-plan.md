@@ -107,7 +107,7 @@
 | 2 | 55 exponent literals | no exponent form | positional, held to the spec's bits by `literals.py`; tables generated |
 | 3 | `Fn(f64) -> Result<f64, _>` integrands | a held callee returns one word; a capturing closure allocates | `f(ctx, x: f64): f64` (D10). A failure is kept in the context, and the integrand returns a NaN, which hisab's rule carries to the result |
 | 4 | `OnceLock<f64>` | `atomic_load_acquire`, `atomic_store_release` | D11 |
-| 5 | `(f64, f64, f64, f64)` from `minkowski_functionals` | at most 3 return values | a `BrahmandaMinkowski` record |
+| 5 | `(f64, f64, f64, f64)` from `minkowski_functionals` | at most 3 return values | a `BrahmandaMinkowski` record (as built: four f64s at `out`, ADR 003 row 4) |
 | 6 | `&[f64; 3]`, `&[f64]` | no array parameter | a pointer to three f64s; a pointer and a count |
 | 7 | `l: u32` | i64 | a negative value, or one past `u32`, is refused |
 | 8 | `enum NonlinearScale` with data | sum types exist | a flag and fields in the caller's record |
@@ -155,6 +155,15 @@ on 2026-12-21 with hisab's own rule for R5, R6 and R8 to R10 (§5, step 0); R11 
 | R24 | `sham_stellar_mass` (found by M4) | the halo count cut at 10¹⁶ M☉, by Simpson over log₁₀ M | up to 9e-3 dex in log M*, 3.3e12 in K's units | the whole count, by panels that march with the mass function's decay. **Settled by M4**: 0.76 |
 | R25 | `comoving_distance`, `lookback_time`, `age_of_universe`, `stellar_mass_density`, and what is built on them (found by M5) | P4's fixed panels are too coarse where E² dips near 0 inside the range: closed or evolving cosmologies that loiter | above 8 units of 2^-53 in 10 of 4,800 drawn cosmologies; in one tuned to loiter, the tests' example, a distance is 4e-2 off, relative. Planck's and WMAP's are not among them | **settled** 2026-12-21, before M6: a march of panels that halves where ln E² bends ([ADR 007](../adr/007-quadrature-by-hisabs-rule.md)); the truth gate has rows that loiter. M6 replaced R4's and R12's, which failed the same way |
 | R26 | `cosmology_power_spectrum_amplitude`, `sigma_r`, the slope, and Halofit's moments (found by M6) | for n_s near −3 most of σ² comes from below k_lo, where R5's closed term takes T(k) for 1, which it is only to 440 q² | past K = 16 below n_s ≈ −2.1, to 2.8e5 at −2.85, 3e-11 relative; 1.0.1, which cuts the range at k = 1e-4, is 59 % off in A_s at −2.8. The truth gate drew n_s from −1 up | **settled** by M6: k_lo is 1e5 times lower for n_s below −1.5. Bits and cost above it are as they were. The truth gate has five cases of steep spectra: 1.6 at worst |
+| R27 | `growth_factor_w`, `growth_rate`, and all that is built on D(z) (found by the 2.0.0 audit) | CPT92's Ω_Λ(z) taken as 1 − Ω_m(z), so that curvature counts as dark energy | D 1.3 to 4.5 % too large at Ω_k = −0.05, 3.9 to 14.8 % too small at 0.2 | **settled** in 2.0.1: Ω_Λ(z) is 1 − Ω_m(z) − Ω_k(z), and D is refused past the fit's pole. At most 0.34 % there now (ADR 003 row 53) |
+| R28 | the distances, the times, `stellar_mass_density` and C_l (audit) | R25's march stopped halving at 2^-12, stepped over a stretch of E² < 0, and could stop in a hump of dark energy | 2.7e-4 just short of a bounce, and a number for a z beyond it | **settled** in 2.0.1: down to 2^-45, a bounce refused, dark energy's own slope in the width (row 54) |
+| R29 | `transfer_function_eh_wiggle` (audit) | the sound horizon's logarithm of a quotient near 1 | 5.9e-12 at Ω_m h² = 1e-5 | **settled**: `log1p` (row 59) |
+| R30 | `sersic_profile` (audit) | x^(1/n) − 1 cancels for a large n, and b_n is 0 for a tiny one | about n ulps: 1 for 0.111 at n = 1e17 | **settled**: `expm1`, and ln b_n in the exponent (row 55) |
+| R31 | `classify_hessian_morphology`, `filamentarity` (audit) | eigenvalues under 1e-30 count as 0 | a field in SI units has no structure | **settled**: by their ratios alone (row 60) |
+| R32 | `sfr_density_madau_dickinson` (audit) | its two powers overflow apart | 0 from z ≈ 5e55 | **settled**: one power (row 56) |
+| R33 | `schechter_cumulative` (audit) | R11's panels in x, and an end 50 past the peak | 1.4e-8 at α = −10 and at α = 50 | **settled**: a march over ln x by the integrand's own slope (row 57) |
+| R34 | σ(R), its slope and A_s for little matter (audit) | R5's k_lo did not follow the turnover down | 6.6e-11 at Ω_m = 1e-3 | **settled**: k_lo scales with Ω_m h/Θ² (row 61) |
+| R35 | σ(R) for an enormous R (audit) | its square underflows | 3,000 times too small at 1e60 Mpc/h | **settled**: refused (row 62) |
 
 **Integrals and roots.** P4's part 4c settled R4, R10, R12, R13, R14 and R19, found R23, and fixed K = 16 (ADR 004); M4 chose
 SHAM's rule (R24). Part 4b settled R1, R5, R6, R7 and R11 (σ(R) as the whole integral, about 1,200 evaluations for σ² and as
@@ -387,8 +396,8 @@ code, took 22.
 
 ## 11. After 2.0.0
 
-1. **2.0.x**: the post-release audit and its repairs. `rust-old/` goes when the maintainer says.
-2. **Bridges**, each with its own ADR and bundle, as falak 2.1.0's (its ADR 012): hisab-mimamsa's scale 5, once it is ported (it is
+1. **2.0.1**: the [post-release audit](../audit/2026-12-22-audit.md) and its repairs, done 2026-12-22. `rust-old/` goes when the maintainer says.
+2. **2.1.0, the bridges**, each with its own ADR and bundle, as falak 2.1.0's (its ADR 012): hisab-mimamsa's scale 5, once it is ported (it is
    Rust 1.0.1 today).
 3. **Consumers**: kiran, joshua and agnosai, when they have a Cyrius repository that needs it.
 4. **Today's roadmap**, starting with what the 1.0.1 audit left: exact linear growth, a σ(R) table per cosmology, Takahashi's Halofit.
@@ -458,3 +467,6 @@ code, took 22.
   CHANGELOG's section are 2.0.0's. **The port is complete**; what follows is in §11.
 - **2026-12-22**: the maintainer committed that (`403f7b8`). CI's first whole gate passed there in 24 minutes, 13 of them silent, and the
   maintainer asked for better. The gate has six parts now, which CI runs at once, and says what it is doing.
+- **2026-12-22**: the maintainer tagged 2.0.0 (`9717f99`), and asked for 2.0.1: "do what other ports have done a P(-1) code audit / hardening / bug sweep
+  and repairs", with the bridges to follow as 2.1.0 once it is released. The [audit](../audit/2026-12-22-audit.md) found 63 things, and R27 to R35 are its
+  numerical repairs (ADR 003 rows 53 to 65).

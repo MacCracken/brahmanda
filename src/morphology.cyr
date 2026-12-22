@@ -3,10 +3,11 @@
 # (morphology.rs).
 # spec: morphology.rs
 #
-# 1.0.1's formulas in its order of operations, but for Sersic's b_n, which is exact to the last place for every n (R13,
-# R14, ADR 003 rows 39 and 40), and the stellar mass density, by hisab's rule (R10, row 37). The table and the mesh are
-# in the generated src/morphology_data.cyr. A function that can fail returns a BRAHMANDA_ERR_* code and writes its value
-# at `out`; on a failure `out` is as it was.
+# 1.0.1's formulas in its order of operations, but for Sersic's b_n, which is good to the last place from n = ½ up, and
+# below it as nearly as n itself fixes it (R13, R14, ADR 003 rows 39 and 40), Sersic's profile (R30, row 55), the star
+# formation density at a far z (R32, row 56), and the stellar mass density, by hisab's rule (R10, row 37). The table and
+# the mesh are in the generated src/morphology_data.cyr. A function that can fail returns a BRAHMANDA_ERR_* code and
+# writes its value at `out`; on a failure `out` is as it was.
 
 # A galaxy's class on Hubble's tuning fork: 1.0.1's HubbleType. Append-only, compared as integers.
 enum BrahmandaHubbleType {
@@ -145,6 +146,17 @@ fn _brahmanda_sersic_b(n: f64): f64 {
         var g: f64 = _brahmanda_horner(table, _BRAHMANDA_SERSIC_TERMS, x);
         return a - 1.0 / 3.0 + g * s;
     }
+    var h: f64 = _brahmanda_sersic_h(a);
+    var minus: f64 = -_BRAHMANDA_LN_2;
+    var b: f64 = _brahmanda_exp(minus / a + h);
+    return b;
+}
+
+# ln b_n + ln 2/a for a = 2n below 1.
+#must_use
+fn _brahmanda_sersic_h(a: f64): f64 {
+    var table = &_BRAHMANDA_SERSIC_B;
+    var size = 8 * _BRAHMANDA_SERSIC_TERMS;
     var piece = 2;
     var scale: f64 = 4.0;
     while (piece < _BRAHMANDA_SERSIC_LAST && a * scale < 2.0) {
@@ -154,9 +166,7 @@ fn _brahmanda_sersic_b(n: f64): f64 {
     var y: f64 = a * scale - 3.0;
     if (piece == _BRAHMANDA_SERSIC_LAST) { y = a * _BRAHMANDA_SERSIC_SMALL - 1.0; }
     var h: f64 = _brahmanda_horner(table + size * piece, _BRAHMANDA_SERSIC_TERMS, y);
-    var minus: f64 = -_BRAHMANDA_LN_2;
-    var b: f64 = _brahmanda_exp(minus / a + h);
-    return b;
+    return h;
 }
 
 # I(R)/I_e = exp(−b_n ((R/R_e)^(1/n) − 1)), Sersic (1963), for R ≥ 0 and R_e and n positive.
@@ -168,10 +178,19 @@ fn brahmanda_sersic_profile(out, r: f64, r_e: f64, n: f64, err: *BrahmandaError)
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     if (r_e <= 0.0 || n <= 0.0) { return _brahmanda_invalid_galaxy(err, "sersic_profile: r_e and n must be positive"); }
     if (r < 0.0) { return _brahmanda_invalid_galaxy(err, "sersic_profile: r must be non-negative"); }
-    var b_n: f64 = _brahmanda_sersic_b(n);
-    var ratio: f64 = _brahmanda_powf(r / r_e, 1.0 / n);
-    var minus: f64 = -b_n;
-    var i: f64 = _brahmanda_exp(minus * (ratio - 1.0));
+    var lg: f64 = _brahmanda_ln(r / r_e);
+    var x: f64 = 0.0;
+    if (n < _BRAHMANDA_SERSIC_TINY) {
+        # b_n is under 1e-150, and 0 for n below 0.00047, where the power is infinite: its logarithm joins the power's.
+        var h: f64 = _brahmanda_sersic_h(2.0 * n);    # lit: R30, b_n's own scale
+        x = _brahmanda_exp((lg - 0.5 * _BRAHMANDA_LN_2) / n + h);    # lit: R30, ln(b_n (r/R_e)^(1/n))
+    } else {
+        var b_n: f64 = _brahmanda_sersic_b(n);
+        var over: f64 = _brahmanda_expm1(lg / n);    # (r/R_e)^(1/n) − 1, which cancels for a large n (R30)
+        x = b_n * over;
+    }
+    var minus: f64 = -x;
+    var i: f64 = _brahmanda_exp(minus);
     return brahmanda_ensure_finite(out, i, context, err);
 }
 
@@ -204,7 +223,8 @@ fn brahmanda_tully_fisher_ratio(out, v_rot: f64, v_ref: f64, alpha: f64, err: *B
     return brahmanda_ensure_finite(out, l, context, err);
 }
 
-# 12 + log₁₀(O/H) of a galaxy of log₁₀ M*/M_sun = `log_m` today, Tremonti et al. (2004): −1.492 + 1.847x − 0.08026x².
+# 12 + log₁₀(O/H) of a galaxy of log₁₀ M*/M_sun = `log_m` today, Tremonti et al. (2004): −1.492 + 1.847x − 0.08026x². A
+# fit for 8.5 < log_m < 11.5, which is not checked: past 11.5 the parabola turns over.
 fn brahmanda_mass_metallicity_tremonti(out, log_m: f64, err: *BrahmandaError): i64 {
     var context = "mass_metallicity_tremonti";
     var e = brahmanda_require_finite(log_m, context, err);
@@ -213,7 +233,7 @@ fn brahmanda_mass_metallicity_tremonti(out, log_m: f64, err: *BrahmandaError): i
     return brahmanda_ensure_finite(out, oh, context, err);
 }
 
-# The same at z ≥ 0, 0.3 dex lower for each unit of z.
+# The same at z ≥ 0, 0.3 dex lower for each unit of z: 1.0.1's simplification, from no paper.
 fn brahmanda_mass_metallicity_z(out, log_m: f64, z: f64, err: *BrahmandaError): i64 {
     var context = "mass_metallicity_z";
     var e = brahmanda_require_finite(z, context, err);
@@ -234,6 +254,14 @@ fn brahmanda_sfr_density_madau_dickinson(out, z: f64, err: *BrahmandaError): i64
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     if (z < 0.0) { return _brahmanda_invalid_galaxy(err, "sfr_density_madau_dickinson: z must be non-negative"); }
     var opz: f64 = 1.0 + z;
+    if (opz / 2.9 > _BRAHMANDA_SFR_FAR) {
+        # The 1 is lost there, and further on the powers overflow: x^(2.7 − 5.6) in two parts, whose first exponent is
+        # exact.
+        var at: f64 = _brahmanda_powf(2.9, 2.7);
+        var p1: f64 = _brahmanda_powf(opz / 2.9, -2.875);    # lit: R32, −2.9
+        var p2: f64 = _brahmanda_powf(opz / 2.9, -0.025);    # lit: R32, −2.9
+        return brahmanda_ensure_finite(out, 0.015 * at * p1 * p2, context, err);
+    }
     var up: f64 = _brahmanda_powf(opz, 2.7);
     var down: f64 = _brahmanda_powf(opz / 2.9, 5.6);
     return brahmanda_ensure_finite(out, 0.015 * up / (1.0 + down), context, err);
@@ -269,6 +297,12 @@ fn brahmanda_stellar_mass_density(out, z: f64, c: *BrahmandaCosmology, err: *Bra
     if (z >= z_max) {
         store64(out, 0);
         return BRAHMANDA_ERR_NONE;
+    }
+    var first: f64 = 0.0;    # lit: the out-pointer's start
+    e = brahmanda_hubble_parameter_ratio(&first, z_max, c, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }                                # a universe that never was at z_max
+    if (_brahmanda_ever(z, c) == 0) {
+        return _brahmanda_computation(err, context, "the universe is never at this redshift");
     }
     var p: BrahmandaStarHistory;
     p.z = z;

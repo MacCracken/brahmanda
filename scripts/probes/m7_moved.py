@@ -1,10 +1,12 @@
 """M7's record: how far 2.0.0's values are from 1.0.1's, at each preset and with 1.0.1's own parameters (docs/guides/migration-2.0.md).
 
-    python3 -I -B scripts/probes/m7_moved.py
+    python3 -I -B scripts/probes/m7_moved.py             # every row
+    python3 -I -B scripts/probes/m7_moved.py --check     # the guide's table is what this gives (scripts/gates.sh)
 
 1.0.1's side is its formulas (the models' `old=True`), its constants and its presets, on the binary64 models with libm's functions.
 Each line has 1.0.1's value, 2.0.0's, the relative change, and the change with 1.0.1's ten parameters given to 2.0.0. No Rust is run.
 """
+import re
 import sys
 from multiprocessing import Pool
 from pathlib import Path
@@ -40,6 +42,30 @@ def values(c, **old):
         "stellar_mass_density": MW.stellar_mass_density(0.0, c, **old), "sersic_profile, 5 R_e, n = 1": MW.sersic_profile(5.0, 1.0, 1.0, **old)}
 
 
+GUIDE = Path(__file__).resolve().parents[2] / "docs" / "guides" / "migration-2.0.md"
+ROWS = {"A_s": "A_s", "`sigma_r` at 30 Mpc/h": "sigma_r, 30 Mpc/h", "`linear_power_spectrum` at 0.1 h/Mpc": "linear_power_spectrum, 0.1 h/Mpc",
+        "`halofit_nl` at 1 h/Mpc": "halofit_nl, 1 h/Mpc", "`comoving_distance` to z = 1": "comoving_distance, z = 1", "`age_of_universe`": "age_of_universe",
+        "`virial_radius` of 1e12 M☉": "virial_radius, 1e12", "`press_schechter_dndlnm` at 1e15 M☉": "press_schechter_dndlnm, 1e15",
+        "`void_abundance_svdw` at 30 Mpc/h": "void_abundance_svdw, 30 Mpc/h", "`angular_power_spectrum_limber`, l = 10 to z = 1": "limber, l = 10, z_max = 1"}
+
+
+def check(moved):
+    """The guide's table against {preset: {what: (the change, the change with 1.0.1's parameters)}}: the number of rows that differ."""
+    table = re.findall(r"^\| (.+?) \| ([+−]\S+) \| ([+−]\S+) \| ([+−]\S+) \|$", GUIDE.read_text(encoding="utf-8"), re.M)
+    bad = sorted(ROWS.keys() ^ {name for name, *_ in table})
+    for name, *told in table:
+        if name in ROWS:
+            what = ROWS[name]
+            made = [f"{x:+.1e}" for x in (moved["planck2018"][what][0], moved["wmap9"][what][0], moved["planck2018"][what][1])]
+            made = [re.sub(r"e([+-])0?(\d+)", lambda m: "e" + m[1].replace("+", "") + m[2], x) for x in made]
+            if made != [x.replace("−", "-") for x in told]:
+                bad.append(f"{name}: the guide has {told}, this gives {made}")
+    for b in bad:
+        print(f"  {b}")
+    print(f"m7_moved --check: {len(table)} rows of the guide's table, {len(bad)} differ")
+    return 1 if bad or not table else 0
+
+
 def side(job):
     """One side's values, in a process of its own: 1.0.1's sets the models' constants."""
     preset, which = job
@@ -56,6 +82,8 @@ if __name__ == "__main__":
     SIDES = ("1.0.1", "2.0.0", "2.0.0 with 1.0.1's parameters")
     with Pool(3, maxtasksperchild=1) as pool:
         made = pool.map(side, [(p, s) for p in PRESETS for s in SIDES], chunksize=1)
+    if sys.argv[1:] == ["--check"]:
+        sys.exit(check({p: {w: tuple(made[3 * i + k][w] / made[3 * i][w] - 1.0 for k in (1, 2)) for w in made[3 * i]} for i, p in enumerate(PRESETS)}))
     for i, preset in enumerate(PRESETS):
         was, now, same = made[3 * i:3 * i + 3]
         print(f"{preset}: 1.0.1, 2.0.0, the change, and the change with 1.0.1's parameters")

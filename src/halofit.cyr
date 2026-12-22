@@ -64,28 +64,52 @@ fn _brahmanda_moment_second_f(m: *BrahmandaMoments, u: f64): f64 {
     return g * y2 * y2;
 }
 
-# (S₀, S₁, S₂) at the radius R in Mpc/h, the three f64s at `out`: below the mesh the closed leading term, Δ² going as
-# k^(3+n_s), of S₀, much of it for n_s near −3; S₁'s and S₂'s would be 1e-19 of their own and less, and are left out. R
-# is within the search's range, whose least radius takes the most panels the table has room for.
-fn _brahmanda_moments(out, m: *BrahmandaMoments, r: f64): i64 {
+# ln k where the moments' panels start: _BRAHMANDA_MOMENT_LO, or _STEEP's, and no higher than the share of the turnover
+# that _brahmanda_k_lo keeps to (R34), at a multiple of the panels' width.
+#must_use
+fn _brahmanda_moment_lo(n_s: f64, tf: *BrahmandaEhNoWiggle): f64 {
+    var lo: f64 = _BRAHMANDA_MOMENT_LO;
+    var share: f64 = _BRAHMANDA_SIGMA_K_LO_TURN;
+    if (n_s < _BRAHMANDA_STEEP_BELOW) {
+        lo = _BRAHMANDA_MOMENT_LO_STEEP;
+        share = _BRAHMANDA_STEEP_K_LO_TURN;
+    }
+    var turn: f64 = _brahmanda_ln(share * (tf.omega_m_h / tf.theta2));
+    if (turn < lo) { return _BRAHMANDA_MOMENT_WIDTH * f64_floor(turn / _BRAHMANDA_MOMENT_WIDTH); }
+    return lo;
+}
+
+# The panels from ln k = `lo` to the first end past kR = _BRAHMANDA_MOMENT_Y.
+#must_use
+fn _brahmanda_moment_panels(lo: f64, r: f64): i64 {
     var top: f64 = _brahmanda_ln(_BRAHMANDA_MOMENT_Y / r);
+    return f64_to(f64_ceil((top - lo) / _BRAHMANDA_MOMENT_WIDTH));
+}
+
+# The first `wanted` of S₀, S₁ and S₂ at the radius R in Mpc/h, among the three f64s at `out`: below the mesh the closed
+# leading term, Δ² going as k^(3+n_s), of S₀, much of it for n_s near −3; S₁'s and S₂'s would be 1e-19 of their own and
+# less, and are left out. R is within the search's range, whose least radius takes the most panels the table has room
+# for.
+fn _brahmanda_moments(out, m: *BrahmandaMoments, r: f64, wanted): i64 {
     var lo: f64 = m.lo;
-    var panels = f64_to(f64_ceil((top - lo) / _BRAHMANDA_MOMENT_WIDTH));
+    var panels = _brahmanda_moment_panels(lo, r);
     var n: f64 = f64_from(panels);
     var hi: f64 = lo + n * _BRAHMANDA_MOMENT_WIDTH;
     m.r2 = r * r;
     m.at = 0;
     var i0: f64 = _brahmanda_gl(&_brahmanda_moment_zeroth_f, m, lo, hi, panels);
-    m.at = 0;
-    var i1: f64 = _brahmanda_gl(&_brahmanda_moment_first_f, m, lo, hi, panels);
-    m.at = 0;
-    var i2: f64 = _brahmanda_gl(&_brahmanda_moment_second_f, m, lo, hi, panels);
     var head: f64 = m.d2_lo / (3.0 + m.n_s);                                          # lit: R23, Δ² ∝ k^(3+n_s)
     var s0: f64 = m.amplitude * (head + i0);
-    var s1: f64 = m.amplitude * i1;
-    var s2: f64 = m.amplitude * i2;
     store64(out, load64(&s0));
+    if (wanted < 2) { return 0; }
+    m.at = 0;
+    var i1: f64 = _brahmanda_gl(&_brahmanda_moment_first_f, m, lo, hi, panels);
+    var s1: f64 = m.amplitude * i1;
     store64(out + 8, load64(&s1));
+    if (wanted < 3) { return 0; }
+    m.at = 0;
+    var i2: f64 = _brahmanda_gl(&_brahmanda_moment_second_f, m, lo, hi, panels);
+    var s2: f64 = m.amplitude * i2;
     store64(out + 16, load64(&s2));
     return 0;
 }
@@ -99,14 +123,14 @@ fn _brahmanda_nonlinear_scale(out, m: *BrahmandaMoments, err: *BrahmandaError): 
     var hi: f64 = 3.5 * _BRAHMANDA_LN_10;
     var s: f64[3];
     var r: f64 = _brahmanda_exp(lo);
-    _brahmanda_moments(&s, m, r);
+    _brahmanda_moments(&s, m, r, 1);
     var f: f64 = _brahmanda_ln(s[0]);
     if (f <= 0.0) {
         store64(out, 0);
         return BRAHMANDA_ERR_NONE;
     }
     r = _brahmanda_exp(hi);
-    _brahmanda_moments(&s, m, r);
+    _brahmanda_moments(&s, m, r, 1);
     f = _brahmanda_ln(s[0]);
     if (f >= 0.0) {
         return _brahmanda_computation(err, "halofit_nl", "σ(R) > 1 at R = 10^3.5 Mpc/h; amplitude out of range");
@@ -115,16 +139,14 @@ fn _brahmanda_nonlinear_scale(out, m: *BrahmandaMoments, err: *BrahmandaError): 
     var k = 0;
     while (k < 100) {
         r = _brahmanda_exp(x);
-        _brahmanda_moments(&s, m, r);
+        _brahmanda_moments(&s, m, r, 2);
         f = _brahmanda_ln(s[0]);
         if (f > 0.0) { lo = x; } else { hi = x; }
         var df: f64 = -2.0 * s[1] / s[0];                                             # d ln σ²/d ln R
         var newton: f64 = x - f / df;
         if (f64_abs(f) < 0.000000000001 || hi - lo < 0.000000000001) {
-            if (df < 0.0 && lo <= newton && newton <= hi) {
-                r = _brahmanda_exp(newton);
-                _brahmanda_moments(&s, m, r);
-            }
+            if (df < 0.0 && lo <= newton && newton <= hi) { r = _brahmanda_exp(newton); }
+            _brahmanda_moments(&s, m, r, 3);
             var ratio: f64 = 2.0 * s[1] / s[0];
             var n_eff: f64 = -3.0 + ratio;
             var curvature: f64 = ratio * ratio + 4.0 * (s[1] - s[2]) / s[0];
@@ -143,16 +165,16 @@ fn _brahmanda_nonlinear_scale(out, m: *BrahmandaMoments, err: *BrahmandaError): 
 # as the call. BRAHMANDA_ERR_OUT_OF_MEMORY where 1.0.1's Vec would abort.
 fn _brahmanda_halofit_scale(out, c: *BrahmandaCosmology, amplitude: f64, tf: *BrahmandaEhNoWiggle,
   err: *BrahmandaError): i64 {
+    var m: BrahmandaMoments;
+    m.lo = _brahmanda_moment_lo(c.n_s, tf);
+    var least: f64 = _brahmanda_exp(-2.0 * _BRAHMANDA_LN_10);                         # the search's least radius
     var buf: BrahmandaBuf;
     brahmanda_buf_init(&buf, 0);
-    var e = _brahmanda_buf_reserve(&buf, 16 * _BRAHMANDA_MOMENT_PANELS, _BRAHMANDA_MOMENT_CELL);
-    if (e != BRAHMANDA_ERR_NONE) { return _brahmanda_error_mark(err, e); }
-    var m: BrahmandaMoments;
+    var e = _brahmanda_buf_reserve(&buf, 16 * _brahmanda_moment_panels(m.lo, least), _BRAHMANDA_MOMENT_CELL);
+    if (e != BRAHMANDA_ERR_NONE) { return brahmanda_error_set(err, e, 0, 0); }
     m.tf = tf;
     m.n_s = c.n_s;
     m.amplitude = amplitude;
-    m.lo = _BRAHMANDA_MOMENT_LO;
-    if (c.n_s < _BRAHMANDA_STEEP_BELOW) { m.lo = _BRAHMANDA_MOMENT_LO_STEEP; }
     var d2: f64 = _brahmanda_delta2_raw(m.lo, c.n_s, tf);
     m.d2_lo = d2;
     m.table = buf.ptr;
@@ -173,8 +195,8 @@ fn _brahmanda_halofit_mix(frac: f64, om: f64, flat: f64, open: f64): f64 {
 }
 
 # Δ²_NL(k, z) = k³ P_NL/2π² for k in h/Mpc: the quasi-linear and the one-halo term of Smith et al. (2003), on the linear
-# Δ² of brahmanda_linear_power_spectrum. Where the field is linear down to R = 0.01 Mpc/h, at a very high z, it is the
-# linear Δ².
+# Δ² of brahmanda_linear_power_spectrum. The fit is good to 3 % for k < 10 h/Mpc and z < 3 in ΛCDM. Where the field is
+# linear down to R = 0.01 Mpc/h, at a very high z, it is the linear Δ².
 fn brahmanda_halofit_nl(out, k: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING
     _brahmanda_span(SK_TRACE, "brahmanda::power_spectrum::halofit_nl");

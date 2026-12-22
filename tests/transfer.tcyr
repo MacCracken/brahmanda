@@ -222,6 +222,16 @@ fn test_tophat_window_deriv() {
     return 0;
 }
 
+# A cosmology with little matter has its sound horizon from the difference of two near-equal logarithms (R29).
+fn test_little_matter() {
+    test_group("the wiggles with little matter");
+    var t: f64 = 0.0;
+    var e = brahmanda_transfer_function_eh_wiggle(&t, 0.1, 0.0001, 0.00001, 0.5, 0);
+    var want: f64 = 1.327745523526662 / 10000000.0;
+    assert(e == BRAHMANDA_ERR_NONE && f64_abs(t / want - 1.0) < 0.0000000000001, "Ω_m = 1e-4, Ω_b = 1e-5");
+    return 0;
+}
+
 # Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
 fn main(): i64 {
     alloc_init();
@@ -233,6 +243,7 @@ fn main(): i64 {
     test_sound_horizons();
     test_baryons();
     test_tophat_window_deriv();
+    test_little_matter();
     return assert_summary();
 }
 

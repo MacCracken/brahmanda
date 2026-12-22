@@ -112,6 +112,7 @@ FNS = [
     Fn("power_spectrum::halofit_nl", "brahmanda_halofit_nl", "halofit", "ffC", "!f", "Q", MP.halofit_nl),
     Fn("power_spectrum::angular_power_spectrum_limber", "brahmanda_angular_power_spectrum_limber", "angular", "ifC", "!f", "Q",
        MP.angular_power_spectrum_limber),
+    Fn("power_spectrum::growth_bend", "_brahmanda_growth_bend", "angular", "fC", ">ff", "C", MB.growth_bend),     # Limber's march, R27
     Fn("power_spectrum::sachs_wolfe", "brahmanda_sachs_wolfe", "angular", "f", "!f", "B", MB.sachs_wolfe),
     Fn("power_spectrum::integrated_sachs_wolfe", "brahmanda_integrated_sachs_wolfe", "angular", "ffC", "!f", "C", MB.integrated_sachs_wolfe),
     Fn("morphology::GalaxyProperties::eq", "brahmanda_galaxy_properties_eq", "morphology", "GG", "i", "A",
@@ -281,9 +282,14 @@ def halofit_edges():
     return out
 
 
+# Closed universes that slow down as far as the growth fit has a value, and further: with its denominator's least 0.05, 0.005, 0.002,
+# −0.01 and −0.1 at some z, and −0.05 today.
+GRAZING = [T.grazing(om, least) for om, least in ((0.02, 0.05), (0.02, 0.005), (0.04, 0.002), (0.02, -0.01), (0.03, -0.1), (0.4, -0.05))]
+
+
 def limber_edges():
     """l and z_max on both sides of what is refused and at their extremes; n_s on the way to 3, where the integral diverges; no matter;
-    universes that slow down, three of them to the pole's edge; and two that slow down so far that the growth fit meets its pole."""
+    universes that slow down, three of them to the edge of where the growth fit has a pole; and three past it, one of them today."""
     planck = tuple(MC.planck2018())
     out = [(l, 1.0, *planck) for l in (0, -1, 1, 2, 10, 100, 2000, 2 ** 32 - 1, 2 ** 32, 2 ** 62, -2 ** 63)]
     out += [(10, z, *planck) for z in (NAN, INF, -INF, 0.0, -0.0, -1.0, 5e-324, 1e-300, 1e-155, 1e-150, 1e-140, 1e-125, 1e-112, 1e-100, 1e-9, 0.1, 6.0, 1100.0, 1e10, 1e60, 1e70, 1e80, 1e100, 1e300)]
@@ -294,15 +300,7 @@ def limber_edges():
     out += [(2 ** 32 - 1, 1e-100, *planck), (10, 1e-60, *cosmology(n_s=-2.5)), (10 ** 6, 1.0, *cosmology(n_s=-1000.0))]
     rng = random.Random("limber loitering")
     out += [T.limber_loitering(rng) for _ in range(10)]
-    out += [(10, 2.0 * z, *c) for z, c in (T.peaked(0.3, 200.0), T.peaked(0.3, 221.0), T.peaked(0.05, 221.0))]
-    poles = []
-    while len(poles) < 2:
-        z, *f = T.loitering(rng)
-        f[2] = 0.1 * f[1]
-        c, top = MC.Cosmology(*f), math.log1p(z)
-        if max(MB.N.div(c.omega_m * math.exp(3 * u), MB.e2_of_z(math.expm1(u), c)) for u in (top * k / 400 for k in range(401))) > 1e3:
-            poles.append((10, z, *f))
-    return out + poles
+    return out + [(10, 2.0 * z + 0.1, *c) for z, c in GRAZING]
 
 
 def isw_edges():
@@ -388,7 +386,8 @@ def sham_edges():
     usual = (10.65, 4.5e-3, -1.2)
     out = [(m_, z_, *usual, *c_) for m_, z_, c_ in halo_counts()] + [(m, z, *s, *c) for s in (
         (11.0, 1e-2, -0.5), (10.65, 1e-12, -1.2), (10.65, 0.0, -1.2), (10.65, 4.5e-3, 1e6), (1.0, 4.5e-3, -1.2), (2.5, 4.5e-3, -1.2),
-        (300.0, 4.5e-3, -1.2), (10.65, 0.0003285439075563489, -1.2), (10.65, 0.010374964010217178, 0.5))]
+        (300.0, 4.5e-3, -1.2), (10.65, 0.0003285439075563489, -1.2), (10.65, 0.010374964010217178, 0.5),
+        (10.65, 4.5e-3, 100.0), (10.65, 4.5e-3, 140.0), (10.65, 4.5e-3, 150.0), (1e230, 4.3e-3, 0.47), (1e42, 2.6e-3, -0.18))]
     out += [(*row, *c) for row in each((m, z, *usual), (NAN, INF))]
     return out + [(m_, 0.0, *usual, *c) for m_ in (0.0, -1.0, 1e16, 1e17)]
 
@@ -461,6 +460,8 @@ EDGES = {
                                         *(T.far_or_alone(r) for r in [random.Random("far or alone")] for _ in range(24))],
     "power_spectrum::log_bend": [(1.0 / (1.0 + s * z), *c) for z, *c in LOITERING for s in (0.0, 0.5, 1.0)]
                                 + [(a, *c) for a in (0.0, 1e-300, 1e-100, 1e-9, 1.0, 2.0) for _, *c in LOITERING[:4]],
+    "power_spectrum::growth_bend": [(s * z, *c) for z, *c in LOITERING if c[1] > 0.0 for s in (0.0, 0.5, 1.0)]
+                                   + [(s * z, *c) for z, c in GRAZING for s in (0.0, 0.9, 1.0, 1.1)],
     "cosmology::Cosmology::new": new_edges(),
     "power_spectrum::transfer_function_eh": transfer_edges(),
     "power_spectrum::transfer_function_eh_wiggle": transfer_edges(),
@@ -494,6 +495,77 @@ EDGES = {
     "cosmology::FilterFunction::window": [(k, *x) for k in (0, 1, 2, 3, -1, 2 ** 62) for x in x_edges()],
     "power_spectrum::tophat_window_deriv": x_edges(),
 }
+
+
+def truth_draws(name, n):
+    """n draws of a truth case's sampler."""
+    r, sample = random.Random(f"2.0.1 {name}"), next(c.sample for c in T.CASES if c.name == name)
+    return [sample(r) for _ in range(n)]
+
+
+def audited():
+    """What the audit of 2.0.0 repaired, in the ranges it repaired it in (docs/audit/2026-12-22-audit.md): {function: rows}."""
+    # A universe with a zero of E² at z = 1.147972415, short of it, past it, and where E² is positive again; and one whose dip reaches 4e-13
+    # of E²'s terms below 0 (R28).
+    bounced, dipped = cosmology(omega_m=0.05, omega_b=0.04, omega_k=-0.4), cosmology(omega_k=-1.0134604028744556)
+    past = [(z, *bounced) for z in (1.147972, 1.1479724, 1.1479725, 1.2, 3.0, 30.0, 1100.0)] + [(5.0, *dipped)]
+    humps, zeros = truth_draws("background.age_of_universe.hump", 16), truth_draws("background.comoving_distance.zero", 16)
+    out = {f"power_spectrum::{n}": [*past, *humps[:4], *zeros[:4]] for n in (
+        "luminosity_distance", "distance_modulus", "angular_diameter_distance", "comoving_volume_element")}
+    # Bounces so shallow that E² computes to 0 at the start of a panel: Ω_m, Ω_k, and a z in it or beyond it.
+    shallow = [(z, *cosmology(omega_m=m, omega_b=0.1 * m, omega_k=k)) for m, k, z in (
+        (0.17021219216676153, -0.6634467872318446, 1.6), (0.5693519228158515, -1.6600381638629496, 0.9539695100685026),
+        (0.03236652228191783, -0.20224573249869332, 3.2))]
+    out |= {f"power_spectrum::{n}": [*past, *humps, *zeros, *shallow, *((1100.0, *c) for _, *c in shallow)]
+            for n in ("comoving_distance", "lookback_time")}
+    out["power_spectrum::age_of_universe"] = [(0.0, *bounced), (8.0, *bounced), (0.0, *dipped), *humps, *((0.0, *c) for _, *c in zeros + shallow)] + [
+        (0.0, *cosmology(omega_m=1.0 + x, w0=1.0 / 3.0)) for x in (1e-3, 1e-7, 1e-9, 1e-13)] + [                                  # no beginning
+        (z, *cosmology(omega_m=1.0 + x, omega_r=r, w0=w)) for x in (1e-3, 1e-9) for r in (0.0, 1e-50, 1e-4) for w in (-0.5, -0.1, 1.0 / 6.0, 0.4)
+        for z in (0.0, 1e25)] + [(z, *cosmology(omega_r=9e-5)) for z in (1e138, 1e140, 1e141)]
+    out["morphology::stellar_mass_density"] = [(0.0, *bounced), (8.0, *bounced), (0.0, *dipped), *((0.0, *c) for _, *c in humps[:8] + shallow)]
+    grazing = [(s * z, *c) for z, c in GRAZING for s in (0.0, 0.9, 1.0, 1.1)]
+    # The fit's pole, or a bounce, between the two redshifts, with a positive denominator at both; and ones behind z = 0.
+    between = [(z, *cosmology(omega_m=m, omega_b=0.1 * m, omega_k=k)) for m, k in ((0.025, -0.17), (0.05, -0.27), (0.04, -0.23), (0.3, -0.01), (1.5, -0.2))
+               for z in (3.0, 60.0, 1e3, -0.5, -0.99)]
+    out |= {f"power_spectrum::{n}": grazing + between for n in ("growth_factor_w", "growth_rate")}                                # R27
+    out["power_spectrum::growth_factor"] = [(z, *cosmology(omega_m=m, omega_k=k)) for m, k in ((0.3, 0.999), (1.2831317628608185, 0.0), (0.3, 0.7))
+                                            for z in (1.0, 0.1, -0.1, -0.38, -0.39, -0.395, -0.41, -0.9)]
+    out["power_spectrum::angular_power_spectrum_limber"] = [
+        (l, z, *cosmology(omega_m=0.0458266787144922, omega_b=0.0045826678714492195, omega_k=-0.2502265382298577, n_s=0.96))
+        for l, z in ((10, 0.4), (10, 0.888633088603034), (10, 0.9), (100, 1.4))]
+    out["power_spectrum::integrated_sachs_wolfe"] = [(0.0, z, *c) for z, *c in grazing + between if z > 0.0] + [
+        (a, a + d, *cosmology(w0=-0.9, wa=0.1)) for a in (0.0, 1.0, 100.0) for d in (1e-9, 1e-6, 1e-3)]
+    small = [(r, 0.0, *cosmology(omega_m=m, omega_b=0.1 * m, n_s=n)) for m in (0.05, 1e-2, 1e-3, 1e-4, 1e-6) for n in (-2.5, -1.0, 0.965)
+             for r in (8.0, 100.0)]                                                                                               # R34
+    planck = tuple(MC.planck2018())
+    far = [(r, 0.0, *planck) for r in (1e40, 1e49, *about(MP.R_MOST), 1e51, 1e55, 1e60, 1e80, 1e-60, 1e-80, 1e-200)] + [
+        (r, 0.0, *cosmology(n_s=n)) for r in (1e17, 1e18, 1e30, 1e45, 1e50, *about(MP.R_MOST_SMOOTH)) for n in (3.0, 4.0, -2.9)]                                              # R35
+    out |= {f"power_spectrum::{n}": small + far for n in ("sigma_r", "sigma_and_log_slope")}
+    out["power_spectrum::sigma_r_filter"] = [(*row, f) for row in small[::3] + far for f in (0, 1, 2)]
+    out["cosmology::Cosmology::power_spectrum_amplitude"] = [c for _, _, *c in small[::2]] + [cosmology(sigma_8=x) for x in (1e150, 1e154, 1e155, 1e160)]
+    out["power_spectrum::halofit_nl"] = [(1.0, 0.0, *cosmology(omega_m=m, omega_b=0.1 * m)) for m in (0.05, 0.01, 1e-3)] + [
+        (k, 0.0, *cosmology(omega_m=m, omega_b=0.1 * m, n_s=n, sigma_8=1.2)) for m in (1e-4, 1e-6, 1e-8, 1e-10) for n in (0.6, 1.0) for k in (0.1, 10.0)]
+    out["power_spectrum::transfer_function_eh_wiggle"] = truth_draws("power.transfer_function_eh_wiggle.little_matter", 24)       # R29
+    out["morphology::sersic_profile"] = truth_draws("galaxy.sersic_profile.far", 48)                                              # R30
+    out["morphology::sfr_density_madau_dickinson"] = [(x,) for x in (*about(2.9 * MW.SFR_FAR - 1.0), 1e4, 1e30, 1e100, 1e107, 1e109, 1e113, 1e200)]
+    units = [1e-300, 1e-150, 1e-40, 1e-31, 1e-30, 1e-29, 1e30, 1e150, 1e300]                                                      # R31
+    out["cosmic_web::filamentarity"] = [(a * u, b * u, c * u) for u in units for a, b, c in ((-10.0, -9.0, -0.1), (-5.0, -5.0, -5.0), (3.0, -1.0, 2.0))]
+    out["cosmic_web::classify_hessian_morphology"] = [(a * u, b * u, c * u, 0.5) for u in units
+                                                      for a, b, c in ((-10.0, -9.0, -8.0), (-10.0, -8.0, -0.1), (-10.0, -0.1, -0.1), (1.0, 0.5, 0.1))]
+    out["halo::schechter_cumulative"] = truth_draws("halo.schechter_cumulative.far", 48) + [                                      # R33
+        (20.0, 10.65, x, a) for x, a in ((-1.0, -1.2), (NAN, -1.2), (4.5e-3, NAN), (4.5e-3, INF), (4.5e-3, 701.0), (4.5e-3, 699.0))] + [
+        (x, 10.65, 4.5e-3, a) for x in (-320.0, 9.0, 10.65, 13.0, 13.526, 13.9) for a in (-1.0, -0.9, 60.0, 160.0, 170.4, 171.0, 200.0, 1e5, 1e300, -1e5, -1e15, -1e300)] + [
+        (x, 10.65, 4.5e-3, a) for x in (*about(10.65 - 1000.0 * math.log10(2.0)), -280.0) for a in (-1.2, -0.95, 0.5)]
+    out["halo::schechter_smf"] = truth_draws("halo.schechter_smf.far", 48) + [
+        (x, 10.65, 4.5e-3, a) for x in (-320.0, 13.0, 13.526, 13.9, 14.65) for a in (-1.2, -1.0, 60.0, 100.0, 160.0, 1000.0, -1e300)]
+    out["halo::mass_accretion_wechsler"] = [(1e12, z, 1.0) for z in (*about(-1.0), -2.0, -3.0)]
+    out["halo::mass_accretion_mcbride"] = [(1e12, z, 2.0, g) for z in (*about(-1.0), -2.0, -3.0, 1.0) for g in (0.8, 0.0, -0.1)]
+    out["cosmology::Cosmology::new"] = [(h, *BASE[1:]) for h in (1e150, 1e153, 1e154, 1e160, 1e200)] + [(0.7, 1.5e308, 0.04, 1.5e308, *BASE[4:])]
+    return out
+
+
+for _name, _more in audited().items():
+    EDGES[_name] = [*EDGES[_name], *_more]
 
 
 def record(rng):
@@ -530,7 +602,7 @@ M6 = {f"power_spectrum::{c.name.partition('.')[2]}": (c, n) for n, c in (
 # The background's functions take three kinds of argument from the truth gate's samplers: a redshift in the past or the
 # future, one in the past, and one for the age. Each kind is drawn once, for every function that takes it: a draw checks
 # E² at 4,001 points (truth/cases.py's `physical`).
-POOL_OF = {**{f"power_spectrum::{n}": "past and future" for n in ("log_bend", "dark_energy_eos", "dark_energy_density_ratio",
+POOL_OF = {**{f"power_spectrum::{n}": "past and future" for n in ("log_bend", "growth_bend", "dark_energy_eos", "dark_energy_density_ratio",
                                                                     "hubble_parameter_ratio", "growth_factor", "growth_factor_w",
                                                                     "growth_rate")},
            **{f"power_spectrum::{n}": "past" for n in ("comoving_distance", "luminosity_distance", "distance_modulus",

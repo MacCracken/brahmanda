@@ -62,7 +62,6 @@ modules = [
     "src/morphology.cyr",
     "src/halofit_data.cyr",
     "src/halofit.cyr",
-    "src/angular_data.cyr",
     "src/angular.cyr",
 ]
 

@@ -91,6 +91,13 @@ fn test_virial() {
     assert_eq(brahmanda_halo_properties_eq(&h, &same), 1, "... equal to its like");
     same.r_s_kpc = 0.0;
     assert_eq(brahmanda_halo_properties_eq(&h, &same), 0, "... and to no other");
+    # M h overflows, and with it the concentration is 0 and the scale radius infinite.
+    var huge: f64 = _brahmanda_powi(10.0, 50);
+    var heavy: f64 = _brahmanda_powi(10.0, 275);
+    e = brahmanda_cosmology_new(&c, huge, 0.3, 0.04, 0.0, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255, 0);
+    e = brahmanda_halo_properties_from_mass(&same, heavy, &c, 0);
+    assert_eq(e, BRAHMANDA_ERR_COMPUTATION, "an infinite scale radius is refused");
+    assert(same.r_s_kpc == 0.0 && same.m_vir_msun == h.m_vir_msun, "... and the record is as it was");
     return 0;
 }
 
@@ -258,7 +265,26 @@ fn test_accretion_inputs() {
     assert_eq(brahmanda_mass_accretion_wechsler(&x, m0, 0.0, 0.0, 0), bad, "... α = 0");
     assert_eq(brahmanda_mass_accretion_wechsler(&x, nan, 0.0, 1.0, 0), BRAHMANDA_ERR_NON_FINITE, "... a NaN M₀");
     assert_eq(brahmanda_mass_accretion_mcbride(&x, 0.0, 0.0, 0.1, 0.8, 0), bad, "McBride: M₀ = 0");
-    assert_eq(brahmanda_mass_accretion_mcbride(&x, m0, 0.0, 0.1, 0.0, 0), bad, "... γ = 0");
+    assert_eq(brahmanda_mass_accretion_mcbride(&x, m0, 0.0, 0.1, -0.1, 0), bad, "... γ < 0");
+    return 0;
+}
+
+# The fits in 1 + z have no value at or past z = −1, where 2.0.0's McBride gave a power of a negative number its NaN's
+# refusal, or a number for an even one.
+fn test_accretion_future() {
+    test_group("accretion at z ≤ −1");
+    var x: f64 = 7.0;
+    var m0: f64 = 1000000000000.0;
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    var z: f64 = -1.0;
+    while (z > -5.0) {
+        assert_eq(brahmanda_mass_accretion_wechsler(&x, m0, z, 1.0, 0), bad, "Wechsler");
+        assert_eq(brahmanda_mass_accretion_mcbride(&x, m0, z, 2.0, 0.8, 0), bad, "McBride");
+        z = z - 1.0;
+    }
+    assert(x == 7.0, "and nothing is written");
+    var e = brahmanda_mass_accretion_mcbride(&x, m0, 1.0, 0.1, 0.0, 0);
+    assert(e == BRAHMANDA_ERR_NONE && f64_abs(x / 1071773462536.2932 - 1.0) < 0.00000000000001, "γ = 0 is a power law");
     return 0;
 }
 
@@ -274,6 +300,7 @@ fn main(): i64 {
     test_tinker_reference();
     test_accretion();
     test_accretion_inputs();
+    test_accretion_future();
     return assert_summary();
 }
 

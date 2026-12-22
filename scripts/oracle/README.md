@@ -19,6 +19,7 @@ python3 -I -B scripts/oracle/constants.py --check .       # P3: every constant, 
 python3 -I -B scripts/oracle/constants.py --self-test     # one digit changed anywhere is reported (about 5 s)
 python3 -I -B scripts/oracle/truth_check.py . --rows 200  # P4 and the truth gate: every model against its exact value
 python3 -I -B scripts/oracle/truth_check.py . --old       # the same for 1.0.1's own forms, where the port's differ
+python3 -I -B scripts/oracle/truth_check.py . --rows 200 --salt x  # other draws than the gate's
 python3 -I -B scripts/oracle/truth_check.py . --engines   # truth/sigma.c against truth/power.py, integral by integral (about 20 s)
 python3 -I -B scripts/probes/p4_rules.py                  # each candidate integration rule's own error, in ulps (about 25 s)
 python3 -I -B scripts/probes/p4_sigma.py                  # σ²(R)'s rule, part by part, against the truth (about 50 s)
@@ -27,6 +28,8 @@ bash scripts/probes/run.sh                                 # the gated probes, P
 python3 -I -B scripts/probes/p5_json.py                    # P5: 1.x JSON documents through bayan, on three targets (about 15 s)
 python3 -I -B scripts/probes/p6_cost.py                    # P6: each bench's primitive calls and their cost (about 35 s, alone)
 python3 -I -B scripts/oracle/ref128.py                     # the __float128 integrals against the truth and the model (about 2 min)
+python3 -I -B scripts/oracle/sweep.py . --fresh 2 --hostile 4  # the bits gate on rows outside the corpus: fresh draws, and hostile ones
+python3 -I -B scripts/probes/audit_growth.py               # the growth fit against the growth equation, for three closures (about 2 s)
 bash scripts/gates.sh                                      # the whole gate run, with the ledgers (logs in build/gates/)
 ```
 
@@ -41,6 +44,7 @@ bash scripts/gates.sh                                      # the whole gate run,
 | `model/num.py`, `model/cosmology.py`, `model/background.py` | the bits gate's models: the primitives and errors, the parameter record, presets and windows, and the expansion, growth, distances and times |
 | `truth/` | the truth gate's exact mathematics: `real.py` (MPFR at 256 bits), `integrate.py` (double-exponential quadrature to 1e-33), `background.py`, and `cases.py`, what the gate draws |
 | `truth_check.py` | P4 and the truth gate: each model against its truth, in K's units |
+| `sweep.py` | the bits gate beyond the corpus: rows drawn afresh, or from the ends of every input's range, worked out by the model and replayed by the port |
 | `model/power.py`, `model/halo.py` | the models of the transfer functions, P(k), σ(R) and A_s, and of halo.rs |
 | `truth/power.py`, `truth/halo.py` | their truths: the fits exactly, σ(R) as the whole integral, Schechter's count as φ* Γ(α + 1, x_min) |
 | `truth/sigma.c`, `truth/csigma.py` | σ(R)'s integrals and Halofit's Gaussian moments in C and MPFR at 256 bits, the same algorithm as `truth/power.py`; compiled into `build/oracle/` on first use |
@@ -68,22 +72,22 @@ The ledgers are `scripts/surface_parity.py`, `scripts/rust_test_ledger.py` (whic
 | Module | Rows | Class | What it is |
 |---|---:|---|---|
 | `constants` | 414 | A | the bits of each generated constant, so the replay shows that the compiler reads every literal alike |
-| `math` | 6,148 | C, B, A | each primitive 1.0.1 calls, and `erfc`, on specials, the ends of the kernels' branches and brahmanda's ranges; `sin_cos`; and Rust's float methods (`max`, `min`, `total_cmp`, `is_finite`, `is_nan`, `sqrt`, `ceil`, `abs`) |
+| `math` | 6,002 | C, B, A | each primitive 1.0.1 calls, and `erfc`, on specials, the ends of the kernels' branches and brahmanda's ranges; `sin_cos`; and Rust's float methods (`max`, `min`, `total_cmp`, `is_finite`, `sqrt`, `ceil`, `abs`) |
 | `text` | 4,755 | A | `{}`, `{:.0}`, `{:.1}`, `{:.4}` and serde_json's text of an f64. P7 prints the same values on every target |
 | `error` | 612 | A | BrahmandaError's Display text, read from the spec's `#[error]` attributes; the checks and constructors of error.rs; a message's placeholders (`emit/error.py`) |
 | `json` | 2,417 | A | what serde_json writes and reads: an f64 both ways, and 1.0.1's records and unit enums read and written back, refusals included (`emit/json.py`, on `emit/jsonread.py`'s model of serde_json 1.0.157) |
 | `logging` | 554 | A | the level that `BRAHMANDA_LOG` and a default give, by `emit/logfilter.py`'s model of tracing-subscriber 0.3.23. `tests/logging.tcyr` replays it |
-| `cosmology` | 1,092 | A, B, C | `Cosmology::new` on both sides of each check, the presets, `_eq` and `_clone`; each filter's window and the top hat's derivative on the truth gate's samples and the series' switch-over (`emit/physics.py`) |
-| `background` | 3,469 | B, C, Q | E(z), dark energy, growth, the distances and the times: 150 draws of the truth gate's samplers, each kind drawn once for the functions that share it, its edges, and the branch points: z on both sides of −1 and 0, cosmologies that loiter (R25), ages where E² overflows, ΛCDM's shortcut and the age's refusal (`emit/physics.py`) |
-| `transfer` | 793 | C | the two Eisenstein & Hu fits and the primordial power on the truth gate's samples, each input on both sides of what validation refuses, Ω_b = 0 and Ω_b = Ω_m, the k where j₀ is taken as 1; and G(y) on both sides of R22's switch (`emit/physics.py`) |
-| `power` | 1,051 | Q | A_s, P(k, z), σ(R, z) for each filter, and σ with its slope, on one draw of the truth gate's sampler that they share, so that each cosmology's A_s is worked out once; R at 0, below 2e-308 and at the extremes, z on both sides of −1, n_s on both sides of −3, of R26's −1.5 and of 4, no matter, and numbers that are no filter (`emit/physics.py`) |
-| `halo` | 2,108 | A, B, C, Q | the NFW profile on both sides of R1's switch and down to where the mass underflows, the virial relations, `HaloProperties` and its `_eq`, the peak height and the accretion histories (`emit/physics.py`) |
+| `cosmology` | 1,098 | A, B, C | `Cosmology::new` on both sides of each check, the presets, `_eq` and `_clone`; each filter's window and the top hat's derivative on the truth gate's samples and the series' switch-over (`emit/physics.py`) |
+| `background` | 3,840 | B, C, Q | E(z), dark energy, growth, the distances and the times: 150 draws of the truth gate's samplers, each kind drawn once for the functions that share it, its edges, and the branch points: z on both sides of −1 and 0, cosmologies that loiter (R25), ages where E² overflows, ΛCDM's shortcut and the age's refusal (`emit/physics.py`) |
+| `transfer` | 817 | C | the two Eisenstein & Hu fits and the primordial power on the truth gate's samples, each input on both sides of what validation refuses, Ω_b = 0 and Ω_b = Ω_m, the k where j₀ is taken as 1; and G(y) on both sides of R22's switch (`emit/physics.py`) |
+| `power` | 1,340 | Q | A_s, P(k, z), σ(R, z) for each filter, and σ with its slope, on one draw of the truth gate's sampler that they share, so that each cosmology's A_s is worked out once; R at 0, below 2e-308 and at the extremes, z on both sides of −1, n_s on both sides of −3, of R26's −1.5 and of 4, no matter, and numbers that are no filter (`emit/physics.py`) |
+| `halo` | 2,131 | A, B, C, Q | the NFW profile on both sides of R1's switch and down to where the mass underflows, the virial relations, `HaloProperties` and its `_eq`, the peak height and the accretion histories (`emit/physics.py`) |
 | `mass_function` | 1,398 | C, Q | the three mass functions and three biases, on σ's shared cosmologies and redshifts with masses drawn as the truth gate draws them, and Tinker's two private fits (`emit/physics.py`) |
-| `sham` | 418 | C, Q, D | the Schechter function and its count on the truth gate's samples, both sides of where the count is 0 and of x = 1, and slopes whose integral overflows; a halo's abundance, near 1e16 M☉ and at z = 6.5 too; and SHAM's match, its refusals and brackets (`emit/physics.py`) |
-| `cosmic_web` | 1,823 | A, B, C, Q | the classifications over every order of their eigenvalues, ties, zeros of both signs and both sides of 1e-30 and of the thresholds; the void functions, on both sides of the first crossing's x = 0.276; ξ, δ and the Minkowski functionals (`emit/physics.py`) |
-| `morphology` | 1,514 | A, B, C, Q | Sersic's b_n on both sides of each piece's end and at the extremes, the profile, the scaling relations, ψ(z), the stellar mass density, and GalaxyProperties' `_eq` (`emit/physics.py`) |
-| `halofit` | 102 | Q | Halofit's P(k, z) on the truth gate's samples: k and z at their edges, spectra that never go nonlinear, and n_s on both sides of −1.5 and down to −2.95 (`emit/physics.py`) |
-| `angular` | 396 | B, C, Q | Limber's C_l, with l and z_max at their edges, universes that loiter, and what ADR 003's rows 50 to 52 refuse; the Sachs-Wolfe effect; and the integrated one, between neighbouring redshifts too (`emit/physics.py`) |
+| `sham` | 644 | C, Q, D | the Schechter function and its count on the truth gate's samples, both sides of where the count is 0 and of x = 1, and slopes whose integral overflows; a halo's abundance, near 1e16 M☉ and at z = 6.5 too; and SHAM's match, its refusals and brackets (`emit/physics.py`) |
+| `cosmic_web` | 1,886 | A, B, C, Q | the classifications over every order of their eigenvalues, ties, zeros of both signs, eigenvalues in SI units and both sides of the thresholds; the void functions, on both sides of the first crossing's x = 0.276; ξ, δ and the Minkowski functionals (`emit/physics.py`) |
+| `morphology` | 1,586 | A, B, C, Q | Sersic's b_n on both sides of each piece's end and at the extremes, the profile, the scaling relations, ψ(z), the stellar mass density, and GalaxyProperties' `_eq` (`emit/physics.py`) |
+| `halofit` | 121 | Q | Halofit's P(k, z) on the truth gate's samples: k and z at their edges, spectra that never go nonlinear, and n_s on both sides of −1.5 and down to −2.95 (`emit/physics.py`) |
+| `angular` | 662 | B, C, Q | Limber's C_l, with l and z_max at their edges, universes that loiter, and what ADR 003's rows 50 to 52 refuse; the Sachs-Wolfe effect; and the integrated one, between neighbouring redshifts too (`emit/physics.py`) |
 
 `tests/parity.tcyr` replays every module that `modules.txt` lists, bit for bit on the three targets (M1). `src/constants.cyr`,
 the `src/*_data.cyr` files, `tests/parity_const.cyr` and `tests/parity_fns.cyr` are generated by `gen.py` and committed.

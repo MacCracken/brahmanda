@@ -3,6 +3,52 @@
 All notable changes to this project are documented in this file. The format
 is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.0.1] — 2026-12-22
+
+The [audit](docs/audit/2026-12-22-audit.md) of 2.0.0, and its repairs. The one to know of: **1.0.1 and 2.0.0 counted curvature as dark energy in the growth factor**. If a cosmology of yours is curved, its growth, σ(R, z), P(k, z), Halofit, C_l and halo abundances at z > 0 move, by 2 % in D at z = 1 for Ω_k = −0.05 and 7 % for 0.2. The presets are flat, and theirs move in the last digits alone. No name or signature has changed.
+
+### Fixed
+
+In 1.x too, and what each moves is in [ADR 003](docs/adr/003-port-divergences.md):
+
+- **background** — `brahmanda_growth_factor_w`, `brahmanda_growth_rate` and all that stands on them keep curvature apart from Ω_Λ(z), as the fit of Carroll, Press & Turner does (R27, row 53). D(z) is within 0.4 % of the growth equation for Ω_k from −0.05 to 0.2 and z to 10, where it was up to 15 % off (`scripts/probes/audit_growth.py`).
+- **background, power, halo, mass_function, cosmic_web** — where the growth fit has a pole between 0 and z, in a closed universe that all but bounced, the answer is `BRAHMANDA_ERR_COMPUTATION`. σ and the abundances could be negative there, with success (row 53). `brahmanda_growth_factor` refuses its own, which takes an Ω_Λ below 0.
+- **background, morphology** — distances, times and the stellar mass density were up to 2.7e-4 off just short of a bounce, and were given for a z beyond one. The first are right, and the second is refused (R28, row 54). So are distances from z ≈ 1.3e154, whose square is past an f64.
+- **background** — growth and σ were 0 from z ≈ 1e78 up.
+- **cosmology** — `brahmanda_cosmology_new` refuses an h or densities so large that `h0_si`, `rho_crit` or `omega_lambda` is not finite. Ages and distances were 0 (row 58).
+- **transfer** — `brahmanda_transfer_function_eh_wiggle` for very little matter: 5.9e-12 off at Ω_m h² = 1e-5 (R29, row 59).
+- **power** — σ(R) for an R above 1e50 Mpc/h was too small, and then 0. It is refused, and below it a steep spectrum's was up to 3 % too small (R35, row 62). An n_s above 4 is refused by name for every filter, where two of them ended in a NaN.
+- **morphology** — `brahmanda_sersic_profile` lost about n ulps, all of its digits by n = 1e17, and was 0 for n below 0.0005 (R30, row 55). `brahmanda_sfr_density_madau_dickinson` was 0 from z ≈ 5e55 (R32, row 56).
+- **cosmic_web** — `brahmanda_classify_hessian_morphology` and `brahmanda_filamentarity` took eigenvalues under 1e-30 for 0, so a field in SI units had no structure. They go by the eigenvalues' ratios alone (R31, row 60).
+- **halo** — `brahmanda_mass_accretion_wechsler` and `_mcbride` refuse z ≤ −1, where McBride's mass was negative, and McBride's takes γ = 0, as its paper does (row 63). `brahmanda_halo_properties_from_mass` refuses a scale radius that is not finite. Without matter, `brahmanda_lagrangian_radius` and all that stands on it say so (row 64).
+
+In 2.0.0 and not in 1.x:
+
+- **halofit** — `brahmanda_halofit_nl` crashed when memory was refused and `err` was 0. With a record used before, it gave the text of the error before.
+- **sham** — `brahmanda_schechter_cumulative` was 1.4e-8 off for α = −10 and α = 50, and past its log M*₀ + 4 it took a φ* or an α that is no number (R33, row 57). Where only one factor of its integrand leaves an f64, it and `brahmanda_schechter_smf` were 0, as in 1.x: for α = 100 at log M* = 13.5. `brahmanda_sham_stellar_mass` refuses a match above 10³ M*₀, the end of its search (row 65).
+- **background** — a distance or an age could be off by any factor where dark energy rises above everything and falls again, as for w₀ = 80 and w_a = −130 (R28). The age lost its digits from z ≈ 1e150, and is refused from 1e140, or 1e135 for dark energy alone.
+- **angular** — `brahmanda_integrated_sachs_wolfe` lost digits where w(z) is next to 0: 1.5e-7 off over a dz of 1e-9.
+- **power, halofit** — σ(R) and Halofit for very little matter: σ 6.6e-11 off at Ω_m = 1e-3, Halofit 5e-5 at 1e-8 (R34, row 61).
+- **the documents** — this file and the migration guide said that every test of 1.0.1 was ported: 342 of 343 are, and the last tests a private function the port does not need. The guide's b_n, σ(R) and C_l paragraphs, and seven rows of ADR 003, said more than the code does. Comments say again what a caller must know: that SHAM's φ* is in (Mpc/h)⁻³, that Tinker's masses are 200 times the mean density, that `brahmanda_filamentarity` takes the density's Hessian, and each fit's range. Reading JSON takes up to 116 KB of stack.
+
+### Performance
+
+Old and new timed in turn on one core of a quiet host, the least of each ([benchmarks](docs/benchmarks-rust-v-cyrius.md#201-against-200)):
+
+- σ(R) and its slope come from one pass over the power spectrum in place of two, with the same bits. The mass functions take 0.44 ms in place of 0.82, `brahmanda_void_abundance_svdw` 0.43 in place of 0.81, and `brahmanda_sham_stellar_mass` 54 ms in place of 101. σ(R), A_s and the bias alone take 11 % less.
+- `brahmanda_halofit_nl` works out only the moments that a step needs, with the same bits: 0.53 ms in place of 0.64.
+- `brahmanda_integrated_sachs_wolfe` takes 0.78 µs in place of 1.01, Sersic's profile 10 % less, and the wiggle fit 6 %. `brahmanda_growth_rate` takes 250 ns in place of 240 and `brahmanda_nfw_density` 36 in place of 33. Everything else moves by less than that.
+
+### Added
+
+- **the truth gate** — fourteen cases: bounces and humps of dark energy for the distances and times, the wiggle fit and Halofit for little matter, σ(R) far out, Schechter's function and its count for steep and rising slopes, and Sersic's profile for n past 20 and near 0. `truth_check.py --salt` draws other rows, and `scripts/oracle/sweep.py` takes the bits gate beyond the corpus, with hostile arguments.
+- **the gate** — the guide's table of moved results is held to its probe, a link to a heading to the heading, and `BRAHMANDA_LOG=off` to level 0 on three targets. The A_s cache is raced by eight threads, and the JSON fuzzer reads each document without a record for the reason too.
+- **a release** has `LICENSE` among its files, and says what the bundle by itself needs. The bundle names its own licence.
+
+### Removed
+
+- `src/angular_data.cyr`, which nothing used, and `_brahmanda_is_nan`.
+
 ## [2.0.0] — 2026-12-22
 
 The port of the Rust crate 1.0.1 to Cyrius ([port plan](docs/development/brahmanda-port-plan.md)): every public item, test, benchmark and example, correct by two accuracy gates, and the same to the bit on x86_64, aarch64 and Windows.

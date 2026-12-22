@@ -129,7 +129,7 @@ fn test_sigma_reference() {
     assert(near(s1, 2.4181717722763327, 0.0000001), "σ(1) (1.0.1: 2.419510561459)");
     assert(near(s8, 0.811, 0.000000000001), "σ(8) is σ₈");
     assert(near(s30, 0.26804973091480944, 0.0000001), "σ(30) (1.0.1: 0.267843522807)");
-    assert(near(s8z, 0.49273909016277495, 0.000001), "σ(8, z = 1) (1.0.1: 0.492739396)");
+    assert(near(s8z, 0.49273909016277495, 0.0000001), "σ(8, z = 1) (1.0.1: 0.492739396)");
     return 0;
 }
 
@@ -197,7 +197,8 @@ fn fine_sigma2(r: f64, c: *BrahmandaCosmology): f64 {
     p.n_s = c.n_s;
     p.r = r;
     p.weight = 0;
-    var k_lo: f64 = _brahmanda_min(_BRAHMANDA_SIGMA_K_LO_Q, _BRAHMANDA_SIGMA_K_LO_X / r);
+    p.at = 0;
+    var k_lo: f64 = _brahmanda_k_lo(r, c.n_s, &tf);
     var u_lo: f64 = _brahmanda_ln(k_lo);
     var u_hi: f64 = _brahmanda_ln(_BRAHMANDA_SIGMA_X1 / r);
     var d: f64 = _brahmanda_delta2_raw(u_lo, c.n_s, &tf);
@@ -205,9 +206,7 @@ fn fine_sigma2(r: f64, c: *BrahmandaCosmology): f64 {
     var head: f64 = d * w / (3.0 + c.n_s);
     var n = 2 * _brahmanda_panels(u_hi - u_lo, _BRAHMANDA_SIGMA_LOW_WIDTH);
     var body: f64 = _brahmanda_gl(&_brahmanda_sigma_low_f, &p, u_lo, u_hi, n);
-    var big: f64 = _brahmanda_max(1.0, r * _BRAHMANDA_SIGMA_K_TURN / _BRAHMANDA_SIGMA_X1);
-    var turn: f64 = _brahmanda_ln(big);
-    var s_max: f64 = turn + _BRAHMANDA_SIGMA_SMOOTH_NATS / (5.0 - c.n_s);
+    var s_max: f64 = _brahmanda_sigma_smooth_length(r, c.n_s);
     n = 2 * _brahmanda_panels(s_max, _BRAHMANDA_SIGMA_SMOOTH_WIDTH);
     var smooth: f64 = _brahmanda_gl(&_brahmanda_sigma_smooth_f, &p, 0.0, s_max, n);
     var half: f64 = _BRAHMANDA_PI / 2.0;
@@ -293,7 +292,6 @@ fn test_slope() {
     return 0;
 }
 
-# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
 # R26: for n_s near −3 most of σ² comes from below the mesh, where T(k) has to be 1 to the last place.
 fn test_steep() {
     test_group("a steep spectrum against the truth");
@@ -303,6 +301,120 @@ fn test_steep() {
     assert(near(a_s, 5.913713504856757, 0.00000000000001), "A_s for n_s = −2.8 (1.0.1: 9.401)");
     var s: f64 = sigma(100.0, 0.0, &c);
     assert(near(s, 0.768059968168286, 0.00000000000001), "σ(100)");
+    return 0;
+}
+
+# Where matter is little, T(k) turns at a smaller k, and k_lo goes down with it (R34).
+fn test_little_matter() {
+    test_group("σ(R) with little matter against the truth");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_new(&c, 0.7, 0.001, 0.0001, 0.0, 0.0, -1.0, 0.811, -1.0, 0.0, 2.7255, 0);
+    var s: f64 = sigma(50.0, 0.0, &c);
+    assert(near(s, 0.8099598598957389, 0.00000000000001), "Ω_m = 1e-3, n_s = −1");
+    e = brahmanda_cosmology_new(&c, 0.7, 0.0001, 0.00001, 0.0, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255, 0);
+    s = sigma(50.0, 0.0, &c);
+    assert(near(s, 0.5617078038907407, 0.00000000000001), "Ω_m = 1e-4");
+    return 0;
+}
+
+# An R whose integral leaves the doubles is refused, where 2.0.0 gave a σ of 0 (R35); and so is an n_s that the filter
+# can take and σ₈'s normalization cannot, which 2.0.0 blamed on A_s.
+fn test_range() {
+    test_group("the ends of σ(R)");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var far: f64 = _brahmanda_powi(10.0, 49);
+    var x: f64 = 7.0;
+    var filter = BRAHMANDA_FILTER_FUNCTION_TOP_HAT;
+    while (filter <= BRAHMANDA_FILTER_FUNCTION_SHARP_K) {
+        var s: f64 = sigma_f(far, 0.0, &c, filter);
+        assert(s > 0.0, "R = 1e49 has a σ");
+        filter = filter + 1;
+    }
+    e = brahmanda_sigma_r_filter(&x, 100.0 * far, 0.0, &c, BRAHMANDA_FILTER_FUNCTION_TOP_HAT, 0);
+    assert(e == BRAHMANDA_ERR_COMPUTATION && x == 7.0, "the top hat's R = 1e51 is refused");
+    var at51: f64 = sigma_f(100.0 * far, 0.0, &c, BRAHMANDA_FILTER_FUNCTION_GAUSSIAN) * _brahmanda_powi(10.0, 99);
+    assert(f64_abs(at51 / 2.102277699369113 - 1.0) < 0.0000000000001, "the Gaussian's is not");
+    at51 = sigma_f(100.0 * far, 0.0, &c, BRAHMANDA_FILTER_FUNCTION_SHARP_K) * _brahmanda_powi(10.0, 99);
+    assert(f64_abs(at51 / 1.4985408112709925 - 1.0) < 0.0000000000001, "nor the sharp cut's");
+    # A steep spectrum's σ falls slowly, and R² would overflow while it is still large.
+    var steep: BrahmandaCosmology;
+    e = brahmanda_cosmology_new(&steep, 0.7, 0.3, 0.04, 0.0, 0.0, -2.9, 0.811, -1.0, 0.0, 2.7255, 0);
+    var vast: f64 = _brahmanda_powi(10.0, 151);
+    e = brahmanda_sigma_r_filter(&x, vast, 0.0, &steep, BRAHMANDA_FILTER_FUNCTION_GAUSSIAN, 0);
+    assert(e == BRAHMANDA_ERR_COMPUTATION && x == 7.0, "R = 1e151 is refused by the Gaussian");
+    e = brahmanda_sigma_r_filter(&x, vast, 0.0, &steep, BRAHMANDA_FILTER_FUNCTION_SHARP_K, 0);
+    assert(e == BRAHMANDA_ERR_COMPUTATION && x == 7.0, "... and the sharp cut");
+    # For a steep rise with k the whole of the integral is far above 1/R: σ R² is one number for n_s = 4.
+    var rise: BrahmandaCosmology;
+    e = brahmanda_cosmology_new(&rise, 0.674, 0.315, 0.049, 0.0, 0.0, 4.0, 0.811, -1.0, 0.0, 2.7255, 0);
+    var whole: f64 = sigma_f(10.0 * far, 0.0, &rise, BRAHMANDA_FILTER_FUNCTION_TOP_HAT) * _brahmanda_powi(10.0, 99);
+    assert(f64_abs(whole / 5.501164832747428 - 1.0) < 0.0000000000001, "σ(1e50) for n_s = 4 (2.0.0: 3 % less)");
+    var two: f64[2];
+    e = _brahmanda_sigma_and_log_slope(&two, 100.0 * far, 0.0, &c, 0);
+    assert_eq(e, BRAHMANDA_ERR_COMPUTATION, "and by the slope");
+    e = brahmanda_cosmology_new(&c, 0.7, 0.3, 0.04, 0.0, 0.0, 4.5, 0.811, -1.0, 0.0, 2.7255, 0);
+    e = brahmanda_sigma_r_filter(&x, 8.0, 0.0, &c, BRAHMANDA_FILTER_FUNCTION_GAUSSIAN, 0);
+    assert_eq(e, BRAHMANDA_ERR_INVALID_STRUCTURE, "n_s = 4.5 with a Gaussian");
+    e = brahmanda_sigma_r_filter(&x, 8.0, 0.0, &c, BRAHMANDA_FILTER_FUNCTION_SHARP_K, 0);
+    assert_eq(e, BRAHMANDA_ERR_INVALID_STRUCTURE, "... and sharp in k");
+    return 0;
+}
+
+# σ² and its slope come from one pass over the transfer function, or from two where the mesh is too long for the
+# table: the same bits either way.
+fn test_one_pass() {
+    test_group("σ² and its slope in one pass");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var tf: BrahmandaEhNoWiggle;
+    _brahmanda_eh_no_wiggle(&tf, c.omega_m, c.omega_b, c.h, c.t_cmb);
+    var k = -40;
+    var bad = 0;
+    while (k <= 40) {
+        var r: f64 = _brahmanda_powi(10.0, k);
+        var both: f64[2];
+        var alone: f64 = 0.0;
+        e = _brahmanda_sigma2_and_slope(&both, &both + 8, r, &c, 0);
+        assert_eq(e, _brahmanda_sigma2_and_slope(&alone, 0, r, &c, 0), "the same code");
+        var p: BrahmandaSigmaParts;
+        p.tf = &tf;
+        p.n_s = c.n_s;
+        p.r = r;
+        p.weight = 1;
+        p.at = 0;
+        var low: f64 = _brahmanda_sigma_low(&p, 2.0);
+        var tail: f64 = _brahmanda_sigma_tail(&p);
+        var slope: f64 = low + tail;
+        if (load64(&both) != load64(&alone) || load64(&both + 8) != load64(&slope)) { bad = bad + 1; }
+        k = k + 8;
+    }
+    assert_eq(bad, 0, "R = 1e-40 to 1e40");
+    return 0;
+}
+
+# Past the growth fit's pole D(z) is negative, and 2.0.0 gave a negative σ there: everything made of D refuses (R27).
+fn test_no_growth() {
+    test_group("past the growth fit's pole");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_new(&c, 0.7, 0.3, 0.04, -1.0126, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255, 0);
+    var x: f64 = 7.0;
+    assert_eq(brahmanda_sigma_r(&x, 8.0, 1.24, &c, 0), BRAHMANDA_ERR_COMPUTATION, "σ(8, z = 1.24) (2.0.0: −0.2266)");
+    assert_eq(brahmanda_linear_power_spectrum(&x, 0.1, 1.24, &c, 0), BRAHMANDA_ERR_COMPUTATION, "P(k)");
+    # The pole, and then a bounce, lie between 0 and z, and the fit is positive at both ends.
+    e = brahmanda_cosmology_new(&c, 0.7, 0.025, 0.0025, -0.17, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255, 0);
+    assert_eq(brahmanda_growth_factor_w(&x, 3.0, &c, 0), BRAHMANDA_ERR_COMPUTATION, "D(3) beyond a pole");
+    assert_eq(brahmanda_sigma_r(&x, 8.0, 3.0, &c, 0), BRAHMANDA_ERR_COMPUTATION, "σ(8, z = 3) there");
+    e = brahmanda_cosmology_new(&c, 0.7, 0.03, 0.003, -0.193, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255, 0);
+    assert_eq(brahmanda_growth_factor_w(&x, 4.0, &c, 0), BRAHMANDA_ERR_COMPUTATION, "D(4) beyond a bounce");
+    assert(x == 7.0, "and nothing is written");
+    # A closed universe's far future, where κ alone is large, has its growth.
+    e = brahmanda_cosmology_new(&c, 0.7, 0.3, 0.04, -0.01, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255, 0);
+    assert_eq(brahmanda_growth_factor_w(&x, -0.99, &c, 0), BRAHMANDA_ERR_NONE, "D(−0.99), κ = −3.3");
+    # One that turns around at z = −0.8, and in which the last of Λ would win later on, had it lasted.
+    e = brahmanda_cosmology_new(&c, 0.7, 1.2994, 0.04, -0.3, 0.0, 0.965, 0.811, -1.0, 0.0, 2.7255, 0);
+    assert_eq(brahmanda_growth_factor_w(&x, -0.7, &c, 0), BRAHMANDA_ERR_NONE, "D(−0.7), before its turnaround");
+    assert_eq(brahmanda_growth_factor_w(&x, -0.999, &c, 0), BRAHMANDA_ERR_COMPUTATION, "D(−0.999), beyond it");
     return 0;
 }
 
@@ -319,6 +431,10 @@ fn main(): i64 {
     test_sigma_quadrature();
     test_slope();
     test_steep();
+    test_little_matter();
+    test_range();
+    test_one_pass();
+    test_no_growth();
     return assert_summary();
 }
 

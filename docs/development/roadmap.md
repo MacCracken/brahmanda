@@ -1,6 +1,6 @@
 # Brahmanda Roadmap
 
-> **The port to Cyrius is done** (M0 to M7, 2026-12-21 to 2026-12-22), and `VERSION` is 2.0.0. 1.0.1 is the final Rust release;
+> **The port to Cyrius is done** (M0 to M7, 2026-12-21 to 2026-12-22, released as 2.0.0), and so is its audit (2.0.1). 1.0.1 is the final Rust release;
 > it stays on crates.io and receives no new features. The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md), and the state
 > is in [`state.md`](state.md). Nothing from P7 on is in the port (D17): each item lands afterwards with its own ADR, golden rows and
 > benchmark numbers.
@@ -25,8 +25,8 @@ Three items of the old lists are part of the port itself: adversarial inputs (ev
 
 ## After the port
 
-- **2.0.x** — the post-release audit and the repairs it calls for; then the maintainer deletes `rust-old/`
-- **Bridges**, each with its own ADR and bundle: hisab-mimamsa's scale 5, once it is ported
+- **2.0.1** — the [post-release audit](../audit/2026-12-22-audit.md) and its repairs (done). `rust-old/` goes when the maintainer says
+- **2.1.0, the bridges**, each with its own ADR and bundle: hisab-mimamsa's scale 5, once it is ported
 - **Consumers**: kiran, joshua and agnosai, when they have a Cyrius repository that needs it
 
 ## P7 — Halo Infrastructure
@@ -47,7 +47,7 @@ Three items of the old lists are part of the port itself: adversarial inputs (ev
 
 ## P8.5 — Accuracy follow-ups from the 1.0.1 audit
 
-- [ ] Exact linear growth: solve the growth ODE (w₀w_a, curvature) once per `Cosmology` and cache D(a), f(a). CPT92 puts f(z=0) ~3% below Linder's Ω_m^0.55 for Planck 2018 and turns negative below z ≈ −0.55. Needs the caching item below, because growth is evaluated inside every P(k) integrand.
+- [ ] Exact linear growth: solve the growth ODE (w₀w_a, curvature) once per `Cosmology` and cache D(a), f(a). CPT92 puts f(z=0) ~3% below Linder's Ω_m^0.55 for Planck 2018 and turns negative below z ≈ −0.55; it is 2 % off at z = 1 for each 0.1 of w₀ + 1, and 2.3 % low at z = 100, where radiation counts (`scripts/probes/audit_growth.py`). Needs the caching item below, because growth is evaluated inside every P(k) integrand.
 - [ ] Takahashi et al. (2012) revised Halofit alongside Smith et al. (2003): same structure, recalibrated for modern cosmologies
 - [ ] Volume-conserving void size function (Jennings, Li & Hu 2013 "Vdn"). SvdW conserves void number, so its Eulerian volume fraction can exceed 1.
 - [ ] Cache the Halofit nonlinear scale (R_nl, n_eff, C) per (Cosmology, z): every `halofit_nl` call re-solves it

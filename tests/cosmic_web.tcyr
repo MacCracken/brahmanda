@@ -328,6 +328,30 @@ fn test_display() {
     return 0;
 }
 
+# The eigenvalues' unit does not matter (R31): 2.0.0 took anything below 1e-30 for 0.
+fn test_scale_free() {
+    test_group("the web in any unit");
+    var blob = BRAHMANDA_HESSIAN_MORPHOLOGY_BLOB;
+    var filament_ = BRAHMANDA_HESSIAN_MORPHOLOGY_FILAMENT;
+    var wall = BRAHMANDA_HESSIAN_MORPHOLOGY_WALL;
+    var bad = 0;
+    var k = -300;
+    while (k <= 300) {
+        var u: f64 = _brahmanda_powi(10.0, k);
+        if (ridge(-10.0 * u, -9.0 * u, -8.0 * u, 0.5) != blob) { bad = bad + 1; }
+        if (ridge(-10.0 * u, -8.0 * u, -0.1 * u, 0.5) != filament_) { bad = bad + 1; }
+        if (ridge(-10.0 * u, -0.1 * u, -0.1 * u, 0.5) != wall) { bad = bad + 1; }
+        var f: f64 = filament(-10.0 * u, -9.0 * u, -0.1 * u);
+        var one: f64 = filament(-10.0, -9.0, -0.1);
+        if (near(f, one, 0.0000000000001) == 0) { bad = bad + 1; }
+        k = k + 20;
+    }
+    assert_eq(bad, 0, "from 1e-300 to 1e300");
+    var none: f64 = filament(0.0, 0.0, 0.0);
+    assert(none == 0.0, "no eigenvalue at all: 0");
+    return 0;
+}
+
 # Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
 fn main(): i64 {
     alloc_init();
@@ -342,6 +366,7 @@ fn main(): i64 {
     test_genus();
     test_erfc();
     test_display();
+    test_scale_free();
     return assert_summary();
 }
 

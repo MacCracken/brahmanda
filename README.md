@@ -8,9 +8,13 @@
 
 ## Status
 
-**2.0.0 is the port of the Rust crate 1.0.1 to Cyrius.** It has every public item, test, benchmark and example of 1.0.1. Where 1.0.1 was not
-accurate, 2.0.0 is: [ADR 003](docs/adr/003-port-divergences.md) lists every difference, with both values. Every transcendental function is
-correctly rounded, so results are the same to the bit on x86_64, aarch64 and Windows.
+**2.0 is the port of the Rust crate 1.0.1 to Cyrius.** It has every public item, benchmark and example of 1.0.1, and 342 of its 343 tests (the
+other one tests a private function that the port does not need). Where 1.0.1 was not accurate, 2.0 is:
+[ADR 003](docs/adr/003-port-divergences.md) lists every difference, with both values. Every transcendental function is correctly rounded, so
+results are the same to the bit on x86_64, aarch64 and Windows.
+
+**2.0.1 is the [audit](docs/audit/2026-12-22-audit.md) of 2.0.0 and its repairs.** Take it if a cosmology of yours is curved: 2.0.0 and 1.0.1 counted
+curvature as dark energy in the growth factor, which is 2 % off at z = 1 for Ω_k = −0.05 and 7 % for 0.2.
 
 1.0.1 is the final Rust release. It stays on crates.io and receives no new features.
 
@@ -19,7 +23,7 @@ correctly rounded, so results are the same to the bit on x86_64, aarch64 and Win
 ```toml
 [deps.brahmanda]
 git = "https://github.com/MacCracken/brahmanda.git"
-tag = "2.0.0"
+tag = "2.0.1"
 modules = ["dist/brahmanda.cyr"]
 ```
 
@@ -37,7 +41,7 @@ var halo: BrahmandaHaloProperties;
 if (brahmanda_cosmology_planck2018(&c) != BRAHMANDA_ERR_NONE) { return 1; }
 if (brahmanda_halo_properties_from_mass(&halo, 1000000000000.0, &c, 0) != BRAHMANDA_ERR_NONE) { return 1; }
 fmt_float(halo.r_vir_kpc, 1);                 # 211.6
-println(" kpc across its virial radius");
+println(" kpc, its virial radius");
 ```
 
 ### How lumpy the universe is
@@ -120,7 +124,9 @@ hisab (math foundation)
 
 ## Dependencies
 
-2.0.0 depends on the Cyrius stdlib and on hisab 3.6.0, for its Gauss-Legendre rule ([ADR 007](docs/adr/007-quadrature-by-hisabs-rule.md)).
+The Cyrius stdlib, and hisab 3.6.0 for its Gauss-Legendre rule ([ADR 007](docs/adr/007-quadrature-by-hisabs-rule.md)). `cyrius deps` vendors both for a
+program that names brahmanda in its manifest. A release's `brahmanda.cyr` by itself holds neither: beside the stdlib leaves its header names, it needs
+the stdlib's `ganita` and hisab 3.6.0's bundle.
 
 ## Documentation
 

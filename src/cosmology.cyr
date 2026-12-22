@@ -5,10 +5,13 @@
 # Every cosmological function takes a `*BrahmandaCosmology`. Its ten primary fields are what `brahmanda_cosmology_new`
 # checks; h0_si, rho_crit and omega_lambda are derived from them by 1.0.1's formulas. The presets are their sources'
 # values (P3; ADR 003 rows 17 to 21), and the top hat's series reaches |x| = 2 (R2, ADR 003 row 24): both are in the
-# generated src/cosmology_data.cyr. A_s, cached per record, joins in M3 (D11); a copy made by _clone starts without it.
+# generated src/cosmology_data.cyr. A_s is worked out by src/power.cyr and kept in the record (D11).
 
 # One cosmology: the primary fields in 1.0.1's order, the derived ones, and the A_s cache, which `_eq`, `_clone` and
 # JSON leave out. Make one with brahmanda_cosmology_new or a preset; a struct copy of a record copies its cache too.
+# h is H₀/(100 km/s/Mpc). omega_m counts the baryons, which are omega_b. sigma_8 is the rms contrast in spheres of
+# 8 Mpc/h, w0 and wa are CPL's w(z) = w₀ + w_a z/(1 + z), and t_cmb is in K. Derived: h0_si in s⁻¹, rho_crit, today's,
+# in kg/m³, and omega_lambda, dark energy's share, 1 less the others.
 struct BrahmandaCosmology {
     h: f64;
     omega_m: f64;
@@ -96,15 +99,25 @@ fn brahmanda_cosmology_new(out: *BrahmandaCosmology, h: f64, omega_m: f64, omega
     values[7] = w0;
     values[8] = wa;
     values[9] = t_cmb;
+    var made: BrahmandaCosmology;
+    _brahmanda_cosmology_fill(&made, &values);
+    if (_brahmanda_is_finite(made.rho_crit) == 0) {
+        return _brahmanda_invalid_structure(err, "Cosmology: h is so large that the critical density is not finite");
+    }
+    if (_brahmanda_is_finite(made.omega_lambda) == 0) {
+        return _brahmanda_invalid_structure(err,
+          "Cosmology: omega_m, omega_k and omega_r must leave omega_lambda finite");
+    }
     return _brahmanda_cosmology_fill(out, &values);
 }
 
-# Planck 2018's best fit (P3: its abstract's values, T₀ and N_eff as the paper takes them). Returns BRAHMANDA_ERR_NONE.
+# Planck 2018's marginalised means (P3: its abstract's values, T₀ and N_eff as the paper takes them). Returns
+# BRAHMANDA_ERR_NONE.
 fn brahmanda_cosmology_planck2018(out: *BrahmandaCosmology): i64 {
     return _brahmanda_cosmology_fill(out, &_BRAHMANDA_PRESET_PLANCK2018);
 }
 
-# WMAP's 9-year best fit (P3: Hinshaw et al. 2013, Table 4). Returns BRAHMANDA_ERR_NONE.
+# WMAP's 9-year marginalised means (P3: Hinshaw et al. 2013, Table 4). Returns BRAHMANDA_ERR_NONE.
 fn brahmanda_cosmology_wmap9(out: *BrahmandaCosmology): i64 {
     return _brahmanda_cosmology_fill(out, &_BRAHMANDA_PRESET_WMAP9);
 }

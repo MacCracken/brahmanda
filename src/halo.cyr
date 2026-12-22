@@ -48,6 +48,19 @@ fn _brahmanda_nfw_series(x: f64): (f64, f64) {
     return (acc * y, y);
 }
 
+# ln(1 + x) − x/(1 + x), the NFW mass's own function of x.
+#must_use
+fn _brahmanda_nfw_factor(x: f64): f64 {
+    if (x < _BRAHMANDA_NFW_SERIES_BELOW) {
+        var head, y = _brahmanda_nfw_series(x);
+        var h: f64 = head;
+        var last: f64 = y;
+        return h * last;
+    }
+    var l: f64 = _brahmanda_log1p(x);
+    return l - x / (1.0 + x);
+}
+
 # M(<r) = 4π ρ_s r_s³ (ln(1 + x) − x/(1 + x)), x = r/r_s.
 fn brahmanda_nfw_enclosed_mass(out, r: f64, rho_s: f64, r_s: f64, err: *BrahmandaError): i64 {
     var context = "nfw_enclosed_mass";
@@ -97,8 +110,8 @@ fn brahmanda_virial_radius(out, m: f64, c: *BrahmandaCosmology, err: *BrahmandaE
     return brahmanda_ensure_finite(out, r_m / BRAHMANDA_KPC_M, "virial_radius", err);
 }
 
-# The concentration c₂₀₀ of a halo of `m` M_sun today, by Dutton & Macciò (2014) for Planck: log₁₀ c = 0.905 −
-# 0.101 log₁₀(M/(10¹² h⁻¹ M_sun)).
+# The concentration c₂₀₀ of a halo of `m` M_sun, 200 times the critical density, today, by Dutton & Macciò (2014) for
+# Planck: log₁₀ c = 0.905 − 0.101 log₁₀(M/(10¹² h⁻¹ M_sun)).
 fn brahmanda_concentration_dutton_maccio(out, m: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     var context = "concentration_dutton_maccio";
     var e = brahmanda_require_finite(m, context, err);
@@ -110,7 +123,8 @@ fn brahmanda_concentration_dutton_maccio(out, m: f64, c: *BrahmandaCosmology, er
     return brahmanda_ensure_finite(out, conc, context, err);
 }
 
-# The halo of virial mass `m` M_sun: its virial radius, its concentration, and the scale radius their quotient.
+# The halo of virial mass `m` M_sun, brahmanda_virial_radius's 200 times the critical density: its virial radius, its
+# concentration, and the scale radius their quotient.
 fn brahmanda_halo_properties_from_mass(out: *BrahmandaHaloProperties, m: f64, c: *BrahmandaCosmology,
   err: *BrahmandaError): i64 {
     var e = brahmanda_require_finite(m, "HaloProperties::from_mass", err);
@@ -121,9 +135,12 @@ fn brahmanda_halo_properties_from_mass(out: *BrahmandaHaloProperties, m: f64, c:
     var conc: f64 = 0.0;
     e = brahmanda_concentration_dutton_maccio(&conc, m, c, err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var r_s: f64 = 0.0;
+    e = brahmanda_ensure_finite(&r_s, r_vir / conc, "HaloProperties::from_mass", err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
     out.m_vir_msun = m;
     out.r_vir_kpc = r_vir;
-    out.r_s_kpc = r_vir / conc;
+    out.r_s_kpc = r_s;
     out.concentration = conc;
     return BRAHMANDA_ERR_NONE;
 }
@@ -153,6 +170,7 @@ fn brahmanda_lagrangian_radius(out, m: f64, c: *BrahmandaCosmology, err: *Brahma
     var e = brahmanda_require_finite(m, "lagrangian_radius", err);
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     if (m <= 0.0) { return _brahmanda_invalid_structure(err, "lagrangian_radius: mass must be positive"); }
+    if (c.omega_m == 0.0) { return _brahmanda_invalid_structure(err, "lagrangian_radius: omega_m must be positive"); }
     var m_kg: f64 = m * BRAHMANDA_M_SUN;
     var rho_m: f64 = c.omega_m * c.rho_crit;
     var r_m: f64 = _brahmanda_cbrt(3.0 * m_kg / (4.0 * _BRAHMANDA_PI * rho_m));
@@ -180,6 +198,9 @@ fn brahmanda_mass_accretion_wechsler(out, m0: f64, z: f64, alpha: f64, err: *Bra
     if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(alpha, context, err); }
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     if (m0 <= 0.0) { return _brahmanda_invalid_structure(err, "mass_accretion_wechsler: mass must be positive"); }
+    if (z <= -1.0) {    # lit: no such redshift
+        return _brahmanda_invalid_structure(err, "mass_accretion_wechsler: z must be > -1");
+    }
     if (alpha <= 0.0) { return _brahmanda_invalid_structure(err, "mass_accretion_wechsler: alpha must be positive"); }
     var minus: f64 = -alpha;
     var fall: f64 = _brahmanda_exp(minus * z);
@@ -197,7 +218,7 @@ fn brahmanda_accretion_rate_from_concentration(out, conc: f64, err: *BrahmandaEr
     return brahmanda_ensure_finite(out, 2.0 * 4.1 / conc, context, err);
 }
 
-# M(z) = M₀ (1 + z)^β e^(−γz), McBride et al. (2009), for M₀ and γ positive.
+# M(z) = M₀ (1 + z)^β e^(−γz), McBride et al. (2009), for M₀ positive and γ ≥ 0.
 fn brahmanda_mass_accretion_mcbride(out, m0: f64, z: f64, beta: f64, gamma: f64, err: *BrahmandaError): i64 {
     var context = "mass_accretion_mcbride";
     var e = brahmanda_require_finite(m0, context, err);
@@ -206,7 +227,10 @@ fn brahmanda_mass_accretion_mcbride(out, m0: f64, z: f64, beta: f64, gamma: f64,
     if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(gamma, context, err); }
     if (e != BRAHMANDA_ERR_NONE) { return e; }
     if (m0 <= 0.0) { return _brahmanda_invalid_structure(err, "mass_accretion_mcbride: mass must be positive"); }
-    if (gamma <= 0.0) { return _brahmanda_invalid_structure(err, "mass_accretion_mcbride: gamma must be positive"); }
+    if (z <= -1.0) { return _brahmanda_invalid_structure(err, "mass_accretion_mcbride: z must be > -1"); }
+    if (gamma < 0.0) {
+        return _brahmanda_invalid_structure(err, "mass_accretion_mcbride: gamma must be non-negative");
+    }
     var grow: f64 = _brahmanda_powf(1.0 + z, beta);
     var minus: f64 = -gamma;
     var fall: f64 = _brahmanda_exp(minus * z);

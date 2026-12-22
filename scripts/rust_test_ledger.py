@@ -68,8 +68,8 @@ def markers(texts):
 
 
 def record_problems(text, benches):
-    """What the benchmarks document's table has that the spec has not, or the other way round."""
-    rows = re.findall(r"(?m)^\| `([^`]+)` \|", text)
+    """What the benchmarks document's first table has that the spec has not, or the other way round."""
+    rows = re.findall(r"(?m)^\| `([^`]+)` \|", text.split("\n## ")[0])
     return [f"{RECORD}: {b} is {'twice in the table' if rows.count(b) > 1 else 'in the table and no bench of the spec' if b in rows else 'missing'}"
             for b in sorted(set(rows) ^ set(benches) | {b for b in rows if rows.count(b) > 1})]
 

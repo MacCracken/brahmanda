@@ -24,7 +24,7 @@ brahmanda 2.0.0 is a Cyrius library, and **everything ports**. The plan of recor
 - **No Rust in the tooling, from day one.** Oracles, generators, ledgers and probes are Python (standard library plus MPFR through
   ctypes) and C.
 - **Functional parity is gated without running Rust**: surface parity (every public item has a counterpart or an ADR 003 row) and the
-  test ledger (343 of 343 at M7).
+  test ledger (343 of 343 accounted for at M7, 342 of them carried).
 - **Bridges and consumers wait** for the port, then its audit and the repairs (port plan §11).
 
 The decisions, in short. The full text, and what was not chosen, are in plan §0.2.

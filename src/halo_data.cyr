@@ -6,11 +6,15 @@
 const _BRAHMANDA_NFW_SERIES_BELOW = 0.5;
 const _BRAHMANDA_NFW_TERMS = 34;
 
-# R11: Schechter's count over u = ln x below x = 1, in panels no wider than WIDTH, and over x above, no wider than
-# X_WIDTH, to NATS past max(x_min, 1, α + 1).
+# R11, R33: Schechter's count over ln x, in panels no wider than WIDTH, nor than changes its integrand by FOLDS e-folds.
+# It is 0 where past the peak the integrand is below e^(−NONE), and past an f64 where the peak is above e^FULL.
+# The panels start no more than START e-folds below a peak ahead, and there are at most PANELS.
 const _BRAHMANDA_SCHECHTER_WIDTH = 0.75;
-const _BRAHMANDA_SCHECHTER_X_WIDTH = 3.0;
-const _BRAHMANDA_SCHECHTER_NATS = 50.0;
+const _BRAHMANDA_SCHECHTER_FOLDS = 8.0;
+const _BRAHMANDA_SCHECHTER_NONE = 800.0;
+const _BRAHMANDA_SCHECHTER_FULL = 712.0;
+const _BRAHMANDA_SCHECHTER_START = 64.0;
+const _BRAHMANDA_SCHECHTER_PANELS = 4096;
 
 # R24: a panel of a halo abundance's march is FOLDS e-folds of the mass function's decay, and at most CAP in ln M
 # (scripts/probes/m4_sham.py).

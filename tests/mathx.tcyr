@@ -35,9 +35,9 @@ fn test_special(): i64 {
     var nan: f64 = 0.0 / 0.0;
     var inf: f64 = 1.0 / 0.0;
     var p0, q0 = _brahmanda_gamma_pq(nan, 1.0);
-    assert_eq(_brahmanda_is_nan(p0) + _brahmanda_is_nan(q0), 2, "(NaN, NaN) for a NaN a");
+    assert(p0 != p0 && q0 != q0, "(NaN, NaN) for a NaN a");
     p0, q0 = _brahmanda_gamma_pq(-1.0, 1.0);
-    assert_eq(_brahmanda_is_nan(p0) + _brahmanda_is_nan(q0), 2, "(NaN, NaN) for a ≤ 0");
+    assert(p0 != p0 && q0 != q0, "(NaN, NaN) for a ≤ 0");
     p0, q0 = _brahmanda_gamma_pq(2.0, -1.0);
     assert_eq(bits_eq(p0, 0.0) && bits_eq(q0, 1.0), 1, "(0, 1) for x ≤ 0");
     p0, q0 = _brahmanda_gamma_pq(2.0, inf);

@@ -10,6 +10,11 @@ const _BRAHMANDA_SERSIC_TERMS = 24;
 const _BRAHMANDA_SERSIC_LAST = 8;
 const _BRAHMANDA_SERSIC_SMALL = 128.0;
 
+# R30: the n below which the profile takes b_n's logarithm. R32: the (1 + z)/2.9 above which the star formation rate is
+# a power.
+const _BRAHMANDA_SERSIC_TINY = 0.0009765625;
+const _BRAHMANDA_SFR_FAR = 1024.0;
+
 # R13, R14: Sersic's b_n for a = 2n: 9 pieces of 24 coefficients, the lowest power of x first, fitted in 256-bit
 # arithmetic and each rounded once. For a ≥ 1, G of b = a − 1/3 + G(s) s, s = 1/a: x = 4s − 1 below s = 1/2, and 4s −
 # 3. For a < 1, H of ln b = −ln 2/a + H(a): x = a 2^(k+2) − 3 on [2^−(k+1), 2^−k] for k = 0 to 5, and 128a − 1 below.
