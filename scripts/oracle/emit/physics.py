@@ -10,6 +10,7 @@ The arguments are the truth gate's own samples where it has them (truth/cases.py
 been held to the exact value on arguments like it; and `EDGES`, the branch points on both sides, with what no formula makes.
 (falak 2.0.1's emit/physics.py.)
 """
+import functools
 import math
 import random
 from typing import Callable, NamedTuple
@@ -18,9 +19,16 @@ import golden as G
 from emit import error
 from model import background as MB
 from model import cosmology as MC
+from model import halo as MH
 from model import power as MP
 from model.num import BrahmandaError
 from truth import cases as T
+
+
+# σ² and its slope's integral are kept here, in the emitter alone: σ, its slope, and the halo functions on them take the same radii
+# and cosmologies, and each integral is a thousand transcendentals in MPFR.
+MP.sigma2_unnormalized = functools.lru_cache(2048)(MP.sigma2_unnormalized)
+MP.dsigma2_dlnr_unnormalized = functools.lru_cache(2048)(MP.dsigma2_dlnr_unnormalized)
 
 
 class Fn(NamedTuple):
@@ -63,8 +71,21 @@ FNS = [
     Fn("power_spectrum::sigma_r", "brahmanda_sigma_r", "power", "ffC", "!f", "Q", MP.sigma_r),
     Fn("power_spectrum::sigma_r_filter", "brahmanda_sigma_r_filter", "power", "ffCi", "!f", "Q", MP.sigma_r_filter),
     Fn("power_spectrum::sigma_and_log_slope", "_brahmanda_sigma_and_log_slope", "power", "ffC", "!ff", "Q", MP.sigma_and_log_slope),
+    *(Fn(f"halo::{name}", f"brahmanda_{name}", "halo", ins, "!f", cls, getattr(MH, name)) for name, ins, cls in (
+        ("nfw_density", "fff", "B"), ("nfw_enclosed_mass", "fff", "C"), ("nfw_circular_velocity", "fff", "C"),
+        ("virial_radius", "fC", "C"), ("concentration_dutton_maccio", "fC", "C"), ("lagrangian_radius", "fC", "C"),
+        ("peak_height", "ffC", "Q"), ("mass_accretion_wechsler", "fff", "C"), ("accretion_rate_from_concentration", "f", "B"),
+        ("mass_accretion_mcbride", "ffff", "C"))),
+    Fn("halo::HaloProperties::from_mass", "brahmanda_halo_properties_from_mass", "halo", "fC", "!ffff", "C", MH.halo_properties),
+    Fn("halo::HaloProperties::eq", "brahmanda_halo_properties_eq", "halo", "HH", "i", "A", lambda a, b: int(all(x == y for x, y in zip(a, b)))),
+    *(Fn(f"halo::{name}", f"brahmanda_{name}", "mass_function", "ffC", "!f", "Q", getattr(MH, name)) for name in (
+        "press_schechter_dndlnm", "bias_mo_white", "sheth_tormen_dndlnm", "bias_sheth_tormen", "tinker08_dndlnm", "bias_tinker10")),
+    Fn("halo::tinker08_alpha", "_brahmanda_tinker08_alpha", "mass_function", "f", "f", "C", MH.tinker08_alpha),
+    Fn("halo::tinker10_bias_nu", "_brahmanda_tinker10_bias_nu", "mass_function", "ff", "f", "C", MH.tinker10_bias_nu),
 ]
-RECORDS = {"C": (13, MC.Cosmology)}          # a record argument: its cells, and the model's type
+# A record argument: its cells, and the model's type. A cosmology becomes a record with an empty cache; another record's cells are
+# its fields as they lie.
+RECORDS = {"C": (13, MC.Cosmology), "H": (4, lambda *f: f)}
 
 
 # ── arguments ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -209,6 +230,47 @@ def linear_edges():
     return out + [(0.1, 0.0, *c) for c in amplitude_edges()[2:]]
 
 
+# Arguments x = r/r_s whose mass R1's last term changes: just below x = 0.5, about one in a hundred. Found by a search of the
+# model (random.Random(4), x uniform in [0.4, 0.5)).
+NFW_LAST = [float.fromhex(h) for h in ("0x1.f62d5059a9968p-2", "0x1.f89be42f340ccp-2", "0x1.ed4fa4d0ceda4p-2")]
+
+
+def _nfw_without_last(x):
+    """The enclosed mass for ρ_s = r_s = 1 in its order of operations, without the series' last term."""
+    y = x / (1.0 + x)
+    return 4.0 * math.pi * (MC._horner(MH._NFW_C[:-1], y) * y) * y
+
+
+assert all(MH.nfw_enclosed_mass(x, 1.0, 1.0) != _nfw_without_last(x) for x in NFW_LAST), "R1 changed: search again"
+
+
+def nfw_edges():
+    """r, ρ_s and r_s wild and on both sides of 0; x on both sides of R1's switch and at its cancelling end; the radii where the mass
+    underflows and the speed does not."""
+    base = (10.0, 1e7, 20.0)
+    out = each(base, (NAN, INF, -INF, 0.0, -0.0, -1.0, 5e-324, 1e-300, 1e300, 1.7976931348623157e308))
+    out += [(x * 1.0, 1e7, 1.0) for x in (*about(MH.NFW_SERIES_BELOW), 4e-8, 1e-8, 0.01, 1.0, 1e3, 1e-154, 1e-160, 1e-200, 1e-320)]
+    return out + [(x, 1.0, 1.0) for x in NFW_LAST]
+
+
+def halo_edges(two):
+    """A mass, with a redshift where `two`, and a cosmology: the mass on both sides of 0 and at the extremes; z on both sides of −1;
+    no matter; an h whose cube underflows; n_s on both sides of σ's range."""
+    planck = tuple(MC.planck2018())
+    out = [(m, 0.0, *planck) for m in (NAN, INF, -INF, 0.0, -0.0, -1e12, 5e-324, 1e-300, 1.0, 1e8, 1e12, 1e13, 1e16, 1e40, 1e300,
+                                       1.7976931348623157e308)]
+    if two:
+        out += [(1e13, z, *planck) for z in (NAN, INF, -1.0, math.nextafter(-1.0, 0.0), -0.5, 1.0, 1100.0)]
+        out += [(1e13, 0.0, *cosmology(n_s=n)) for n in (-3.0, 4.0, math.nextafter(4.0, 5.0))]
+        out += [(1e13, 0.0, *cosmology(sigma_8=1e-300))]                       # A_s and σ are 0, and ν is infinite
+    out += [(1e13, 0.0, *cosmology(omega_m=0.0, omega_b=0.0)), (1e13, 0.0, *cosmology(h=1e-200)), (1e13, 0.0, *cosmology(h=1e-110))]
+    return out if two else [(row[0], *row[2:]) for row in out]
+
+
+def accretion_edges(base):
+    return [base, *each(base, (NAN, INF, -INF, 0.0, -0.0, 5e-324, -1.0, 1e300))]
+
+
 def g_edges():
     return [(y,) for y in (*about(MP.G_SERIES_FROM), 0.0, -0.0, 5e-324, 1e-300, 1e-8, 0.1, 1.0, 3.0, 30.0, 1e3, 1e8, 1e300, -0.5, -1.0,
                            -2.0, *WILD, *G_LAST)]
@@ -219,6 +281,16 @@ EDGES = {
     "power_spectrum::transfer_function_eh": transfer_edges(),
     "power_spectrum::transfer_function_eh_wiggle": transfer_edges(),
     "power_spectrum::EhWiggle::new::G": g_edges(),
+    **{f"halo::{n}": nfw_edges() for n in ("nfw_density", "nfw_enclosed_mass", "nfw_circular_velocity")},
+    **{f"halo::{n}": halo_edges(False) for n in ("virial_radius", "concentration_dutton_maccio", "lagrangian_radius",
+                                                  "HaloProperties::from_mass")},
+    **{f"halo::{n}": halo_edges(True) for n in ("peak_height", "press_schechter_dndlnm", "bias_mo_white", "sheth_tormen_dndlnm",
+                                                 "bias_sheth_tormen", "tinker08_dndlnm", "bias_tinker10")},
+    "halo::mass_accretion_wechsler": accretion_edges((1e12, 1.0, 1.0)),
+    "halo::accretion_rate_from_concentration": accretion_edges((8.0,)),
+    "halo::mass_accretion_mcbride": accretion_edges((1e12, 1.0, 0.1, 0.8)),
+    "halo::tinker08_alpha": [(200.0,), (75.0,), (74.0,), (0.0,), (NAN,), (INF,)],
+    "halo::tinker10_bias_nu": [(nu, 200.0) for nu in (0.0, -0.0, 5e-324, 0.5, 1.0, 2.0, 3.0, 1e300, -1.0, NAN, INF)] + [(1.0, 1.0)],
     "cosmology::Cosmology::power_spectrum_amplitude": [(*c,) for c in amplitude_edges()],
     "power_spectrum::linear_power_spectrum": linear_edges(),
     "power_spectrum::sigma_r": sigma_edges(),
@@ -292,8 +364,37 @@ def sigma_draws(rust):
     return pool
 
 
+HALO = {f"halo::{c.name.removeprefix('halo.')}": c for c in T.halo_cases()}
+
+
+def halo_draws(fn):
+    """A halo function's arguments: the truth gate's sampler where it takes no cosmology; otherwise σ's shared cosmologies and
+    redshifts, with a mass drawn as the truth gate draws one, the same for every function."""
+    rng = random.Random("halo")
+    if fn.ins == "HH":
+        out = []
+        for _ in range(150):
+            a = [T.lg(rng, 1e8, 1e16), T.lg(rng, 1.0, 1e4), T.lg(rng, 0.1, 1e3), T.lg(rng, 1.0, 40.0)]
+            b = list(a)
+            k = rng.randrange(5)
+            if k < 4:
+                b[k] = rng.choice((math.nextafter(a[k], INF), -a[k], NAN, 0.0))
+            out.append((*a, *b))
+        return out
+    if fn.rust == "halo::tinker08_alpha":
+        return [(rng.choice((200.0, T.lg(rng, 76.0, 3200.0))),) for _ in range(150)]
+    if fn.rust == "halo::tinker10_bias_nu":
+        return [(T.lg(rng, 0.05, 10.0), rng.choice((200.0, T.lg(rng, 100.0, 3200.0)))) for _ in range(150)]
+    if "C" not in fn.ins:
+        return [HALO[fn.rust].sample(rng) for _ in range(150)]
+    rows = [(T.mass(rng), *row[1:]) for row in sigma_draws("power_spectrum::sigma_r")]
+    return rows if fn.ins == "ffC" else [(row[0], *row[2:]) for row in rows]
+
+
 def draws(fn):
     """The function's sampled arguments: 150 sets drawn as the truth gate draws them, one for a function of none."""
+    if fn.rust.startswith("halo::"):
+        return halo_draws(fn)
     if fn.ins == "":
         return [()]
     if fn.rust in POWER:
@@ -375,9 +476,11 @@ def parity_fns(mark):
     for f in FNS:
         args, records, k = [], [], 0
         for kind in f.ins:
-            if kind in RECORDS:
+            if kind == "C":
                 records.append(k)
                 args.append(f"&c{k}")
+            elif kind in RECORDS:
+                args.append(f"in_at + {8 * k}")
             else:
                 args.append(f"x{k}" if kind == "f" else f"load64(in_at + {8 * k})")
             k += RECORDS.get(kind, (1,))[0]

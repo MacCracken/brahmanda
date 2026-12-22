@@ -25,6 +25,9 @@ include "src/transfer_data.cyr"
 include "src/transfer.cyr"
 include "src/power_data.cyr"
 include "src/power.cyr"
+include "src/halo_data.cyr"
+include "src/halo.cyr"
+include "src/mass_function.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
@@ -250,6 +253,39 @@ fn amplitude_events() {
     return 0;
 }
 
+# The mass functions' spans, at trace alone, each around its own refusal too.
+fn mass_function_spans() {
+    test_group("the mass functions' spans");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var fs: i64[3];
+    fs[0] = &brahmanda_press_schechter_dndlnm;
+    fs[1] = &brahmanda_sheth_tormen_dndlnm;
+    fs[2] = &brahmanda_tinker08_dndlnm;
+    var names: i64[3];
+    names[0] = "10:brahmanda::halo::press_schechter_dndlnm 11:brahmanda::halo::press_schechter_dndlnm ";
+    names[1] = "10:brahmanda::halo::sheth_tormen_dndlnm 11:brahmanda::halo::sheth_tormen_dndlnm ";
+    names[2] = "10:brahmanda::halo::tinker08_dndlnm 11:brahmanda::halo::tinker08_dndlnm ";
+    var x: f64 = 0.0;
+    var m: f64 = 1000000000000.0;
+    var z: f64 = 0.0;
+    var k = 0;
+    while (k < 3) {
+        forget(SK_TRACE);
+        e = fncall5(fs[k], &x, m, z, &c, 0);
+        assert_streq(&trail, names[k], names[k]);
+        forget(SK_DEBUG);
+        e = fncall5(fs[k], &x, m, z, &c, 0);
+        assert_eq(seen, 0, "... and none at debug");
+        forget(SK_TRACE);
+        e = fncall5(fs[k], &x, -m, z, &c, 0);
+        assert_eq(seen, 3, "... and around a refusal and its event");
+        k = k + 1;
+    }
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    return 0;
+}
+
 # Many more calls than sakshi's stack has places leave it empty, whatever the level.
 fn spans_balance() {
     test_group("spans over many calls");
@@ -381,6 +417,7 @@ fn main(): i64 {
     spans_balance();
     background_spans();
     amplitude_events();
+    mass_function_spans();
     events();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");

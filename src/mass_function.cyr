@@ -1,0 +1,175 @@
+# mass_function.cyr — halo abundances and biases: Press & Schechter with Mo & White's bias, Sheth & Tormen's pair, and
+# Tinker et al.'s 2008 mass function and 2010 bias at Δ = 200 (halo.rs, D18).
+# spec: halo.rs
+#
+# dn/d ln M = (ρ_m/M) |d ln σ/d ln M| f(ν) in (Mpc/h)⁻³ for M in M_sun, with σ and its slope as whole integrals (R5, R6)
+# and Sheth & Tormen's A at the value that normalizes their f(ν) (R18, ADR 003 row 22). A function returns a
+# BRAHMANDA_ERR_* code and writes its value at `out`; on a failure `out` is as it was.
+
+# ρ_m today in M_sun/(Mpc/h)³.
+#must_use
+fn _brahmanda_mean_matter_density_h2(c: *BrahmandaCosmology): f64 {
+    var kg_m3: f64 = c.omega_m * c.rho_crit;
+    var msun_mpc3: f64 = kg_m3 * (BRAHMANDA_MPC_M * BRAHMANDA_MPC_M * BRAHMANDA_MPC_M) / BRAHMANDA_M_SUN;
+    return msun_mpc3 / (c.h * c.h * c.h);
+}
+
+# m and z finite, or BRAHMANDA_ERR_NON_FINITE, which names `context`; and m positive, or
+# BRAHMANDA_ERR_INVALID_STRUCTURE with `reason`.
+fn _brahmanda_mass_check(m: f64, z: f64, context: cstring, reason: cstring, err: *BrahmandaError): i64 {
+    var e = brahmanda_require_finite(m, context, err);
+    if (e == BRAHMANDA_ERR_NONE) { e = brahmanda_require_finite(z, context, err); }
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    if (m <= 0.0) { return _brahmanda_invalid_structure(err, reason); }
+    return BRAHMANDA_ERR_NONE;
+}
+
+# What every mass function shares, the two f64s at `out`: (ρ_m/M) |d ln σ/d ln M|, and ν = δ_c/σ. The caller's f(ν)
+# times the first is dn/d ln M: 1.0.1's mass_function, whose closure this split takes the place of (D10).
+fn _brahmanda_mass_function(out, m: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    var r: f64 = 0.0;    # lit: the out-pointer's start
+    var e = brahmanda_lagrangian_radius(&r, m, c, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var two: f64[2];
+    e = _brahmanda_sigma_and_log_slope(&two, r, z, c, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var nu: f64 = BRAHMANDA_DELTA_C / two[0];
+    var dlns_dlnm: f64 = two[1] / 3.0;
+    var rho_m: f64 = _brahmanda_mean_matter_density_h2(c);
+    var head: f64 = rho_m / m * f64_abs(dlns_dlnm);
+    store64(out, load64(&head));
+    store64(out + 8, load64(&nu));
+    return BRAHMANDA_ERR_NONE;
+}
+
+# ── Press & Schechter ───────────────────────────────────────────────────────────────────────────────────────────────
+
+# dn/d ln M by Press & Schechter (1974): f(ν) = √(2/π) ν e^(−ν²/2).
+fn brahmanda_press_schechter_dndlnm(out, m: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_span(SK_TRACE, "brahmanda::halo::press_schechter_dndlnm");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "press_schechter_dndlnm";
+    var e = _brahmanda_mass_check(m, z, context, "press_schechter_dndlnm: mass must be positive", err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var two: f64[2];
+    e = _brahmanda_mass_function(&two, m, z, c, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var nu: f64 = two[1];
+    var minus: f64 = -nu;
+    var fall: f64 = _brahmanda_exp(minus * nu / 2.0);
+    var f: f64 = f64_sqrt(2.0 / _BRAHMANDA_PI) * nu * fall;
+    return brahmanda_ensure_finite(out, two[0] * f, "mass_function", err);
+}
+
+# Mo & White's (1996) linear bias, 1 + (ν² − 1)/δ_c.
+fn brahmanda_bias_mo_white(out, m: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    var nu: f64 = 0.0;    # lit: the out-pointer's start
+    var e = brahmanda_peak_height(&nu, m, z, c, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    return brahmanda_ensure_finite(out, 1.0 + (nu * nu - 1.0) / BRAHMANDA_DELTA_C, "bias_mo_white", err);
+}
+
+# ── Sheth & Tormen ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+# dn/d ln M by Sheth & Tormen (1999): f(ν) = A √(2a/π) ν (1 + (aν²)^−p) e^(−aν²/2), with BRAHMANDA_ST_A, _P and _BIG_A.
+fn brahmanda_sheth_tormen_dndlnm(out, m: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_span(SK_TRACE, "brahmanda::halo::sheth_tormen_dndlnm");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "sheth_tormen_dndlnm";
+    var e = _brahmanda_mass_check(m, z, context, "sheth_tormen_dndlnm: mass must be positive", err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var two: f64[2];
+    e = _brahmanda_mass_function(&two, m, z, c, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var nu: f64 = two[1];
+    var a_nu2: f64 = BRAHMANDA_ST_A * nu * nu;
+    var p: f64 = BRAHMANDA_ST_P;
+    var minus_p: f64 = -p;
+    var low: f64 = _brahmanda_powf(a_nu2, minus_p);
+    var minus: f64 = -a_nu2;
+    var fall: f64 = _brahmanda_exp(minus / 2.0);
+    var norm: f64 = f64_sqrt(2.0 * BRAHMANDA_ST_A / _BRAHMANDA_PI);
+    var f: f64 = BRAHMANDA_ST_BIG_A * norm * nu * (1.0 + low) * fall;
+    return brahmanda_ensure_finite(out, two[0] * f, "mass_function", err);
+}
+
+# Sheth & Tormen's linear bias, 1 + (aν² − 1)/δ_c + 2p/(δ_c (1 + (aν²)^p)).
+fn brahmanda_bias_sheth_tormen(out, m: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    var nu: f64 = 0.0;    # lit: the out-pointer's start
+    var e = brahmanda_peak_height(&nu, m, z, c, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var a_nu2: f64 = BRAHMANDA_ST_A * nu * nu;
+    var up: f64 = _brahmanda_powf(a_nu2, BRAHMANDA_ST_P);
+    var b: f64 = 1.0 + (a_nu2 - 1.0) / BRAHMANDA_DELTA_C + 2.0 * BRAHMANDA_ST_P / (BRAHMANDA_DELTA_C * (1.0 + up));
+    return brahmanda_ensure_finite(out, b, "bias_sheth_tormen", err);
+}
+
+# ── Tinker et al. ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Tinker et al. (2008) Eq. 8's α(Δ), the exponent of b's evolution: 10^(−(0.75/log₁₀(Δ/75))^1.2).
+#must_use
+fn _brahmanda_tinker08_alpha(delta: f64): f64 {
+    var l: f64 = _brahmanda_log10(delta / 75.0);
+    var p: f64 = _brahmanda_powf(0.75 / l, 1.2);
+    var minus: f64 = -p;
+    var alpha: f64 = _brahmanda_powf(10.0, minus);
+    return alpha;
+}
+
+# dn/d ln M by Tinker et al. (2008) at Δ = 200: f(σ) = A ((σ/b)^−a + 1) e^(−c/σ²), its parameters evolving with z.
+fn brahmanda_tinker08_dndlnm(out, m: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    #ifdef BRAHMANDA_LOGGING
+    _brahmanda_span(SK_TRACE, "brahmanda::halo::tinker08_dndlnm");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "tinker08_dndlnm";
+    var e = _brahmanda_mass_check(m, z, context, "tinker08_dndlnm: mass must be positive", err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var two: f64[2];
+    e = _brahmanda_mass_function(&two, m, z, c, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var p_a: f64 = _brahmanda_powf(1.0 + z, -0.14);
+    var big_a: f64 = 0.186 * p_a;
+    var p_s: f64 = _brahmanda_powf(1.0 + z, -0.06);
+    var a: f64 = 1.47 * p_s;
+    var alpha: f64 = _brahmanda_tinker08_alpha(_BRAHMANDA_TINKER_DELTA);
+    var minus_alpha: f64 = -alpha;
+    var p_b: f64 = _brahmanda_powf(1.0 + z, minus_alpha);
+    var b: f64 = 2.57 * p_b;
+    var sigma: f64 = BRAHMANDA_DELTA_C / two[1];
+    var minus_a: f64 = -a;
+    var low: f64 = _brahmanda_powf(sigma / b, minus_a);
+    var fall: f64 = _brahmanda_exp(-1.19 / (sigma * sigma));
+    var f: f64 = big_a * (low + 1.0) * fall;
+    return brahmanda_ensure_finite(out, two[0] * f, "mass_function", err);
+}
+
+# Tinker et al. (2010) Eq. 6's b(ν) with Table 2's parameters at the overdensity `delta`.
+#must_use
+fn _brahmanda_tinker10_bias_nu(nu: f64, delta: f64): f64 {
+    var y: f64 = _brahmanda_log10(delta);
+    var fourth: f64 = _brahmanda_powi(4.0 / y, 4);
+    var minus: f64 = -fourth;
+    var damp: f64 = _brahmanda_exp(minus);
+    var big_a: f64 = 1.0 + 0.24 * y * damp;
+    var a: f64 = 0.44 * y - 0.88;
+    var big_c: f64 = 0.019 + 0.107 * y + 0.19 * damp;
+    var nu_a: f64 = _brahmanda_powf(nu, a);
+    var dc_a: f64 = _brahmanda_powf(BRAHMANDA_DELTA_C, a);
+    var nu_b: f64 = _brahmanda_powf(nu, 1.5);
+    var nu_c: f64 = _brahmanda_powf(nu, 2.4);
+    return 1.0 - big_a * nu_a / (nu_a + dc_a) + 0.183 * nu_b + big_c * nu_c;
+}
+
+# Tinker et al.'s (2010) linear bias at Δ = 200.
+fn brahmanda_bias_tinker10(out, m: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    var nu: f64 = 0.0;
+    var e = brahmanda_peak_height(&nu, m, z, c, err);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var b: f64 = _brahmanda_tinker10_bias_nu(nu, _BRAHMANDA_TINKER_DELTA);
+    return brahmanda_ensure_finite(out, b, "bias_tinker10", err);
+}

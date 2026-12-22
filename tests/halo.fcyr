@@ -1,0 +1,211 @@
+# halo.fcyr — the halo functions on random arguments, under `cyrius fuzz --poison=ab --bounds`: masses, radii and
+# redshifts over their usual ranges, cosmologies around the presets, and random bits in one argument in eight.
+#
+# Whatever the arguments, a function either succeeds with a finite value, or refuses with a code it can give and leaves
+# `out` as it was. A density, a mass, a speed, a radius, a concentration and an accreted mass are not negative. Half the
+# calls take an error record, whose message is then made under the poisoned allocator. HaloProperties that succeed are
+# read back from their JSON as they were.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+include "src/halo_data.cyr"
+include "src/halo.cyr"
+include "src/mass_function.cyr"
+
+const ROUNDS = 3000;
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var calls = 0;
+var refused = 0;
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn roll(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# A uniform f64 in [0, 1).
+#must_use
+fn unit(): f64 {
+    var top = roll() >> 11;
+    var u: f64 = f64_from(top) / 9007199254740992.0;
+    return u;
+}
+
+# e^u for a u drawn from [lo, hi), or one time in eight an f64 of random bits.
+#must_use
+fn draw(lo: f64, hi: f64): f64 {
+    var u: f64 = lo + (hi - lo) * unit();
+    var x: f64 = _brahmanda_exp(u);
+    var bits = roll();
+    if ((bits & 7) != 0) { return x; }
+    bits = roll();
+    return load64(&bits);
+}
+
+# Counts a property that does not hold, and names it and its first argument.
+fn want(ok, what: cstring, x: f64): i64 {
+    if (ok == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 20) {
+        print(what, strlen(what));
+        print(" at ", 4);
+        fmt_hex(load64(&x));
+        println("");
+    }
+    return 0;
+}
+
+# The properties of one call that gave `e` and wrote `x` where 7.0 was; `at` is its first argument, and `signed` is 1
+# for a result that can be negative.
+fn judge(e, x: f64, at: f64, signed, err: *BrahmandaError): i64 {
+    calls = calls + 1;
+    if (e == BRAHMANDA_ERR_NONE) {
+        want(_brahmanda_is_finite(x), "a success is finite", at);
+        want(signed == 1 || x >= 0.0, "it is not negative", at);
+        return 0;
+    }
+    refused = refused + 1;
+    want(load64(&x) == 0x401C000000000000, "a refusal leaves out as it was", at);
+    var known = e == BRAHMANDA_ERR_NON_FINITE || e == BRAHMANDA_ERR_INVALID_STRUCTURE || e == BRAHMANDA_ERR_COMPUTATION;
+    want(known, "a refusal's code is one the function gives", at);
+    if (err != 0) { want(err.code == e, "the error record has the code", at); }
+    return 0;
+}
+
+# The functions of plain numbers.
+fn plain(err: *BrahmandaError): i64 {
+    var r: f64 = draw(-30.0, 10.0);
+    var rho: f64 = draw(5.0, 20.0);
+    var r_s: f64 = draw(-2.0, 6.0);
+    var x: f64 = 7.0;
+    var e = brahmanda_nfw_density(&x, r, rho, r_s, err);
+    judge(e, x, r, 0, err);
+    x = 7.0;
+    e = brahmanda_nfw_enclosed_mass(&x, r, rho, r_s, err);
+    judge(e, x, r, 0, err);
+    x = 7.0;
+    e = brahmanda_nfw_circular_velocity(&x, r, rho, r_s, err);
+    judge(e, x, r, 0, err);
+    var z: f64 = draw(-5.0, 3.0);
+    x = 7.0;
+    e = brahmanda_mass_accretion_wechsler(&x, rho, z, r_s, err);
+    judge(e, x, rho, 0, err);
+    x = 7.0;
+    e = brahmanda_mass_accretion_mcbride(&x, rho, z, r, r_s, err);
+    judge(e, x, rho, 0, err);
+    x = 7.0;
+    e = brahmanda_accretion_rate_from_concentration(&x, r_s, err);
+    judge(e, x, r_s, 0, err);
+    return 0;
+}
+
+# HaloProperties of `m`: positive where they succeed, untouched where they are refused, and the same read back.
+fn properties(m: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    var h: BrahmandaHaloProperties;
+    memset(&h, 7, sizeof(BrahmandaHaloProperties));
+    calls = calls + 1;
+    var e = brahmanda_halo_properties_from_mass(&h, m, c, err);
+    if (e != BRAHMANDA_ERR_NONE) {
+        refused = refused + 1;
+        var k = 0;
+        while (k < 4) {
+            want(load64(&h + 8 * k) == 0x0707070707070707, "refused properties are as they were", m);
+            k = k + 1;
+        }
+        return 0;
+    }
+    want(brahmanda_require_all_finite(&h, 4, "halo", 0) == BRAHMANDA_ERR_NONE, "the properties are finite", m);
+    var text: BrahmandaBuf;
+    brahmanda_buf_init(&text, 0);
+    var back: BrahmandaHaloProperties;
+    e = brahmanda_halo_properties_to_json(&h, &text);
+    e = e | brahmanda_halo_properties_from_json(&back, text.ptr, text.len, 0);
+    want(e == BRAHMANDA_ERR_NONE && brahmanda_halo_properties_eq(&h, &back) == 1, "they read back the same", m);
+    brahmanda_buf_drop(&text);
+    return 0;
+}
+
+# The functions of a mass and a cosmology; those on σ, two integrals each, one round in eight.
+fn on_mass(k, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
+    var m: f64 = draw(18.0, 37.0);
+    var x: f64 = 7.0;
+    var e = brahmanda_virial_radius(&x, m, c, err);
+    judge(e, x, m, 0, err);
+    x = 7.0;
+    e = brahmanda_concentration_dutton_maccio(&x, m, c, err);
+    judge(e, x, m, 0, err);
+    x = 7.0;
+    e = brahmanda_lagrangian_radius(&x, m, c, err);
+    judge(e, x, m, 0, err);
+    properties(m, c, err);
+    if ((k & 7) != 0) { return 0; }
+    var fs: i64[7];
+    fs[0] = &brahmanda_peak_height;
+    fs[1] = &brahmanda_press_schechter_dndlnm;
+    fs[2] = &brahmanda_sheth_tormen_dndlnm;
+    fs[3] = &brahmanda_tinker08_dndlnm;
+    fs[4] = &brahmanda_bias_mo_white;
+    fs[5] = &brahmanda_bias_sheth_tormen;
+    fs[6] = &brahmanda_bias_tinker10;
+    var z: f64 = draw(-5.0, 3.0);
+    var j = 0;
+    while (j < 7) {
+        x = 7.0;
+        e = fncall5(fs[j], &x, m, z, c, err);
+        judge(e, x, m, 1, err);
+        j = j + 1;
+    }
+    return 0;
+}
+
+# Runs the rounds; a property that failed fails the harness.
+fn main(): i64 {
+    alloc_init();
+    var k = 0;
+    while (k < ROUNDS) {
+        var err: BrahmandaError;
+        brahmanda_error_init(&err, 0);
+        var at = 0;
+        if ((k & 1) == 1) { at = &err; }
+        plain(at);
+        var c: BrahmandaCosmology;
+        var om: f64 = 0.05 + unit();
+        var h: f64 = 0.3 + unit();
+        if ((roll() & 15) == 0) { om = 0.0; }
+        if (brahmanda_cosmology_new(&c, h, om, om * 0.15, 0.0, 0.0001, 0.965, 0.811, -1.0, 0.0, 2.7255, 0) == 0) {
+            on_mass(k, &c, at);
+        }
+        brahmanda_error_drop(&err);
+        k = k + 1;
+    }
+    print("fuzz: ", 6);
+    print_num(calls);
+    print(" calls, ", 8);
+    print_num(refused);
+    print(" refused, ", 10);
+    print_num(bad);
+    println(" properties broken");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

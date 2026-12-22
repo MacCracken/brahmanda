@@ -5,13 +5,13 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**88 of 343 tests, 11 of 25 benches, 0 of 1 examples accounted for**.
+**118 of 343 tests, 16 of 25 benches, 0 of 1 examples accounted for**.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
 | M2 | 56 of 56 | 6 of 6 |  |
 | M3 | 32 of 32 | 5 of 5 |  |
-| M4 | 0 of 37 | 0 of 6 |  |
+| M4 | 30 of 37 | 5 of 6 |  |
 | M5 | 0 of 57 | 0 of 5 |  |
 | M6 | 0 of 16 | 0 of 3 |  |
 | M7 | 0 of 145 |  | 0 of 1 |
@@ -71,37 +71,37 @@
 | `src/cosmology.rs` | `test_deserialize_validates` | M2 | `tests/cosmology.tcyr:129` |
 | `src/cosmology.rs` | `test_deserialize_recomputes_derived` | M2 | `tests/cosmology.tcyr:129` |
 | `src/cosmology.rs` | `test_serde_roundtrip` | M2 | `tests/cosmology.tcyr:129` |
-| `src/halo.rs` | `test_nfw_density_decreases` | M4 | — |
-| `src/halo.rs` | `test_nfw_mass_increases` | M4 | — |
-| `src/halo.rs` | `test_virial_radius_milky_way` | M4 | — |
-| `src/halo.rs` | `test_concentration_milky_way` | M4 | — |
-| `src/halo.rs` | `test_halo_properties` | M4 | — |
-| `src/halo.rs` | `test_invalid_rejected` | M4 | — |
-| `src/halo.rs` | `test_lagrangian_radius_increases_with_mass` | M4 | — |
-| `src/halo.rs` | `test_peak_height_increases_with_mass` | M4 | — |
-| `src/halo.rs` | `test_press_schechter_decreases_with_mass` | M4 | — |
-| `src/halo.rs` | `test_press_schechter_positive` | M4 | — |
-| `src/halo.rs` | `test_bias_cluster_strongly_biased` | M4 | — |
-| `src/halo.rs` | `test_bias_increases_with_mass` | M4 | — |
-| `src/halo.rs` | `test_sheth_tormen_positive` | M4 | — |
-| `src/halo.rs` | `test_sheth_tormen_decreases_with_mass` | M4 | — |
-| `src/halo.rs` | `test_sheth_tormen_more_massive_than_ps` | M4 | — |
-| `src/halo.rs` | `test_bias_sheth_tormen_increases_with_mass` | M4 | — |
-| `src/halo.rs` | `test_tinker08_positive` | M4 | — |
-| `src/halo.rs` | `test_tinker08_decreases_with_mass` | M4 | — |
-| `src/halo.rs` | `test_tinker08_invalid` | M4 | — |
-| `src/halo.rs` | `test_bias_tinker10_increases_with_mass` | M4 | — |
-| `src/halo.rs` | `test_bias_tinker10_cluster_biased` | M4 | — |
-| `src/halo.rs` | `test_wechsler_z0_equals_m0` | M4 | — |
-| `src/halo.rs` | `test_wechsler_decreases_with_z` | M4 | — |
-| `src/halo.rs` | `test_wechsler_higher_alpha_faster_growth` | M4 | — |
-| `src/halo.rs` | `test_accretion_rate_from_concentration` | M4 | — |
-| `src/halo.rs` | `test_tinker10_reference` | M4 | — |
-| `src/halo.rs` | `test_tinker08_alpha_reference` | M4 | — |
+| `src/halo.rs` | `test_nfw_density_decreases` | M4 | `tests/halo.tcyr:57` |
+| `src/halo.rs` | `test_nfw_mass_increases` | M4 | `tests/halo.tcyr:57` |
+| `src/halo.rs` | `test_virial_radius_milky_way` | M4 | `tests/halo.tcyr:74` |
+| `src/halo.rs` | `test_concentration_milky_way` | M4 | `tests/halo.tcyr:74` |
+| `src/halo.rs` | `test_halo_properties` | M4 | `tests/halo.tcyr:74` |
+| `src/halo.rs` | `test_invalid_rejected` | M4 | `tests/halo.tcyr:97` |
+| `src/halo.rs` | `test_lagrangian_radius_increases_with_mass` | M4 | `tests/halo.tcyr:114` |
+| `src/halo.rs` | `test_peak_height_increases_with_mass` | M4 | `tests/halo.tcyr:114` |
+| `src/halo.rs` | `test_press_schechter_decreases_with_mass` | M4 | `tests/halo.tcyr:129` |
+| `src/halo.rs` | `test_press_schechter_positive` | M4 | `tests/halo.tcyr:129` |
+| `src/halo.rs` | `test_bias_cluster_strongly_biased` | M4 | `tests/halo.tcyr:155` |
+| `src/halo.rs` | `test_bias_increases_with_mass` | M4 | `tests/halo.tcyr:155` |
+| `src/halo.rs` | `test_sheth_tormen_positive` | M4 | `tests/halo.tcyr:130` |
+| `src/halo.rs` | `test_sheth_tormen_decreases_with_mass` | M4 | `tests/halo.tcyr:130` |
+| `src/halo.rs` | `test_sheth_tormen_more_massive_than_ps` | M4 | `tests/halo.tcyr:131` |
+| `src/halo.rs` | `test_bias_sheth_tormen_increases_with_mass` | M4 | `tests/halo.tcyr:156` |
+| `src/halo.rs` | `test_tinker08_positive` | M4 | `tests/halo.tcyr:131` |
+| `src/halo.rs` | `test_tinker08_decreases_with_mass` | M4 | `tests/halo.tcyr:131` |
+| `src/halo.rs` | `test_tinker08_invalid` | M4 | `tests/halo.tcyr:97` |
+| `src/halo.rs` | `test_bias_tinker10_increases_with_mass` | M4 | `tests/halo.tcyr:156` |
+| `src/halo.rs` | `test_bias_tinker10_cluster_biased` | M4 | `tests/halo.tcyr:157` |
+| `src/halo.rs` | `test_wechsler_z0_equals_m0` | M4 | `tests/halo.tcyr:222` |
+| `src/halo.rs` | `test_wechsler_decreases_with_z` | M4 | `tests/halo.tcyr:222` |
+| `src/halo.rs` | `test_wechsler_higher_alpha_faster_growth` | M4 | `tests/halo.tcyr:223` |
+| `src/halo.rs` | `test_accretion_rate_from_concentration` | M4 | `tests/halo.tcyr:242` |
+| `src/halo.rs` | `test_tinker10_reference` | M4 | `tests/halo.tcyr:181` |
+| `src/halo.rs` | `test_tinker08_alpha_reference` | M4 | `tests/halo.tcyr:181` |
 | `src/halo.rs` | `test_sham_out_of_range` | M4 | — |
-| `src/halo.rs` | `test_mcbride_z0_equals_m0` | M4 | — |
-| `src/halo.rs` | `test_mcbride_decreases_with_z` | M4 | — |
-| `src/halo.rs` | `test_mah_invalid_inputs` | M4 | — |
+| `src/halo.rs` | `test_mcbride_z0_equals_m0` | M4 | `tests/halo.tcyr:223` |
+| `src/halo.rs` | `test_mcbride_decreases_with_z` | M4 | `tests/halo.tcyr:223` |
+| `src/halo.rs` | `test_mah_invalid_inputs` | M4 | `tests/halo.tcyr:242` |
 | `src/halo.rs` | `test_schechter_smf_positive` | M4 | — |
 | `src/halo.rs` | `test_schechter_smf_cutoff` | M4 | — |
 | `src/halo.rs` | `test_schechter_cumulative_monotonic` | M4 | — |
@@ -361,14 +361,14 @@
 | `src/power_spectrum.rs` | `doc 1246` | M7 | — |
 | `src/power_spectrum.rs` | `doc 1331` | M7 | — |
 | `src/power_spectrum.rs` | `doc 1353` | M7 | — |
-| `benches/benchmarks.rs` | `nfw_density` | M4 | — |
+| `benches/benchmarks.rs` | `nfw_density` | M4 | `tests/halo.bcyr:4` |
 | `benches/benchmarks.rs` | `sersic_profile` | M5 | — |
 | `benches/benchmarks.rs` | `growth_factor` | M2 | `tests/background.bcyr:4` |
 | `benches/benchmarks.rs` | `growth_factor_w` | M2 | `tests/background.bcyr:4` |
 | `benches/benchmarks.rs` | `growth_rate` | M2 | `tests/background.bcyr:4` |
 | `benches/benchmarks.rs` | `transfer_function_eh` | M3 | `tests/transfer.bcyr:4` |
 | `benches/benchmarks.rs` | `transfer_function_eh_wiggle` | M3 | `tests/transfer.bcyr:4` |
-| `benches/benchmarks.rs` | `HaloProperties::from_mass` | M4 | — |
+| `benches/benchmarks.rs` | `HaloProperties::from_mass` | M4 | `tests/halo.bcyr:4` |
 | `benches/benchmarks.rs` | `classify_hessian_morphology` | M5 | — |
 | `benches/benchmarks.rs` | `minkowski_functionals` | M5 | — |
 | `benches/benchmarks.rs` | `comoving_distance` | M2 | `tests/background.bcyr:4` |
@@ -381,9 +381,9 @@
 | `benches/benchmarks.rs` | `slow/halofit_nl` | M6 | — |
 | `benches/benchmarks.rs` | `slow/angular_power_spectrum_limber` | M6 | — |
 | `benches/benchmarks.rs` | `slow/integrated_sachs_wolfe` | M6 | — |
-| `benches/benchmarks.rs` | `slow/press_schechter_dndlnm` | M4 | — |
-| `benches/benchmarks.rs` | `slow/tinker08_dndlnm` | M4 | — |
-| `benches/benchmarks.rs` | `slow/bias_tinker10` | M4 | — |
+| `benches/benchmarks.rs` | `slow/press_schechter_dndlnm` | M4 | `tests/halo.bcyr:4` |
+| `benches/benchmarks.rs` | `slow/tinker08_dndlnm` | M4 | `tests/halo.bcyr:5` |
+| `benches/benchmarks.rs` | `slow/bias_tinker10` | M4 | `tests/halo.bcyr:5` |
 | `benches/benchmarks.rs` | `slow/void_abundance_svdw` | M5 | — |
 | `benches/benchmarks.rs` | `slow/sham_stellar_mass` | M4 | — |
 | `examples/basic.rs` | `main` | M7 | — |

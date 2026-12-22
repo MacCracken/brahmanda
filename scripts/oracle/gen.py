@@ -29,6 +29,7 @@ The structure is falak's scripts/oracle/gen.py.
 """
 import hashlib
 import math
+import multiprocessing
 import random
 import re
 import sys
@@ -46,6 +47,7 @@ import rustsrc as R  # noqa: E402
 from emit import error, json, logging, physics  # noqa: E402
 from model import background as MB  # noqa: E402
 from model import cosmology as MC  # noqa: E402
+from model import halo as MH  # noqa: E402
 from model import num as N  # noqa: E402
 from model import power as MP  # noqa: E402
 
@@ -147,6 +149,9 @@ def tables():
     out.append(("power_spectrum.rs", "EH_G", "_BRAHMANDA_EH_G", 2, MP._G_C,
                 f"R22: Eisenstein & Hu's G(y) = 2y u³ Σ c_n u^(2n − 2), u = 1/√(1 + y), from y = {MP.G_SERIES_FROM}: "
                 f"c_n = 4n/((2n + 1)(2n + 3)) for n = 1 to {MP.G_TERMS}, each rounded once."))
+    out.append(("halo.rs", "NFW_C", "_BRAHMANDA_NFW_C", 4, MH._NFW_C,
+                f"R1: ln(1 + x) − x/(1 + x) = y² Σ y^(n − 2)/n with y = x/(1 + x), below x = {MH.NFW_SERIES_BELOW}: 1/n for n = 2 to "
+                f"{MH.NFW_TERMS + 1}, each rounded once."))
     return out
 
 
@@ -216,6 +221,14 @@ def power_data():
              f"const _BRAHMANDA_N_S_LOW = {positional(repr(lo))};",
              f"const _BRAHMANDA_N_S_HIGH = {positional(repr(hi))};"]
     return "\n".join(lines) + "\n"
+
+
+def halo_data():
+    lines = [MARK, "#", "# The NFW mass's series near the centre (scripts/oracle/model/halo.py, probe P4).", "",
+             "# R1: the series below x = r/r_s = this, the closed form from it.",
+             f"const _BRAHMANDA_NFW_SERIES_BELOW = {positional(repr(MH.NFW_SERIES_BELOW))};",
+             f"const _BRAHMANDA_NFW_TERMS = {MH.NFW_TERMS};", ""]
+    return "\n".join(lines + table_lines("halo.rs")).rstrip("\n") + "\n"
 
 
 def constant_rows():
@@ -350,6 +363,7 @@ def text_rows():
 # Every committed generated file: path → its text's maker. literals.py reads this table.
 COMMITTED = {"src/constants.cyr": constants_file, "src/cosmology_data.cyr": cosmology_data, "src/background_data.cyr": background_data,
              "src/transfer_data.cyr": transfer_data, "src/power_data.cyr": power_data,
+             "src/halo_data.cyr": halo_data,
              "tests/parity_const.cyr": parity_const,
              "tests/parity_fns.cyr": lambda: physics.parity_fns(MARK)}
 MODULES = (constant_rows, math_rows, text_rows, error.emit, json.emit, logging.emit, *physics.MODULES)
@@ -359,8 +373,14 @@ def committed():
     return {path: make() for path, make in COMMITTED.items()}
 
 
+def _make(k):
+    return MODULES[k]()
+
+
 def corpus():
-    made = [make() for make in MODULES]
+    """Every golden module, made four at a time: the slowest, σ's, take half a minute each."""
+    with multiprocessing.get_context("fork").Pool(4) as pool:
+        made = pool.map(_make, range(len(MODULES)), chunksize=1)
     files = {f"tests/golden/{m.name}.tsv": m.render() for m in made}
     return {**files, "tests/golden/modules.txt": "".join(f"{m.name}\n" for m in made)}
 

@@ -432,3 +432,5 @@ code, took 22.
 - **2026-12-21**: the maintainer committed M3 part 1 ("Committed, go on"), reported that CI was failing, and asked for a pause during
   part 2, whose work so far is `8fb7559`. CI now writes the golden corpus before it tests. Part 2 is done, and with it **M3**: its
   surface is complete (10 of 10), and its 32 tests and 5 bench twins are ported.
+- **2026-12-21**: the maintainer committed M3 ("Committed, go on"). M4 is in two parts, as planned: **1**, the profiles, virial relations,
+  mass functions, biases and accretion; **2**, the Schechter function and SHAM. Part 1 is done.

@@ -5,7 +5,8 @@
 - R11: schechter_cumulative is the whole integral, φ* ∫ x^α e^(−x) dx from x_min, by hisab's rule over u = ln x;
 - R18: Sheth & Tormen's A is the normalisation P3 computed;
 - SHAM's halo abundance by hisab's rule (P4).
-`old=True` keeps 1.0.1's forms where the port's differ.
+`old=True` keeps 1.0.1's forms where the port's differ. A division by a computed value is N.div, binary64's infinity or NaN where
+Python's `/` raises.
 """
 import math
 
@@ -34,7 +35,7 @@ _NFW_C = [P3.M.round_exact(P3.Q(1, n)) for n in range(2, 2 + NFW_TERMS)]
 def mean_matter_density_h2(c):
     rho_m_kg_m3 = c.omega_m * c.rho_crit
     rho_m_msun_mpc3 = rho_m_kg_m3 * (MPC_M * MPC_M * MPC_M) / M_SUN
-    return rho_m_msun_mpc3 / (c.h * c.h * c.h)
+    return N.div(rho_m_msun_mpc3, c.h * c.h * c.h)
 
 
 def _positive3(r, rho_s, r_s, context):
@@ -85,7 +86,7 @@ def nfw_circular_velocity(r_kpc, rho_s, r_s_kpc, old=False):
     r_m = r_kpc * KPC_M
     x = r_kpc / r_s_kpc
     if old or x >= NFW_SERIES_BELOW:
-        v_ms = N.sqrt(G * (m * M_SUN) / r_m)
+        v_ms = N.sqrt(N.div(G * (m * M_SUN), r_m))
     else:                                                   # the mass underflows from x ≈ 1e-160, the speed only near 1e-320
         head, y = nfw_series(x)
         v_ms = N.sqrt(G * (4.0 * PI * rho_s * r_s_kpc * r_s_kpc * r_s_kpc * head * M_SUN) / r_m * y)
@@ -98,7 +99,7 @@ def virial_radius(m, c):
         raise N.invalid_structure("virial_radius: mass must be positive")
     delta = 200.0
     m_kg = m * M_SUN
-    r_m = N.cbrt(3.0 * m_kg / (4.0 * PI * delta * c.rho_crit))
+    r_m = N.cbrt(N.div(3.0 * m_kg, 4.0 * PI * delta * c.rho_crit))
     return N.ensure_finite(r_m / KPC_M, "virial_radius")
 
 
@@ -106,7 +107,7 @@ def concentration_dutton_maccio(m, c):
     N.require_finite(m, "concentration_dutton_maccio")
     if m <= 0.0:
         raise N.invalid_structure("concentration_dutton_maccio: mass must be positive")
-    log_m = N.log10(m / (1e12 / c.h))
+    log_m = N.log10(N.div(m, N.div(1e12, c.h)))
     log_c = 0.905 - 0.101 * log_m
     return N.ensure_finite(N.powf(10.0, log_c), "concentration_dutton_maccio")
 
@@ -116,7 +117,7 @@ def halo_properties(m, c):
     N.require_finite(m, "HaloProperties::from_mass")
     r_vir = virial_radius(m, c)
     conc = concentration_dutton_maccio(m, c)
-    return m, r_vir, r_vir / conc, conc
+    return m, r_vir, N.div(r_vir, conc), conc
 
 
 def lagrangian_radius(m, c):
@@ -125,20 +126,20 @@ def lagrangian_radius(m, c):
         raise N.invalid_structure("lagrangian_radius: mass must be positive")
     m_kg = m * M_SUN
     rho_m = c.omega_m * c.rho_crit
-    r_m = N.cbrt(3.0 * m_kg / (4.0 * PI * rho_m))
+    r_m = N.cbrt(N.div(3.0 * m_kg, 4.0 * PI * rho_m))
     return N.ensure_finite(r_m / MPC_M * c.h, "lagrangian_radius")
 
 
 def peak_height(m, z, c, old=False):
     r = lagrangian_radius(m, c)
     sigma = MP.sigma_r(r, z, c, old)
-    return N.ensure_finite(DELTA_C / sigma, "peak_height")
+    return N.ensure_finite(N.div(DELTA_C, sigma), "peak_height")
 
 
 def mass_function(m, z, c, f_nu, old=False):
     r = lagrangian_radius(m, c)
     sigma, dlns_dlnr = MP.sigma_and_log_slope(r, z, c, old)
-    nu = DELTA_C / sigma
+    nu = N.div(DELTA_C, sigma)
     dlns_dlnm = dlns_dlnr / 3.0
     rho_m = mean_matter_density_h2(c)
     return N.ensure_finite(rho_m / m * abs(dlns_dlnm) * f_nu(nu), "mass_function")
@@ -174,12 +175,12 @@ def sheth_tormen_dndlnm(m, z, c, old=False):
 def bias_sheth_tormen(m, z, c, old=False):
     nu = peak_height(m, z, c, old)
     a_nu2 = ST_A * nu * nu
-    b = 1.0 + (a_nu2 - 1.0) / DELTA_C + 2.0 * ST_P / (DELTA_C * (1.0 + N.powf(a_nu2, ST_P)))
+    b = 1.0 + (a_nu2 - 1.0) / DELTA_C + N.div(2.0 * ST_P, DELTA_C * (1.0 + N.powf(a_nu2, ST_P)))
     return N.ensure_finite(b, "bias_sheth_tormen")
 
 
 def tinker08_alpha(delta):
-    return N.powf(10.0, -N.powf(0.75 / N.log10(delta / 75.0), 1.2))
+    return N.powf(10.0, -N.powf(N.div(0.75, N.log10(delta / 75.0)), 1.2))
 
 
 def tinker08_dndlnm(m, z, c, old=False):
@@ -191,21 +192,21 @@ def tinker08_dndlnm(m, z, c, old=False):
     cc = a_c
 
     def f(nu):
-        sigma = DELTA_C / nu
-        return big_a * (N.powf(sigma / b, -a) + 1.0) * N.exp(-cc / (sigma * sigma))
+        sigma = N.div(DELTA_C, nu)
+        return big_a * (N.powf(N.div(sigma, b), -a) + 1.0) * N.exp(N.div(-cc, sigma * sigma))
     return mass_function(m, z, c, f, old)
 
 
 def tinker10_bias_nu(nu, delta):
     y = N.log10(delta)
-    damp = N.exp(-N.powi(4.0 / y, 4))
+    damp = N.exp(-N.powi(N.div(4.0, y), 4))
     big_a = 1.0 + 0.24 * y * damp
     a = 0.44 * y - 0.88
     big_b, b = 0.183, 1.5
     big_c = 0.019 + 0.107 * y + 0.19 * damp
     cc = 2.4
     nu_a = N.powf(nu, a)
-    return 1.0 - big_a * nu_a / (nu_a + N.powf(DELTA_C, a)) + big_b * N.powf(nu, b) + big_c * N.powf(nu, cc)
+    return 1.0 - N.div(big_a * nu_a, nu_a + N.powf(DELTA_C, a)) + big_b * N.powf(nu, b) + big_c * N.powf(nu, cc)
 
 
 def bias_tinker10(m, z, c, old=False):

@@ -12,14 +12,14 @@ Figures are ns per call. "—" is a twin not yet landed. `slow/` is the name of 
 
 | Bench | Rust 1.0.1 | Cyrius |
 |---|---:|---:|
-| `nfw_density` | 2.3 | — |
+| `nfw_density` | 2.3 | 37 |
 | `sersic_profile` | 22.0 | — |
 | `growth_factor` | 32.7 | 261 |
 | `growth_factor_w` | 35.0 | 295 |
 | `growth_rate` | 56.0 | 250 |
 | `transfer_function_eh` | 59.3 | 363 |
 | `transfer_function_eh_wiggle` | 348 | 3,465 |
-| `HaloProperties::from_mass` | 40.8 | — |
+| `HaloProperties::from_mass` | 40.8 | 302 |
 | `classify_hessian_morphology` | 6.1 | — |
 | `minkowski_functionals` | 71.4 | — |
 | `comoving_distance` | 3,262 | 9,938 |
@@ -32,9 +32,9 @@ Figures are ns per call. "—" is a twin not yet landed. `slow/` is the name of 
 | `slow/halofit_nl` | 48,391 | — |
 | `slow/angular_power_spectrum_limber` | 10,693 | — |
 | `slow/integrated_sachs_wolfe` | 71.1 | — |
-| `slow/press_schechter_dndlnm` | 80,851 | — |
-| `slow/tinker08_dndlnm` | 80,797 | — |
-| `slow/bias_tinker10` | 38,983 | — |
+| `slow/press_schechter_dndlnm` | 80,851 | 824,332 |
+| `slow/tinker08_dndlnm` | 80,797 | 847,460 |
+| `slow/bias_tinker10` | 38,983 | 404,643 |
 | `slow/void_abundance_svdw` | 76,662 | — |
 | `slow/sham_stellar_mass` | 16,538,000 | — |
 
@@ -65,3 +65,11 @@ floor is 3 ns.
   it is 230,700 ns: the whole integral (R5) calls `exp` 2,882 times, `ln` 2,183, `powi` 961 and `sin` and `cos` 778. The other
   180 to 190 µs are the calls between the rule, the integrand, Δ² and T(k), and the compensated sums.
 - `linear_power_spectrum`, 7 times with A_s already kept, is P6's 557 ns and about 180 ns more.
+
+**M4 part 1, halos** (`tests/halo.bcyr`, 2026-12-21, cyrius 6.7.24): on core 2 with the load average at 0.60; the floor is 3 ns.
+
+- `nfw_density`, 16 times Rust's time, calls no transcendental: 1.0.1's is `#[inline]`, and the twin is a call that checks three
+  arguments and its result, a call each.
+- `HaloProperties::from_mass`, 7.4 times, is P6's 221 ns of `powf`, `cbrt` and `log10` and about 80 ns more.
+- `slow/press_schechter_dndlnm` and `slow/tinker08_dndlnm`, 10.2 and 10.5 times, are σ² and its slope's integral, two of
+  `sigma_r`'s; `slow/bias_tinker10`, 10.4 times, is one.

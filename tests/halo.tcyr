@@ -1,0 +1,282 @@
+# halo.tcyr — halo.rs's tests of the profiles, the virial relations, the mass functions, the biases and the accretion
+# histories, ported (port plan §6); SHAM's are in M4 part 2. Each keeps its scenario and its values. The golden rows of
+# `halo` and `mass_function` hold every function to the model bit for bit; these hold the port to 1.0.1's claims.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/cosmology_data.cyr"
+include "src/cosmology.cyr"
+include "src/background_data.cyr"
+include "src/background.cyr"
+include "src/transfer_data.cyr"
+include "src/transfer.cyr"
+include "src/power_data.cyr"
+include "src/power.cyr"
+include "src/halo_data.cyr"
+include "src/halo.cyr"
+include "src/mass_function.cyr"
+
+# The value that `f`, a function of a mass and a cosmology, gives, or a NaN where it refuses, so that a check fails.
+#must_use
+fn at(f, m: f64, c: *BrahmandaCosmology): f64 {
+    var x: f64 = 0.0;
+    if (fncall4(f, &x, m, c, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# The same for a function of a mass, a redshift and a cosmology, at z = 0.
+#must_use
+fn now(f, m: f64, c: *BrahmandaCosmology): f64 {
+    var x: f64 = 0.0;
+    var z: f64 = 0.0;
+    if (fncall5(f, &x, m, z, c, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# 1 when f(m) is positive at z = 0 for m = 1e8, 1e10, 1e12 and 1e14.
+#must_use
+fn positive(f, c: *BrahmandaCosmology): i64 {
+    var m: f64 = 100000000.0;
+    var k = 0;
+    while (k < 4) {
+        var n: f64 = now(f, m, c);
+        if (n <= 0.0 || n != n) { return 0; }
+        m = m * 100.0;
+        k = k + 1;
+    }
+    return 1;
+}
+
+# rust src/halo.rs: test_nfw_density_decreases, test_nfw_mass_increases
+fn test_nfw() {
+    test_group("the NFW profile");
+    var d1: f64 = 0.0;
+    var d2: f64 = 0.0;
+    var e = brahmanda_nfw_density(&d1, 10.0, 10000000.0, 20.0, 0);
+    e = e | brahmanda_nfw_density(&d2, 100.0, 10000000.0, 20.0, 0);
+    assert(d1 > d2, "the density falls outward");
+    var m1: f64 = 0.0;
+    var m2: f64 = 0.0;
+    e = e | brahmanda_nfw_enclosed_mass(&m1, 10.0, 10000000.0, 20.0, 0);
+    e = e | brahmanda_nfw_enclosed_mass(&m2, 100.0, 10000000.0, 20.0, 0);
+    assert(m2 > m1, "the enclosed mass rises");
+    assert_eq(e, BRAHMANDA_ERR_NONE, "all four succeed");
+    return 0;
+}
+
+# rust src/halo.rs: test_virial_radius_milky_way, test_concentration_milky_way, test_halo_properties
+fn test_virial() {
+    test_group("the virial relations");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var r: f64 = at(&brahmanda_virial_radius, 1000000000000.0, &c);
+    var conc: f64 = at(&brahmanda_concentration_dutton_maccio, 1000000000000.0, &c);
+    assert(r > 150.0 && r < 350.0, "the Milky Way's virial radius is 150 to 350 kpc");
+    assert(conc > 5.0 && conc < 15.0, "its concentration is 5 to 15");
+    var h: BrahmandaHaloProperties;
+    e = brahmanda_halo_properties_from_mass(&h, 1000000000000.0, &c, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "HaloProperties::from_mass");
+    assert(h.r_vir_kpc > 0.0 && h.r_s_kpc > 0.0 && h.concentration > 0.0, "... each field positive");
+    var ratio: f64 = h.r_vir_kpc / h.r_s_kpc;
+    assert(f64_abs(ratio - h.concentration) < 0.000001, "... r_vir/r_s is the concentration");
+    var same: BrahmandaHaloProperties;
+    e = brahmanda_halo_properties_from_mass(&same, 1000000000000.0, &c, 0);
+    assert_eq(brahmanda_halo_properties_eq(&h, &same), 1, "... equal to its like");
+    same.r_s_kpc = 0.0;
+    assert_eq(brahmanda_halo_properties_eq(&h, &same), 0, "... and to no other");
+    return 0;
+}
+
+# rust src/halo.rs: test_invalid_rejected, test_tinker08_invalid
+fn test_invalid() {
+    test_group("what is refused");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var x: f64 = 0.0;
+    var nan: f64 = 0.0 / 0.0;
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(brahmanda_nfw_density(&x, -1.0, 10000000.0, 20.0, 0), bad, "r < 0");
+    assert_eq(brahmanda_virial_radius(&x, 0.0, &c, 0), bad, "M = 0");
+    assert_eq(brahmanda_concentration_dutton_maccio(&x, nan, &c, 0), BRAHMANDA_ERR_NON_FINITE, "a NaN M");
+    assert_eq(brahmanda_tinker08_dndlnm(&x, 0.0, 0.0, &c, 0), bad, "Tinker's: M = 0");
+    assert_eq(brahmanda_tinker08_dndlnm(&x, -1000000000000.0, 0.0, &c, 0), bad, "... M < 0");
+    assert_eq(brahmanda_tinker08_dndlnm(&x, nan, 0.0, &c, 0), BRAHMANDA_ERR_NON_FINITE, "... a NaN M");
+    return 0;
+}
+
+# rust src/halo.rs: test_lagrangian_radius_increases_with_mass, test_peak_height_increases_with_mass
+fn test_peak_height() {
+    test_group("the Lagrangian radius and ν");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var r1: f64 = at(&brahmanda_lagrangian_radius, 10000000000.0, &c);
+    var r2: f64 = at(&brahmanda_lagrangian_radius, 1000000000000.0, &c);
+    var r3: f64 = at(&brahmanda_lagrangian_radius, 100000000000000.0, &c);
+    assert(r3 > r2 && r2 > r1, "R rises with M");
+    var nu1: f64 = now(&brahmanda_peak_height, 10000000000.0, &c);
+    var nu2: f64 = now(&brahmanda_peak_height, 100000000000000.0, &c);
+    assert(nu2 > nu1, "ν rises with M");
+    return 0;
+}
+
+# rust src/halo.rs: test_press_schechter_decreases_with_mass, test_press_schechter_positive
+# rust src/halo.rs: test_sheth_tormen_positive, test_sheth_tormen_decreases_with_mass
+# rust src/halo.rs: test_sheth_tormen_more_massive_than_ps, test_tinker08_positive, test_tinker08_decreases_with_mass
+fn test_mass_functions() {
+    test_group("the mass functions");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var fs: i64[3];
+    fs[0] = &brahmanda_press_schechter_dndlnm;
+    fs[1] = &brahmanda_sheth_tormen_dndlnm;
+    fs[2] = &brahmanda_tinker08_dndlnm;
+    var k = 0;
+    while (k < 3) {
+        assert_eq(positive(fs[k], &c), 1, "positive from 1e8 to 1e14");
+        var n1: f64 = now(fs[k], 10000000000.0, &c);
+        var n2: f64 = now(fs[k], 1000000000000.0, &c);
+        var n3: f64 = now(fs[k], 100000000000000.0, &c);
+        assert(n1 > n2 && n2 > n3, "... and falling with M");
+        k = k + 1;
+    }
+    var st: f64 = now(&brahmanda_sheth_tormen_dndlnm, 1000000000000000.0, &c);
+    var ps: f64 = now(&brahmanda_press_schechter_dndlnm, 1000000000000000.0, &c);
+    assert(st > ps, "Sheth & Tormen's has more halos of 1e15 than Press & Schechter's");
+    return 0;
+}
+
+# rust src/halo.rs: test_bias_cluster_strongly_biased, test_bias_increases_with_mass
+# rust src/halo.rs: test_bias_sheth_tormen_increases_with_mass, test_bias_tinker10_increases_with_mass
+# rust src/halo.rs: test_bias_tinker10_cluster_biased
+fn test_biases() {
+    test_group("the biases");
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    var fs: i64[3];
+    fs[0] = &brahmanda_bias_mo_white;
+    fs[1] = &brahmanda_bias_sheth_tormen;
+    fs[2] = &brahmanda_bias_tinker10;
+    var k = 0;
+    while (k < 3) {
+        var b1: f64 = now(fs[k], 100000000000.0, &c);
+        var b2: f64 = now(fs[k], 10000000000000.0, &c);
+        var b3: f64 = now(fs[k], 1000000000000000.0, &c);
+        assert(b3 > b2 && b2 > b1, "rising with M");
+        k = k + 1;
+    }
+    var mw: f64 = now(&brahmanda_bias_mo_white, 1000000000000000.0, &c);
+    var t10: f64 = now(&brahmanda_bias_tinker10, 100000000000000.0, &c);
+    assert(mw > 2.0, "Mo & White's is above 2 for 1e15");
+    assert(t10 > 1.0, "Tinker's is above 1 for 1e14");
+    return 0;
+}
+
+# rust src/halo.rs: test_tinker10_reference, test_tinker08_alpha_reference
+fn test_tinker_reference() {
+    test_group("Tinker et al.'s fits at Δ = 200");
+    var nus: f64[4];
+    var want: f64[4];
+    nus[0] = 0.5;
+    want[0] = 0.65508733;
+    nus[1] = 1.0;
+    want[1] = 0.96549205;
+    nus[2] = 2.0;
+    want[2] = 2.4118132;
+    nus[3] = 3.0;
+    want[3] = 5.13616718;
+    var k = 0;
+    while (k < 4) {
+        var b: f64 = _brahmanda_tinker10_bias_nu(nus[k], _BRAHMANDA_TINKER_DELTA);
+        assert(f64_abs(b - want[k]) < 0.00000001, "b(ν) from the 2010 paper's Table 2");
+        k = k + 1;
+    }
+    var a: f64 = _brahmanda_tinker08_alpha(_BRAHMANDA_TINKER_DELTA);
+    assert(f64_abs(a - 0.0106756286522959) < 0.000000000000001, "α from the 2008 paper's Eq. 8");
+    return 0;
+}
+
+# M(z) of a halo of 1e12 M_sun by Wechsler et al.
+#must_use
+fn wechsler(z: f64, alpha: f64): f64 {
+    var x: f64 = 0.0;
+    if (brahmanda_mass_accretion_wechsler(&x, 1000000000000.0, z, alpha, 0) != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# The same by McBride et al., with β = 0.1 and γ = 0.8.
+#must_use
+fn mcbride(z: f64): f64 {
+    var x: f64 = 0.0;
+    var e = brahmanda_mass_accretion_mcbride(&x, 1000000000000.0, z, 0.1, 0.8, 0);
+    if (e != BRAHMANDA_ERR_NONE) { return 0.0 / 0.0; }
+    return x;
+}
+
+# rust src/halo.rs: test_wechsler_z0_equals_m0, test_wechsler_decreases_with_z
+# rust src/halo.rs: test_wechsler_higher_alpha_faster_growth, test_mcbride_z0_equals_m0, test_mcbride_decreases_with_z
+fn test_accretion() {
+    test_group("the accretion histories");
+    var w0: f64 = wechsler(0.0, 1.0);
+    var w1: f64 = wechsler(1.0, 1.0);
+    var w3: f64 = wechsler(3.0, 1.0);
+    assert(f64_abs(w0 - 1000000000000.0) < 1.0, "Wechsler's M(0) is M₀");
+    assert(w0 > w1 && w1 > w3, "... and M falls with z");
+    var slow: f64 = wechsler(2.0, 0.5);
+    var fast: f64 = wechsler(2.0, 1.5);
+    assert(slow > fast, "... faster for a higher α");
+    var b0: f64 = mcbride(0.0);
+    var b1: f64 = mcbride(1.0);
+    var b3: f64 = mcbride(3.0);
+    assert(f64_abs(b0 - 1000000000000.0) < 1.0, "McBride's M(0) is M₀");
+    assert(b0 > b1 && b1 > b3, "... and M falls with z");
+    return 0;
+}
+
+# rust src/halo.rs: test_accretion_rate_from_concentration, test_mah_invalid_inputs
+fn test_accretion_inputs() {
+    test_group("α from the concentration, and what is refused");
+    var alpha: f64 = 0.0;
+    var lo: f64 = 0.0;
+    var hi: f64 = 0.0;
+    var e = brahmanda_accretion_rate_from_concentration(&alpha, 8.0, 0);
+    e = e | brahmanda_accretion_rate_from_concentration(&lo, 4.0, 0);
+    e = e | brahmanda_accretion_rate_from_concentration(&hi, 16.0, 0);
+    assert(e == BRAHMANDA_ERR_NONE && f64_abs(alpha - 8.2 / 8.0) < 0.000000000001, "α = 2 × 4.1/c");
+    assert(hi < alpha && alpha < lo, "an earlier halo accretes more slowly");
+    var x: f64 = 0.0;
+    var nan: f64 = 0.0 / 0.0;
+    var m0: f64 = 1000000000000.0;
+    var bad = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    assert_eq(brahmanda_mass_accretion_wechsler(&x, 0.0, 0.0, 1.0, 0), bad, "Wechsler: M₀ = 0");
+    assert_eq(brahmanda_mass_accretion_wechsler(&x, m0, 0.0, 0.0, 0), bad, "... α = 0");
+    assert_eq(brahmanda_mass_accretion_wechsler(&x, nan, 0.0, 1.0, 0), BRAHMANDA_ERR_NON_FINITE, "... a NaN M₀");
+    assert_eq(brahmanda_mass_accretion_mcbride(&x, 0.0, 0.0, 0.1, 0.8, 0), bad, "McBride: M₀ = 0");
+    assert_eq(brahmanda_mass_accretion_mcbride(&x, m0, 0.0, 0.1, 0.0, 0), bad, "... γ = 0");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    test_nfw();
+    test_virial();
+    test_invalid();
+    test_peak_height();
+    test_mass_functions();
+    test_biases();
+    test_tinker_reference();
+    test_accretion();
+    test_accretion_inputs();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

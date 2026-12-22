@@ -184,5 +184,104 @@ fn _par_fn(p, n, err: *BrahmandaError, text: *BrahmandaBuf): i64 {
         var code = _brahmanda_sigma_and_log_slope(&out, x0, x1, &c2, err);
         return 1 + _par_got_code(code, &out, "ff", err, text);
     }
+    if (_par_eq(p, n, "halo::nfw_density") == 1) {
+        var code = brahmanda_nfw_density(&out, x0, x1, x2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::nfw_enclosed_mass") == 1) {
+        var code = brahmanda_nfw_enclosed_mass(&out, x0, x1, x2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::nfw_circular_velocity") == 1) {
+        var code = brahmanda_nfw_circular_velocity(&out, x0, x1, x2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::virial_radius") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_virial_radius(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::concentration_dutton_maccio") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_concentration_dutton_maccio(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::lagrangian_radius") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_lagrangian_radius(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::peak_height") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_peak_height(&out, x0, x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::mass_accretion_wechsler") == 1) {
+        var code = brahmanda_mass_accretion_wechsler(&out, x0, x1, x2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::accretion_rate_from_concentration") == 1) {
+        var code = brahmanda_accretion_rate_from_concentration(&out, x0, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::mass_accretion_mcbride") == 1) {
+        var code = brahmanda_mass_accretion_mcbride(&out, x0, x1, x2, x3, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::HaloProperties::from_mass") == 1) {
+        var c1: BrahmandaCosmology;
+        _par_cosmology(&c1, in_at + 8);
+        var code = brahmanda_halo_properties_from_mass(&out, x0, &c1, err);
+        return 1 + _par_got_code(code, &out, "ffff", err, text);
+    }
+    if (_par_eq(p, n, "halo::HaloProperties::eq") == 1) {
+        return 1 + _par_got(105, brahmanda_halo_properties_eq(in_at + 0, in_at + 32));
+    }
+    if (_par_eq(p, n, "halo::press_schechter_dndlnm") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_press_schechter_dndlnm(&out, x0, x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::bias_mo_white") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_bias_mo_white(&out, x0, x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::sheth_tormen_dndlnm") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_sheth_tormen_dndlnm(&out, x0, x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::bias_sheth_tormen") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_bias_sheth_tormen(&out, x0, x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::tinker08_dndlnm") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_tinker08_dndlnm(&out, x0, x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::bias_tinker10") == 1) {
+        var c2: BrahmandaCosmology;
+        _par_cosmology(&c2, in_at + 16);
+        var code = brahmanda_bias_tinker10(&out, x0, x1, &c2, err);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "halo::tinker08_alpha") == 1) {
+        return 1 + _par_got_f(_brahmanda_tinker08_alpha(x0));
+    }
+    if (_par_eq(p, n, "halo::tinker10_bias_nu") == 1) {
+        return 1 + _par_got_f(_brahmanda_tinker10_bias_nu(x0, x1));
+    }
     return 0;
 }

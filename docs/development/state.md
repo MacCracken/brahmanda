@@ -28,11 +28,36 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M2 part 1: the cosmology record, its presets, filters and JSON; the function rows' machinery | done 2026-12-21 (`4a9cf70`) |
 | M2 part 2: E(z), dark energy, growth, distances and times; M2's close | done 2026-12-21 (`223f559`). **M2 is complete** |
 | M3 part 1: Eisenstein & Hu's transfer functions and the primordial power | done 2026-12-21 (`c8c3567`) |
-| M3 part 2: σ(R) and its slope, A_s and its cache, P(k); M3's close | done 2026-12-21, its first half in `8fb7559`, awaiting the maintainer's commit. **M3 is complete** |
-| M4 Halos: NFW, virial relations, mass functions, biases, accretion, SHAM | next |
+| M3 part 2: σ(R) and its slope, A_s and its cache, P(k); M3's close | done 2026-12-21 (`8fb7559`, `0e0707a`). **M3 is complete** |
+| M4 part 1: the NFW profile, virial relations, `HaloProperties`, mass functions, biases, accretion | done 2026-12-21, awaiting the maintainer's commit |
+| M4 part 2: the Schechter function and SHAM; M4's close | next |
 | M5–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M4 part 1, 2026-12-21
+
+- **`src/halo.cyr`**: the NFW density, enclosed mass and circular velocity, with R1's series below r = r_s/2; the virial radius and Dutton
+  & Macciò's concentration; `BrahmandaHaloProperties`, made from a mass, with `_eq` and its JSON; the Lagrangian radius and ν; and
+  Wechsler's and McBride's accretion histories.
+- **`src/mass_function.cyr`**: Press & Schechter, Sheth & Tormen (A at R18's value) and Tinker 2008, and the biases of Mo & White, Sheth &
+  Tormen and Tinker 2010. 1.0.1's `mass_function` takes f(ν) as a closure; the port's gives what all three share, and each multiplies by
+  its own f(ν), in the same order of operations (D10). The three spans are 1.0.1's.
+- **`src/halo_data.cyr`**, generated: R1's 34 coefficients and its switch.
+- **The model** (`model/halo.py`) divides by computed values with `N.div`, as the others do.
+- **The golden replay** is at 23,657 rows on the three targets, with 2,108 for `halo` and 1,398 for `mass_function`. The seven functions on
+  σ share M3's cosmologies, and the emitter keeps each σ² integral for all of them. `gen.py` makes its modules four at a time, so the
+  corpus takes 31 s, where one at a time it had reached 61 s before these.
+- **halo.rs's 30 tests of these functions** are ported (`tests/halo.tcyr`, 47 assertions), with every value as it was. SHAM's seven are
+  part 2's.
+- **The five bench twins** (`tests/halo.bcyr`): 37 ns, 302 ns, and 405 to 847 µs for those on σ, about 10 times 1.0.1's.
+- **`tests/halo.fcyr`**: 32,625 calls under the poisoned allocator, no property broken; the properties of a halo read back from their
+  JSON as they were.
+- **Planted faults**: 52 in the two modules, all caught. The context a mass function's error names was checked only once a row had σ = 0,
+  from a σ₈ of 1e-300, whose infinite ν makes f(ν) a NaN. The planter now works in four copies of the repository at once.
+- **The gate**: every gate passed, 52 steps in 276 s: the eleven suites on ELF, with bounds, on aarch64 under qemu and as PE under
+  wine, and with logging; the truth gate's 7,623 rows within K = 16; and coverage 62 of 62. The examples and the guides' code wait for
+  M7. M4's surface is at 28 of 32; the milestone is required whole at part 2.
 
 ### M3 part 2, 2026-12-21: M3 is complete
 

@@ -7,7 +7,6 @@
 # 2.0.1's tests/parity_json.cyr.)
 
 # The shapes of the records of f64s: their fields' names in order, each with a NUL after it.
-var _par_halo_shape = "m_vir_msun\0r_vir_kpc\0r_s_kpc\0concentration\0";
 var _par_params_shape = "h\0omega_m\0omega_b\0omega_k\0omega_r\0n_s\0sigma_8\0w0\0wa\0t_cmb\0";
 
 # The variant names of 1.0.1's unit enums whose modules have not landed, as serde writes them.
@@ -103,7 +102,12 @@ fn _par_record(p, len, err: *BrahmandaError, out: *BrahmandaBuf, shape): i64 {
 # Reads the `len` bytes at `p` as a type and writes it to `out`: (1, the read's code), or (0, 0) for a type that is not
 # here.
 fn _par_codec(ty, n, p, len, err: *BrahmandaError, out: *BrahmandaBuf): (i64, i64) {
-    if (_par_eq(ty, n, "HaloProperties") == 1) { return (1, _par_record(p, len, err, out, _par_halo_shape)); }
+    if (_par_eq(ty, n, "HaloProperties") == 1) {
+        var halo: BrahmandaHaloProperties;
+        var got = brahmanda_halo_properties_from_json(&halo, p, len, err);
+        if (got == BRAHMANDA_ERR_NONE) { got = brahmanda_halo_properties_to_json(&halo, out); }
+        return (1, got);
+    }
     if (_par_eq(ty, n, "CosmologyParams") == 1) { return (1, _par_record(p, len, err, out, _par_params_shape)); }
     if (_par_eq(ty, n, "GalaxyProperties") == 1) { return (1, _par_galaxy(p, len, err, out)); }
     if (_par_eq(ty, n, "FilterFunction") == 1) {

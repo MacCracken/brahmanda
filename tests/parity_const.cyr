@@ -129,5 +129,8 @@ fn _par_const(p, n, k): (i64, i64) {
     if (_par_eq(p, n, "power_spectrum.rs::EH_G") == 1 && k >= 0 && k < 90) {
         return (1, load64(&_BRAHMANDA_EH_G + 8 * k));
     }
+    if (_par_eq(p, n, "halo.rs::NFW_C") == 1 && k >= 0 && k < 34) {
+        return (1, load64(&_BRAHMANDA_NFW_C + 8 * k));
+    }
     return (0, 0);
 }
