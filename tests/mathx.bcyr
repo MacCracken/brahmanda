@@ -1,0 +1,98 @@
+# mathx.bcyr — the cost of each correctly rounded primitive, the floor under every formula that calls it (port plan §8,
+# probe P6). criterion has no twin for these: 1.0.1 called glibc. Each runs over 1,024 arguments in the ranges
+# brahmanda's formulas reach. (falak 2.0.1's tests/mathx.bcyr.)
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+
+const ARGS = 1024;
+const CALLS = 16384;      # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var angles: f64[ARGS];    # 0 to 100, as kR reaches
+var units: f64[ARGS];     # -1 to 1
+var sizes: f64[ARGS];     # 0.01 to 10.24
+var sink = 0;
+
+# One primitive by number; 0 is the loop's floor.
+fn call(which, a: f64, u: f64, s: f64): f64 {
+    match which {
+        1 => { return _brahmanda_sin(a); }
+        2 => { return _brahmanda_cos(a); }
+        3 => {
+            var p, q = _brahmanda_sin_cos(a);
+            return p + q;
+        }
+        4 => { return _brahmanda_exp(u * 20.0); }
+        5 => { return _brahmanda_expm1(u); }
+        6 => { return _brahmanda_ln(s); }
+        7 => { return _brahmanda_log1p(s); }
+        8 => { return _brahmanda_log10(s); }
+        9 => { return _brahmanda_cbrt(s); }
+        10 => { return _brahmanda_powf(s, -0.763); }
+        11 => { return _brahmanda_powi(s, 3); }
+        12 => { return _brahmanda_erfc(u * 5.0); }
+        13 => {
+            var gp, gq = _brahmanda_gamma_pq(s, s * 1.1);
+            return gp + gq;
+        }
+        14 => { return f64_sqrt(s); }
+        _ => { return a; }
+    }
+    return a;
+}
+
+# Times WINDOWS windows of CALLS calls of primitive `which`.
+fn measure(name, which) {
+    var b = bench_new(name);
+    var w = 0;
+    var r: f64 = 0.0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            r = call(which, angles[i & 1023], units[i & 1023], sizes[i & 1023]);
+            sink = sink ^ load64(&r);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    bench_report(b);
+    return 0;
+}
+
+# The arguments, in an order the branch predictor cannot learn, then each primitive.
+fn main(): i64 {
+    alloc_init();
+    var k = 0;
+    while (k < ARGS) {
+        var u: f64 = f64_from(((k * 347 + 11) & 1023) - 512) / 512.0;
+        units[k] = u;
+        angles[k] = (u + 1.0) * 50.0;
+        sizes[k] = f64_from(((k * 619 + 37) & 1023) + 1) * 0.01;
+        k = k + 1;
+    }
+    measure("mathx_floor", 0);
+    measure("mathx_sin", 1);
+    measure("mathx_cos", 2);
+    measure("mathx_sin_cos", 3);
+    measure("mathx_exp", 4);
+    measure("mathx_expm1", 5);
+    measure("mathx_ln", 6);
+    measure("mathx_log1p", 7);
+    measure("mathx_log10", 8);
+    measure("mathx_cbrt", 9);
+    measure("mathx_powf", 10);
+    measure("mathx_powi_3", 11);
+    measure("mathx_erfc", 12);
+    measure("mathx_gamma_pq", 13);
+    measure("mathx_sqrt", 14);
+    if (sink == 1) { println("sink"); }
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

@@ -60,6 +60,10 @@ target.
   two constants act below 2^-102. The files' recorded hashes catch all 11.
 - The self-test (`--tamper`) reports a planted error and exits 1, for a rounded function and for the gamma.
 
+**Again in M1 part 1, through the wrappers** (`src/mathx.cyr`), which are what the formulas call, and with `powi` (x^n rounded once:
+tara's integer form for n from 3 to 40, ganita's pow beside it): 3,435,969 arguments on each target, 0 mismatches. `powi` alone had
+400,861, over n from −4 to 40 and every binade that keeps the result in or beside the binary64 range. The gamma's worst is unchanged.
+
 ## P3 — constants, presets and fits against their sources (2026-12-21)
 
 `scripts/oracle/published.py` reads **20 sources at pinned sha256**: CODATA 2022 and the IAU's resolutions on the au, the parsec and

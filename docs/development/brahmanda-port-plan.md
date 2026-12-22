@@ -2,8 +2,8 @@
 
 > **Plan of record.** The maintainer accepted D1–D20 (§0.2) on 2026-12-20, with D9 changed ("Accept, but keep hisab").
 >
-> **M0 is under way**, since 2026-12-21. hisab **3.6.0** has the rule this port asked for and passed every check of §5, step 0. The Rust
-> tree is in `rust-old/`, and no module is written yet. Progress is in [`state.md`](state.md).
+> **M0 is done (2026-12-21), and M1 is under way.** hisab **3.6.0** has the rule this port asked for and passed every check of §5,
+> step 0. The Rust tree is in `rust-old/`, and the foundation's first modules are written. Progress is in [`state.md`](state.md).
 >
 > **The goal**, in the maintainer's words (2026-12-20): "Rust is taken as functionality and features - accuracy is the oracle.
 > Moving away from Rust do not make oracles in that language. Bridges can be held until after primary port process."
@@ -419,3 +419,5 @@ code, took 22.
   three ledgers. The reference found that the truth gate gave its exact evaluation binary64 arguments, so a truth that did arithmetic on
   one rounded it; the gate now passes them exactly. That exposed early underflow in NFW's mass and velocity at tiny radii, which R1's
   series now avoids by its order of operations. **M0 is done.**
+- **2026-12-21**: the maintainer committed 4d ("Committed, go on"). M1 is done in two parts: **1**, the constants, `mathx`, `numtext`,
+  the first bundle and the golden replay; **2**, `owned`, `error`, the JSON parts and logging. Part 1 is done.

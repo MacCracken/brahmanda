@@ -22,11 +22,34 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M0 part 4a: the truth and model machinery; P4 over the background and the windows | done 2026-12-21 |
 | M0 part 4b: P4 over linear power and halos | done 2026-12-21 (ae71a41, and the n_s decision after it) |
 | M0 part 4c: P4 over the web, galaxies, Halofit and the angular functions; K = 16 | done 2026-12-21 (4711602) |
-| M0 part 4d: P5, P6, the `__float128` reference, `gates.sh` and the ledgers | done 2026-12-21, awaiting the maintainer's commit |
-| M1 Foundation | next |
+| M0 part 4d: P5, P6, the `__float128` reference, `gates.sh` and the ledgers | done 2026-12-21 (b7df262). **M0 is complete** |
+| M1 part 1: the constants, the math primitives, a number's text; the first bundle; the golden replay | done 2026-12-21, awaiting the maintainer's commit |
+| M1 part 2: owned buffers, the errors with Rust's text, the JSON parts, logging; M1's close | next |
 | M2–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### M1 part 1, 2026-12-21
+
+- **`src/constants.cyr`**, generated (`gen.py`): 1.0.1's 14 public constants, its 6 private ones that 2.0.0 keeps, and the five of Rust's
+  std that it uses. One with a published source is that source's exact value rounded once (R15–R19, ADR 003 rows 14–23); `LOG_M_HALO_MAX`
+  is 1.0.1's guard. The guards that P4's repairs replace, and the tables of 1.0.1's own kernels, are not ported.
+- **`src/mathx.cyr`**: the 11 transcendentals 1.0.1 calls, correctly rounded behind one name each (`_brahmanda_exp`, …); `erfc` and the
+  incomplete gamma through `src/special.cyr`; `powi` in tara's integer form; and Rust's `max`, `min`, `total_cmp`, `is_finite` and
+  `is_nan`. **`src/numtext.cyr`**: `{}` over bayan, which joins the stdlib leaves with `float_text`.
+- **`dist/brahmanda.cyr`**, the first bundle. The gate checks that it is current, and builds and runs it alone on each target.
+- **The golden replay** (`tests/parity.tcyr`): 10,927 rows, bit for bit on x86_64 ELF, aarch64 (qemu) and PE (wine): the 24 constants as
+  the compiler reads them, the primitives and Rust's float methods (6,148), and a number's five texts (4,755).
+- **P2 ran in full through the wrappers**, which are what the formulas will call, and with `powi`: 3,435,969 arguments a target,
+  0 mismatches. `powi` alone: 400,861, bit for bit.
+- **Planted faults**: 34. Three were missed, each in `powi`'s integer form and none able to change a result: the hand-off test for
+  n = 2, which returns before it, and two comparisons at exactly the hand-off point, whose other side returns the same.
+- **Tests**: `tests/mathx.tcyr` (the wrappers over `special`, `_brahmanda_same_f64s`, the room a number's text needs); the fuzz stub is now
+  a harness, 200,000 rounds of random bits through every primitive and printer; `tests/mathx.bcyr` times the primitives. The scaffold's
+  smoke test and empty bench are gone.
+- **The gate**: every gate passed, 45 steps in 192 s. The bundle builds and runs alone on the three targets; the truth gate ran 63
+  cases and 7,623 rows, 0 past K = 16. Four steps are SKIPped by name: the bundle with logging and coverage (part 2), `doc_code.py` (the
+  first guide that shows a call) and the examples (M7). Surface parity: M1 8 of 26, and the 6 public constants of later files.
 
 ### M0 part 4d, 2026-12-21: M0 is done
 
@@ -171,17 +194,19 @@ The probes' records are in [`port-parity.md`](port-parity.md).
 
 - **Rust spec**: 5,602 lines in `src/`, of which 1,987 are library code (plan, facts table), and 1,230 in `tests/`, `examples/` and
   `benches/`. Frozen at `rust-old/`.
-- **Cyrius port**: `special` and its tables; and the scaffold (`src/main.cyr` and the test, bench and fuzz stubs).
+- **Cyrius port**: `constants` (generated), `special` and its tables, `mathx`, `numtext`, in `dist/brahmanda.cyr`; and the scaffold
+  binary (`src/main.cyr`).
 
 ## Tests
 
-101 assertions in 2 suites: 99 on `special`, 2 in the smoke suite. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts
+132 assertions in 3 suites (99 on `special`, 27 on `mathx`, 6 in the replay, whose 10,927 golden rows count as one each), the fuzz
+harness and the primitives' bench. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts
 for 1 of 343 tests (198 unit, 74 integration, 71 doc), the Simpson helper's, not carried; 0 of 25 benches; 0 of 1 example. None is due before M2.
 
 ## Dependencies
 
-hisab 3.6.0, by tag and lock. stdlib: string, fmt, alloc, vec, str, syscalls, io, math, ganita, fnptr, result, atomic; for tests, assert,
-bench and thread.
+hisab 3.6.0, by tag and lock. stdlib: string, fmt, alloc, vec, str, syscalls, io, math, ganita, fnptr, result, atomic, bayan and
+float_text (bayan brings hashseed and slice); for tests, assert, bench and thread.
 
 ## Consumers
 
@@ -190,7 +215,7 @@ done (plan §11).
 
 ## Next
 
-M1, Foundation: math, special functions, errors, JSON parts and logging, with R15 (plan §7), in two parts. Its first part adds `[lib]`,
-which turns on the bundle's gates.
+M1 part 2: `owned.cyr` (falak 2.1.1's, with `tests/buffers.tcyr`), `error.cyr` with Rust's text, the JSON parts, `logging.cyr` with
+sakshi, and M1's close: its surface whole and `LANDED` = M1.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

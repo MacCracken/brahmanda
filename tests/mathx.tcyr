@@ -1,0 +1,101 @@
+# mathx.tcyr — what the golden replay cannot show of src/mathx.cyr and src/numtext.cyr: the wrappers over
+# src/special.cyr, `_brahmanda_same_f64s`, which the records' `_eq` will call, and the room a number's text needs.
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+
+# 1 when a and b are the same bits.
+#must_use
+fn bits_eq(a: f64, b: f64): i64 {
+    return load64(&a) == load64(&b);
+}
+
+# The wrappers are their providers, bit for bit, and keep their special values.
+fn test_special(): i64 {
+    test_group("erfc and the incomplete gamma, through mathx");
+    var xs: f64[6];
+    xs[0] = 0.0;
+    xs[1] = -0.5;
+    xs[2] = 1.25;
+    xs[3] = 26.5;
+    xs[4] = -6.0;
+    xs[5] = 0.0001;
+    var k = 0;
+    while (k < 6) {
+        var x: f64 = xs[k];
+        assert_eq(bits_eq(_brahmanda_erfc(x), _brahmanda_cm_erfc(x)), 1, "erfc is special.cyr's");
+        var p, q = _brahmanda_gamma_pq(2.5, x + 3.0);
+        var p2, q2 = _brahmanda_gi_gamma_inc(2.5, x + 3.0);
+        assert_eq(bits_eq(p, p2) && bits_eq(q, q2), 1, "P and Q are special.cyr's");
+        k = k + 1;
+    }
+    var nan: f64 = 0.0 / 0.0;
+    var inf: f64 = 1.0 / 0.0;
+    var p0, q0 = _brahmanda_gamma_pq(nan, 1.0);
+    assert_eq(_brahmanda_is_nan(p0) + _brahmanda_is_nan(q0), 2, "(NaN, NaN) for a NaN a");
+    p0, q0 = _brahmanda_gamma_pq(-1.0, 1.0);
+    assert_eq(_brahmanda_is_nan(p0) + _brahmanda_is_nan(q0), 2, "(NaN, NaN) for a ≤ 0");
+    p0, q0 = _brahmanda_gamma_pq(2.0, -1.0);
+    assert_eq(bits_eq(p0, 0.0) && bits_eq(q0, 1.0), 1, "(0, 1) for x ≤ 0");
+    p0, q0 = _brahmanda_gamma_pq(2.0, inf);
+    assert_eq(bits_eq(p0, 1.0) && bits_eq(q0, 0.0), 1, "(1, 0) for x = +∞");
+    assert_eq(bits_eq(_brahmanda_erfc(inf), 0.0), 1, "erfc(+∞) = +0");
+    assert_eq(bits_eq(_brahmanda_erfc(-inf), 2.0), 1, "erfc(−∞) = 2");
+    return 0;
+}
+
+# _brahmanda_same_f64s compares as Rust's `==`: a NaN equals nothing, and −0 is 0.
+fn test_same_f64s(): i64 {
+    test_group("same_f64s");
+    var a: f64[3];
+    var b: f64[3];
+    a[0] = 1.5;
+    a[1] = 0.0;
+    a[2] = -2.0;
+    b[0] = 1.5;
+    b[1] = -0.0;
+    b[2] = -2.0;
+    assert_eq(_brahmanda_same_f64s(&a, &b, 3), 1, "−0 equals 0");
+    b[2] = -2.0000000000000004;
+    assert_eq(_brahmanda_same_f64s(&a, &b, 3), 0, "an ulp apart differ");
+    assert_eq(_brahmanda_same_f64s(&a, &b, 2), 1, "only the first n count");
+    a[0] = 0.0 / 0.0;
+    b[0] = a[0];
+    assert_eq(_brahmanda_same_f64s(&a, &b, 1), 0, "a NaN equals nothing, itself included");
+    assert_eq(_brahmanda_same_f64s(&a, &b, 0), 1, "no numbers are equal");
+    return 0;
+}
+
+# The longest `{}` is the negative smallest subnormal's, 327 bytes, within the room numtext asks for.
+fn test_room(): i64 {
+    test_group("the room a number's text needs");
+    var room[400];
+    memset(&room, 7, 400);
+    var bits = 0x8000000000000001;
+    var tiny: f64 = load64(&bits);
+    var n = _brahmanda_display(tiny, &room);
+    assert_eq(n, 327, "−5e-324 is 327 bytes");
+    assert_eq(n <= _BRAHMANDA_F64_TEXT, 1, "within _BRAHMANDA_F64_TEXT");
+    assert_eq(load8(&room + n), 7, "nothing written past it");
+    var inf: f64 = 1.0 / 0.0;
+    var minus: f64 = -inf;
+    n = _brahmanda_display(minus, &room);
+    assert_eq(n == 4 && memeq(&room, "-inf", 4), 1, "−∞ is `-inf`");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    test_special();
+    test_same_f64s();
+    test_room();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

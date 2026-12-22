@@ -8,7 +8,8 @@
 
 ## Status
 
-**Brahmanda is being ported from Rust to Cyrius, and the port has no library modules yet.** It ships as 2.0.0. Progress is in
+**Brahmanda is being ported from Rust to Cyrius. The port has its foundation's first modules (the constants and the correctly rounded
+primitives) and no public function yet.** It ships as 2.0.0. Progress is in
 [`state.md`](docs/development/state.md), and the [port plan](docs/development/brahmanda-port-plan.md) says what comes when.
 
 Until then, use the Rust crate. 1.0.1 is the final Rust release; it stays on crates.io and receives no new features. Its documentation and
@@ -54,7 +55,10 @@ One error type with five kinds. Rejected inputs log at `warn` and failed computa
 ```sh
 cyrius deps                                  # vendors the pinned stdlib into lib/
 cyrius build src/main.cyr build/brahmanda    # compile
+python3 -I -B scripts/oracle/gen.py --write . # the golden corpus that tests/parity.tcyr replays (never committed)
 cyrius test                                  # run the suites
+cyrius distlib                               # dist/brahmanda.cyr, the one bundle
+bash scripts/gates.sh                        # every gate, as each milestone ends
 ```
 
 ## Relationship to AGNOS Science Stack

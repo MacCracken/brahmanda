@@ -1,0 +1,118 @@
+# parity.tcyr — replays the golden corpus (tests/golden/*.tsv) against the port, every class at 0 ulp.
+#
+# The corpus is generated, never committed: run `python3 -I -B scripts/oracle/gen.py --write .` first. Its values are
+# the accurate ones (ADR 004). The reader and the comparison are tests/parity_core.cyr, and tests/parity_const.cyr,
+# which gen.py writes, reads the constants back. Every module that modules.txt lists is replayed here. (falak 2.0.1's.)
+
+include "src/constants.cyr"
+include "src/special_data.cyr"
+include "src/special.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "tests/parity_const.cyr"
+include "tests/parity_core.cyr"
+
+# Records an f64 output.
+fn _par_got_f(x: f64): i64 {
+    return _par_got(102, load64(&x));
+}
+
+# constants: `<file>::<NAME>`.
+fn _par_constants(fp, n): i64 {
+    var ok, v = _par_const(fp, n, 0);
+    if (ok == 0) { return 0; }
+    return 1 + _par_got(load64(&_par_want_kind), v);
+}
+
+# math: the correctly rounded functions of src/mathx.cyr of one argument, by their Rust names.
+fn _par_math(fp, n): i64 {
+    var x: f64 = load64(&_par_in_val);
+    if (_par_eq(fp, n, "f64::exp") == 1) { return 1 + _par_got_f(_brahmanda_exp(x)); }
+    if (_par_eq(fp, n, "f64::exp_m1") == 1) { return 1 + _par_got_f(_brahmanda_expm1(x)); }
+    if (_par_eq(fp, n, "f64::ln") == 1) { return 1 + _par_got_f(_brahmanda_ln(x)); }
+    if (_par_eq(fp, n, "f64::ln_1p") == 1) { return 1 + _par_got_f(_brahmanda_log1p(x)); }
+    if (_par_eq(fp, n, "f64::log10") == 1) { return 1 + _par_got_f(_brahmanda_log10(x)); }
+    if (_par_eq(fp, n, "f64::sin") == 1) { return 1 + _par_got_f(_brahmanda_sin(x)); }
+    if (_par_eq(fp, n, "f64::cos") == 1) { return 1 + _par_got_f(_brahmanda_cos(x)); }
+    if (_par_eq(fp, n, "f64::cbrt") == 1) { return 1 + _par_got_f(_brahmanda_cbrt(x)); }
+    if (_par_eq(fp, n, "erfc") == 1) { return 1 + _par_got_f(_brahmanda_erfc(x)); }
+    return 0;
+}
+
+# math: `sin_cos`, the functions of two arguments, and Rust's float methods.
+fn _par_floats(fp, n): i64 {
+    var x: f64 = load64(&_par_in_val);
+    var y: f64 = load64(&_par_in_val + 8);
+    if (_par_eq(fp, n, "f64::sin_cos") == 1) {
+        var s, c = _brahmanda_sin_cos(x);
+        return 1 + _par_got_f(s) + _par_got_f(c);
+    }
+    if (_par_eq(fp, n, "f64::powf") == 1) { return 1 + _par_got_f(_brahmanda_powf(x, y)); }
+    if (_par_eq(fp, n, "f64::powi") == 1) { return 1 + _par_got_f(_brahmanda_powi(x, load64(&_par_in_val + 8))); }
+    if (_par_eq(fp, n, "f64::sqrt") == 1) { return 1 + _par_got_f(f64_sqrt(x)); }
+    if (_par_eq(fp, n, "f64::ceil") == 1) { return 1 + _par_got_f(f64_ceil(x)); }
+    if (_par_eq(fp, n, "f64::abs") == 1) { return 1 + _par_got_f(f64_abs(x)); }
+    if (_par_eq(fp, n, "f64::is_finite") == 1) { return 1 + _par_got(105, _brahmanda_is_finite(x)); }
+    if (_par_eq(fp, n, "f64::is_nan") == 1) { return 1 + _par_got(105, _brahmanda_is_nan(x)); }
+    if (_par_eq(fp, n, "f64::max") == 1) { return 1 + _par_got_f(_brahmanda_max(x, y)); }
+    if (_par_eq(fp, n, "f64::min") == 1) { return 1 + _par_got_f(_brahmanda_min(x, y)); }
+    if (_par_eq(fp, n, "f64::total_cmp") == 1) { return 1 + _par_got(105, _brahmanda_total_cmp(x, y)); }
+    return 0;
+}
+
+# text: Rust's `{}` and `{:.N}` of an f64, and serde_json's, each in a fresh buffer.
+fn _par_text(fp, n): i64 {
+    var x: f64 = load64(&_par_in_val);
+    var out = alloc(400);
+    if (_par_eq(fp, n, "{}") == 1) { return 1 + _par_got_bytes(115, out, _brahmanda_display(x, out)); }
+    if (_par_eq(fp, n, "{:.0}") == 1) { return 1 + _par_got_bytes(115, out, fmt_float_fixed_buf(load64(&x), out, 0)); }
+    if (_par_eq(fp, n, "{:.1}") == 1) { return 1 + _par_got_bytes(115, out, fmt_float_fixed_buf(load64(&x), out, 1)); }
+    if (_par_eq(fp, n, "{:.4}") == 1) { return 1 + _par_got_bytes(115, out, fmt_float_fixed_buf(load64(&x), out, 4)); }
+    if (_par_eq(fp, n, "serde_json") == 1) {
+        return 1 + _par_got_bytes(115, out, bayan_f64_to_json_serde(load64(&x), out));
+    }
+    return 0;
+}
+
+# Runs one row's function: 1, or 0 for a function this suite does not know.
+fn _par_dispatch(fp, n): i64 {
+    if (_par_constants(fp, n) == 1 || _par_math(fp, n) == 1) { return 1; }
+    if (_par_floats(fp, n) == 1) { return 1; }
+    return _par_text(fp, n);
+}
+
+# Replays tests/golden/<name>.tsv, the name being the `n` bytes at `p`; a missing or empty file fails.
+fn _par_replay(p, n): i64 {
+    var path[128];
+    if (n > 100) { n = 100; }
+    memcpy(&path, "tests/golden/", 13);
+    memcpy(&path + 13, p, n);
+    memcpy(&path + 13 + n, ".tsv", 5);
+    assert_eq(_par_file(&path) > 0, 1, &path);
+    return 0;
+}
+
+# Replays every module that modules.txt lists.
+fn main(): i64 {
+    alloc_init();
+    test_group("golden corpus (python3 -I -B scripts/oracle/gen.py --write . writes it)");
+    var size = 0;
+    var list = file_read_whole("tests/golden/modules.txt", &size);
+    var modules = 0;
+    var at = 0;
+    while (list > 0 && at < size) {
+        var end = _par_field(list + at, list + size, 10) - list;
+        _par_replay(list + at, end - at);
+        modules = modules + 1;
+        at = end + 1;
+    }
+    assert(modules >= 3, "modules.txt lists the golden modules");
+    _par_summary();
+    assert_eq(_par_failed, 0, "every golden row is bit-identical");
+    assert_eq(_par_ok, _par_rows, "every golden row was judged");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);
