@@ -1,0 +1,292 @@
+"""halo.rs in binary64 (ADR 004): 1.0.1's formulas in its operation order, on P3's constants, but for the repairs P4 settled:
+- R1: the NFW mass factor ln(1 + x) − x/(1 + x) as Σ_{n≥2} yⁿ/n, y = x/(1 + x), below x = NFW_SERIES_BELOW;
+- R11: schechter_cumulative is the whole integral, φ* ∫ x^α e^(−x) dx from x_min, by hisab's rule over u = ln x;
+- R18: Sheth & Tormen's A is the normalisation P3 computed;
+- SHAM's halo abundance by hisab's rule (P4).
+`old=True` keeps 1.0.1's forms where the port's differ.
+"""
+import math
+
+import constants as P3
+
+from . import num as N
+from . import power as MP
+from .quad import gauss_legendre
+
+PI, LN_10 = math.pi, N.ln(10.0)
+M_SUN, MPC_M, KPC_M, G = (P3.value(n) for n in ("M_SUN", "MPC_M", "KPC_M", "G"))
+DELTA_C, ST_A, ST_P, ST_BIG_A = (P3.value(n) for n in ("DELTA_C", "ST_A", "ST_P", "ST_BIG_A"))
+ST_BIG_A_101 = 0.3222
+TINKER_DELTA, LOG_M_HALO_MAX = 200.0, 16.0
+
+NFW_SERIES_BELOW = 0.5          # R1 (P4)
+NFW_TERMS = 34                  # y < 1/3 there: (1/3)^34/36 < 2^-55
+SCHECHTER_WIDTH = 0.75          # R11: the widest panel over u = ln x below x = 1 (P4)
+SCHECHTER_X_WIDTH = 3.0         # and over x itself above (P4)
+SCHECHTER_NATS = 50.0           # x runs this far past max(x_min, 1, α + 1) (P4)
+SHAM_PANELS = 16                # the halo abundance over log M (P4)
+
+_NFW_C = [P3.M.round_exact(P3.Q(1, n)) for n in range(2, 2 + NFW_TERMS)]
+
+
+def mean_matter_density_h2(c):
+    rho_m_kg_m3 = c.omega_m * c.rho_crit
+    rho_m_msun_mpc3 = rho_m_kg_m3 * (MPC_M * MPC_M * MPC_M) / M_SUN
+    return rho_m_msun_mpc3 / (c.h * c.h * c.h)
+
+
+def _positive3(r, rho_s, r_s, context):
+    for v in (r, rho_s, r_s):
+        N.require_finite(v, context)
+    if r <= 0.0 or rho_s <= 0.0 or r_s <= 0.0:
+        raise N.invalid_structure(f"{context}: r, rho_s, r_s must be positive")
+
+
+def nfw_density(r, rho_s, r_s):
+    _positive3(r, rho_s, r_s, "nfw_density")
+    x = r / r_s
+    return N.ensure_finite(N.div(rho_s, x * (1.0 + x) * (1.0 + x)), "nfw_density")
+
+
+def nfw_factor(x):
+    """ln(1 + x) − x/(1 + x). R1: below NFW_SERIES_BELOW the two cancel (1.8e-13 at x = 0.01, 14 % at 4e-8), so it is
+    Σ_{n≥2} yⁿ/n with y = x/(1 + x), by Horner's rule on the rounded 1/n; above, ln_1p(x) spares the rounding of 1 + x."""
+    if x < NFW_SERIES_BELOW:
+        y = x / (1.0 + x)
+        acc = _NFW_C[-1]
+        for coef in reversed(_NFW_C[:-1]):
+            acc = acc * y + coef
+        return acc * y * y
+    return N.ln_1p(x) - x / (1.0 + x)
+
+
+def nfw_enclosed_mass(r, rho_s, r_s, old=False):
+    _positive3(r, rho_s, r_s, "nfw_enclosed_mass")
+    x = r / r_s
+    factor = N.ln(1.0 + x) - x / (1.0 + x) if old else nfw_factor(x)
+    return N.ensure_finite(4.0 * PI * rho_s * r_s * r_s * r_s * factor, "nfw_enclosed_mass")
+
+
+def nfw_circular_velocity(r_kpc, rho_s, r_s_kpc, old=False):
+    m = nfw_enclosed_mass(r_kpc, rho_s, r_s_kpc, old)
+    m_kg = m * M_SUN
+    r_m = r_kpc * KPC_M
+    v_ms = N.sqrt(G * m_kg / r_m)
+    return N.ensure_finite(v_ms / 1e3, "nfw_circular_velocity")
+
+
+def virial_radius(m, c):
+    N.require_finite(m, "virial_radius")
+    if m <= 0.0:
+        raise N.invalid_structure("virial_radius: mass must be positive")
+    delta = 200.0
+    m_kg = m * M_SUN
+    r_m = N.cbrt(3.0 * m_kg / (4.0 * PI * delta * c.rho_crit))
+    return N.ensure_finite(r_m / KPC_M, "virial_radius")
+
+
+def concentration_dutton_maccio(m, c):
+    N.require_finite(m, "concentration_dutton_maccio")
+    if m <= 0.0:
+        raise N.invalid_structure("concentration_dutton_maccio: mass must be positive")
+    log_m = N.log10(m / (1e12 / c.h))
+    log_c = 0.905 - 0.101 * log_m
+    return N.ensure_finite(N.powf(10.0, log_c), "concentration_dutton_maccio")
+
+
+def halo_properties(m, c):
+    """HaloProperties::from_mass: (M, R_vir, r_s, c)."""
+    N.require_finite(m, "HaloProperties::from_mass")
+    r_vir = virial_radius(m, c)
+    conc = concentration_dutton_maccio(m, c)
+    return m, r_vir, r_vir / conc, conc
+
+
+def lagrangian_radius(m, c):
+    N.require_finite(m, "lagrangian_radius")
+    if m <= 0.0:
+        raise N.invalid_structure("lagrangian_radius: mass must be positive")
+    m_kg = m * M_SUN
+    rho_m = c.omega_m * c.rho_crit
+    r_m = N.cbrt(3.0 * m_kg / (4.0 * PI * rho_m))
+    return N.ensure_finite(r_m / MPC_M * c.h, "lagrangian_radius")
+
+
+def peak_height(m, z, c, old=False):
+    r = lagrangian_radius(m, c)
+    sigma = MP.sigma_r(r, z, c, old)
+    return N.ensure_finite(DELTA_C / sigma, "peak_height")
+
+
+def mass_function(m, z, c, f_nu, old=False):
+    r = lagrangian_radius(m, c)
+    sigma, dlns_dlnr = MP.sigma_and_log_slope(r, z, c, old)
+    nu = DELTA_C / sigma
+    dlns_dlnm = dlns_dlnr / 3.0
+    rho_m = mean_matter_density_h2(c)
+    return N.ensure_finite(rho_m / m * abs(dlns_dlnm) * f_nu(nu), "mass_function")
+
+
+def _mass_ok(m, z, context):
+    N.require_finite(m, context)
+    N.require_finite(z, context)
+    if m <= 0.0:
+        raise N.invalid_structure(f"{context}: mass must be positive")
+
+
+def press_schechter_dndlnm(m, z, c, old=False):
+    _mass_ok(m, z, "press_schechter_dndlnm")
+    return mass_function(m, z, c, lambda nu: N.sqrt(2.0 / PI) * nu * N.exp(-nu * nu / 2.0), old)
+
+
+def bias_mo_white(m, z, c, old=False):
+    nu = peak_height(m, z, c, old)
+    return N.ensure_finite(1.0 + (nu * nu - 1.0) / DELTA_C, "bias_mo_white")
+
+
+def sheth_tormen_dndlnm(m, z, c, old=False):
+    _mass_ok(m, z, "sheth_tormen_dndlnm")
+    big_a = ST_BIG_A_101 if old else ST_BIG_A
+
+    def f(nu):
+        a_nu2 = ST_A * nu * nu
+        return big_a * N.sqrt(2.0 * ST_A / PI) * nu * (1.0 + N.powf(a_nu2, -ST_P)) * N.exp(-a_nu2 / 2.0)
+    return mass_function(m, z, c, f, old)
+
+
+def bias_sheth_tormen(m, z, c, old=False):
+    nu = peak_height(m, z, c, old)
+    a_nu2 = ST_A * nu * nu
+    b = 1.0 + (a_nu2 - 1.0) / DELTA_C + 2.0 * ST_P / (DELTA_C * (1.0 + N.powf(a_nu2, ST_P)))
+    return N.ensure_finite(b, "bias_sheth_tormen")
+
+
+def tinker08_alpha(delta):
+    return N.powf(10.0, -N.powf(0.75 / N.log10(delta / 75.0), 1.2))
+
+
+def tinker08_dndlnm(m, z, c, old=False):
+    _mass_ok(m, z, "tinker08_dndlnm")
+    a0, a_a, a_b, a_c = 0.186, 1.47, 2.57, 1.19
+    big_a = a0 * N.powf(1.0 + z, -0.14)
+    a = a_a * N.powf(1.0 + z, -0.06)
+    b = a_b * N.powf(1.0 + z, -tinker08_alpha(TINKER_DELTA))
+    cc = a_c
+
+    def f(nu):
+        sigma = DELTA_C / nu
+        return big_a * (N.powf(sigma / b, -a) + 1.0) * N.exp(-cc / (sigma * sigma))
+    return mass_function(m, z, c, f, old)
+
+
+def tinker10_bias_nu(nu, delta):
+    y = N.log10(delta)
+    damp = N.exp(-N.powi(4.0 / y, 4))
+    big_a = 1.0 + 0.24 * y * damp
+    a = 0.44 * y - 0.88
+    big_b, b = 0.183, 1.5
+    big_c = 0.019 + 0.107 * y + 0.19 * damp
+    cc = 2.4
+    nu_a = N.powf(nu, a)
+    return 1.0 - big_a * nu_a / (nu_a + N.powf(DELTA_C, a)) + big_b * N.powf(nu, b) + big_c * N.powf(nu, cc)
+
+
+def bias_tinker10(m, z, c, old=False):
+    nu = peak_height(m, z, c, old)
+    return N.ensure_finite(tinker10_bias_nu(nu, TINKER_DELTA), "bias_tinker10")
+
+
+def mass_accretion_wechsler(m0, z, alpha):
+    for v in (m0, z, alpha):
+        N.require_finite(v, "mass_accretion_wechsler")
+    if m0 <= 0.0:
+        raise N.invalid_structure("mass_accretion_wechsler: mass must be positive")
+    if alpha <= 0.0:
+        raise N.invalid_structure("mass_accretion_wechsler: alpha must be positive")
+    return N.ensure_finite(m0 * N.exp(-alpha * z), "mass_accretion_wechsler")
+
+
+def accretion_rate_from_concentration(conc):
+    N.require_finite(conc, "accretion_rate_from_concentration")
+    if conc <= 0.0:
+        raise N.invalid_structure("accretion_rate_from_concentration: c must be positive")
+    return N.ensure_finite(2.0 * 4.1 / conc, "accretion_rate_from_concentration")
+
+
+def mass_accretion_mcbride(m0, z, beta, gamma):
+    for v in (m0, z, beta, gamma):
+        N.require_finite(v, "mass_accretion_mcbride")
+    if m0 <= 0.0:
+        raise N.invalid_structure("mass_accretion_mcbride: mass must be positive")
+    if gamma <= 0.0:
+        raise N.invalid_structure("mass_accretion_mcbride: gamma must be positive")
+    return N.ensure_finite(m0 * N.powf(1.0 + z, beta) * N.exp(-gamma * z), "mass_accretion_mcbride")
+
+
+def schechter_smf(log_m, log_m0, phi_star, alpha):
+    for v in (log_m, log_m0, phi_star, alpha):
+        N.require_finite(v, "schechter_smf")
+    if phi_star <= 0.0:
+        raise N.invalid_structure("schechter_smf: phi_star must be positive")
+    x = N.powf(10.0, log_m - log_m0)
+    phi = LN_10 * phi_star * N.powf(x, alpha + 1.0) * N.exp(-x)
+    return N.ensure_finite(phi, "schechter_smf")
+
+
+def schechter_cumulative(log_min, log_m0, phi_star, alpha, old=False):
+    """n(>M*) = ∫ φ d log M from log M*_min up. R11: the whole integral, φ* ∫_x_min^∞ x^α e^(−x) dx, by hisab's rule: over
+    u = ln x below x = 1, where x^(α+1) e^(−x) is smooth in u, then over x itself to max(x_min, 1, α + 1) + SCHECHTER_NATS,
+    where it has fallen e^-50 below its start. 1.0.1 used 200 Simpson panels over log M up to log M*₀ + 4: 7 % off at
+    log M* = 13."""
+    N.require_finite(log_min, "schechter_cumulative")
+    N.require_finite(log_m0, "schechter_cumulative")
+    log_max = log_m0 + 4.0
+    if log_min >= log_max:
+        return 0.0
+    if old:
+        from .background import simpson
+        n = simpson(lambda lm: schechter_smf(lm, log_m0, phi_star, alpha), log_min, log_max, 200)
+        return N.ensure_finite(n, "schechter_cumulative")
+    schechter_smf(log_min, log_m0, phi_star, alpha)             # its checks, in its order
+    x_min = N.powf(10.0, log_min - log_m0)
+    total = 0.0
+    if x_min < 1.0:
+        u_lo = N.ln(x_min)
+        total = gauss_legendre(lambda u: N.powf(N.exp(u), alpha + 1.0) * N.exp(-N.exp(u)), u_lo, 0.0,
+                               max(1, int(N.ceil(-u_lo / SCHECHTER_WIDTH))))
+    x_lo = N.max_(x_min, 1.0)
+    x_hi = N.max_(x_lo, alpha + 1.0) + SCHECHTER_NATS
+    total += gauss_legendre(lambda x: N.powf(x, alpha) * N.exp(-x), x_lo, x_hi, max(1, int(N.ceil((x_hi - x_lo) / SCHECHTER_X_WIDTH))))
+    return N.ensure_finite(phi_star * total, "schechter_cumulative")
+
+
+def _n_halo(log_m_h, z, c, old):
+    def f(log_m):
+        return press_schechter_dndlnm(N.powf(10.0, log_m), z, c, old) * LN_10
+    if old:
+        from .background import simpson
+        return simpson(f, log_m_h, LOG_M_HALO_MAX, 100)
+    return gauss_legendre(f, log_m_h, LOG_M_HALO_MAX, SHAM_PANELS)
+
+
+def sham_stellar_mass(m_halo, z, log_m0, phi_star, alpha, c, old=False):
+    for v in (m_halo, z, log_m0, phi_star, alpha):
+        N.require_finite(v, "sham_stellar_mass")
+    if m_halo <= 0.0:
+        raise N.invalid_structure("sham_stellar_mass: halo mass must be positive")
+    log_m_h = N.log10(m_halo)
+    if log_m_h >= LOG_M_HALO_MAX:
+        raise N.invalid_structure("sham_stellar_mass: halo mass must be below 1e16 M_sun")
+    n_halo = _n_halo(log_m_h, z, c, old)
+    if n_halo <= 0.0:
+        raise N.computation("sham_stellar_mass", "cumulative halo density is not positive")
+    lo, hi = 6.0, log_m0 + 3.0
+    if schechter_cumulative(lo, log_m0, phi_star, alpha, old) < n_halo:
+        raise N.computation("sham_stellar_mass", "halo abundance exceeds n_gal(>10^6 M_sun); outside the search range")
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        if schechter_cumulative(mid, log_m0, phi_star, alpha, old) > n_halo:
+            lo = mid
+        else:
+            hi = mid
+    return N.ensure_finite(0.5 * (lo + hi), "sham_stellar_mass")

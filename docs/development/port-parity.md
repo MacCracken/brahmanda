@@ -189,6 +189,67 @@ once, and counts each candidate rule's own error in ulps of the exact value, wit
 - **The age of a universe of dark energy alone.** With no matter, radiation or positive curvature, its integrand goes like
   a^(3(1 + w₀ + w_a)/2 − 1) at a = 0, and 1.0.1 accepts it whenever w₀ + w_a > −1.
 
+## P4, part 4b: linear power and halos (2026-12-21)
+
+**σ(R)'s truth is the whole integral**, from k = 0 to infinity (`truth/power.py`):
+- below x = kR = 4, Gauss-Legendre over decades of ln k, each piece checked against its halves to 2^-115;
+- above, W² is split exactly into a smooth part, (9/2)(x² + 1)/x⁶, integrated to infinity, and an oscillating part, summed over half
+  periods and extrapolated by Wynn's ε-algorithm, as QUADPACK's QAWF does. The slope's integrand splits the same way.
+
+Split at kR = 4 and at kR = 10, it agrees with itself to 1e-37. `truth/sigma.c` is the same algorithm in C and MPFR, 8 to 10 times
+faster. It agrees with the Python one to 1e-67 or better on 16 checks, and serves the gate. The moved truths of the input spread run at
+2^-80, since only their difference from the row's truth counts.
+
+**Results**, the worst figure in K's units:
+
+| Function | Rows | Worst, 2.0 | Worst, 1.0.1's form | Change |
+|---|---:|---:|---:|---|
+| `transfer_function_eh` | 400 | 3.6 | — | the default T₀ (R17) |
+| `transfer_function_eh_wiggle` | 798 | 4.6 | 59 | R22 |
+| `primordial_power` | 400 | 0.36 | — | — |
+| `power_spectrum_amplitude` (A_s) | 16 | 2.1 | 2.3e9 | R7 |
+| `linear_power_spectrum` | 15 | 0.95 | — | R7 |
+| `sigma_r`, top hat | 16 | 1.7 | 3.3e9 | R5 |
+| `sigma_r_filter`, Gaussian and sharp k | 32 | 4.4 | — | R5 |
+| σ and d ln σ/d ln R, for the mass functions | 16 | 1.5 | 1.8e13 | R6 |
+| `nfw_density` | 404 | 1.0 | — | — |
+| `nfw_enclosed_mass`, `nfw_circular_velocity` | 808 | 1.7 | 1e169 | R1 |
+| `virial_radius`, `lagrangian_radius`, `concentration_dutton_maccio` | 1,200 | 2.9 | — | — |
+| `peak_height` and the three mass functions | 41 | 2.7 | — | R5–R7, R18 |
+| the three biases | 36 | 5.9 | — | R5–R7 |
+| the accretion functions | 1,200 | 0.97 | — | — |
+| `schechter_smf` | 100 | 0.29 | — | — |
+| `schechter_cumulative` | 126 | 1.5 | 1.3e11 | R11 |
+
+A row of σ costs some 3 s of truth, so those cases have 10 to 16 rows each. The gate draws more in 4d.
+
+**What P4 settled:**
+- **R5 and R6, σ²(R) and its slope.** The model takes the truth's parts with hisab's rule, chosen by `scripts/probes/p4_sigma.py`:
+  - below k_lo = min(1e-7, 1e-6/R) h/Mpc, the closed leading term;
+  - to x = 4, panels in ln k no wider than 1;
+  - the smooth part over s = ln(x/4), past the transfer function's turnover and then 45/(5 − n_s) e-folds;
+  - the oscillating part over 48 half-periods, the partial sums averaged 24 times (Euler's transform).
+
+  About 1,200 evaluations each, against 1.0.1's 1,000. The low range's few ulps come from evaluating T(k), not from the rule: writing
+  k^(3+n_s) as a pow instead of 1.0.1's exp((3 + n_s) ln k) changed less than an ulp, so 1.0.1's form stays.
+- **R7, A_s.** It follows from R5. A_s is NaN where σ² diverges, so P(k) fails there instead of returning a number.
+- **R1, NFW's mass factor.** Below x = 0.5 it is Σ_{n≥2} yⁿ/n with y = x/(1 + x); above, ln_1p(x) − x/(1 + x).
+- **R11, Schechter's count.** The whole integral φ* ∫ x^α e^(−x) dx, over ln x below x = 1 and over x above, 50 e-folds past the peak.
+  1.0.1's mesh could not follow the cutoff: 7 % at log M* = 13, and up to 1.3e11 in K's units.
+- **R22, found by P4: Eisenstein & Hu's G(y)** (Eq. 15). Its two terms cancel to leading order, about 150× at Planck's y ≈ 3. With
+  u = 1/√(1 + y), it is 8y Σ_{n≥1} n u^(2n+1)/((2n+1)(2n+3)), every term positive, summed from y = 0.5. The worst figure falls from
+  59–72 to 4.6, and its 99th percentile from 19 to 2.8.
+- **R18 applied.** Sheth & Tormen's A is the normalisation, in the model and the truth.
+
+**For the maintainer:**
+- **σ(R) outside convergence.** The whole integral exists only for −3 < n_s < 5 (top hat) or −3 < n_s (Gaussian, sharp k). 1.0.1
+  returns a number for any finite n_s, set by its cut range. The model refuses n_s outside with `InvalidStructure`, and A_s is NaN
+  there. It is also unsound above about n_s = 4.4, where the smooth tail runs so far that k^(3+n_s) overflows; the gate has drawn n_s
+  from −1 to 3. **Proposal**: refuse outside (−3, 4] for the top hat, and document it.
+- **SHAM moves to 4c.** Its halo abundance integrates the mass function over mass, and at high z the integrand falls by hundreds of
+  orders of magnitude across a uniform mesh. So its panels must follow the cutoff, as Schechter's do. Its truth also nests σ inside an
+  integral, too costly at today's speed. It goes with Limber's C_l, which has the same nested shape.
+
 ## P7 — Rust's text of an f64 (2026-12-21, `float_text` and bayan in cyrius 6.7.24)
 
 `scripts/probes/p7_text.py`: **23,773 values in 8 forms on each target, 0 differ** from `golden.py`'s exact arithmetic. `{}` and serde_json's

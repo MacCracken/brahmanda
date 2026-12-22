@@ -11,8 +11,13 @@ from typing import Callable, NamedTuple
 
 from model import background as MB
 from model import cosmology as MC
+from model import halo as MH
+from model import power as MP
 
 from . import background as TB
+from . import halo as TH
+from . import power as TP
+from . import real as TR
 
 FIELDS = TB.FIELDS
 H, OM, OB, OK, OR, NS, S8, W0, WA, TC, H0, RHO, OL = range(1, 14)          # an argument's place, after z or x
@@ -28,6 +33,7 @@ class Case(NamedTuple):
     moved: tuple = None             # the arguments whose half ulp is an input's spread; None: every float
     edges: tuple = ()
     old: Callable = None
+    loose: bool = False             # the moved truths at 2^-80 (truth/power.py): only their difference from the row's counts
 
 
 # ── arguments ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -175,4 +181,149 @@ def record_cases():
     ]
 
 
-CASES = background_cases() + window_cases() + record_cases()
+# ── linear power and halos (4b) ─────────────────────────────────────────────────────────────────────────────────────
+
+def matter(r):
+    """Primaries with matter: Ω_m from 0.05 to 1, Ω_b up to 0.1 and 0 and Ω_m at the edges, n_s and σ₈ around and far from the
+    presets, T₀ at the presets' and elsewhere."""
+    p = list(primaries(r))
+    p[0] = r.choice((0.674, 0.6932, r.uniform(0.5, 0.9), lg(r, 0.3, 1.5)))
+    p[1] = r.choice((0.315, 0.2865, r.uniform(0.05, 1.0)))
+    p[2] = r.choice((0.049, r.uniform(0.0, min(p[1], 0.1)), 0.0, p[1]))
+    p[5] = r.choice((0.965, 0.9608, r.uniform(0.8, 1.2), r.uniform(-1.0, 3.0)))
+    p[6] = r.choice((0.811, 0.82, r.uniform(0.6, 1.0)))
+    p[9] = r.choice((2.7255, 2.72548, r.uniform(2.0, 3.5)))
+    return p
+
+
+def cosmo_matter(r, z):
+    for _ in range(1000):
+        f = record(matter(r))
+        if physical(f, max(z, 0.0), min(z, 0.0)):
+            return f
+    raise RuntimeError("no physical cosmology drawn")
+
+
+def radius(r):
+    return r.choice((8.0, r.uniform(1.0, 20.0), lg(r, 0.01, 300.0), lg(r, 0.01, 300.0), 0.01, 300.0))
+
+
+def redshift_low(r):
+    return r.choice((0.0, 0.0, r.uniform(0.0, 3.0), lg(r, 1e-6, 10.0)))
+
+
+SHAPE = (OM, OB, H, TC, NS)                               # what Δ² reads
+POWER_IN = SHAPE + (S8,) + E_IN[1:]                       # and A_s and D(z)
+
+
+def cosmo_args(draw):
+    def sample(r):
+        lead = draw(r)
+        z = lead[1] if len(lead) > 1 else 0.0
+        return (*lead, *cosmo_matter(r, z))
+    return sample
+
+
+def with_c(fn, lead):
+    return lambda *a: fn(*a[:lead], MC.Cosmology(*a[lead:]))
+
+
+def truth_with_c(fn, lead):
+    return lambda *a: fn(*a[:lead], TB.Cosmo(a[lead:]))
+
+
+def shifted(moved, lead):
+    """The cosmology's places after `lead` leading arguments (a case's own arguments come first)."""
+    return tuple(range(lead)) + tuple(lead - 1 + m for m in moved)
+
+
+def _old_g(fn):
+    def call(*a):
+        MP.OLD_G = True
+        try:
+            return fn(*a)
+        finally:
+            MP.OLD_G = False
+    return call
+
+
+def power_cases():
+    out = []
+    pk = lambda r: (lg(r, 1e-5, 1e3), r.uniform(0.05, 1.0), 0.0, 0.0)  # noqa: E731
+
+    def tf_args(r):
+        k, om, _, _ = pk(r)
+        return k, om, r.choice((0.049, r.uniform(0.0, min(om, 0.1)), 0.0, om)), r.choice((0.674, r.uniform(0.5, 0.9), lg(r, 0.3, 1.5)))
+    t0 = MP.T_CMB_DEFAULT
+    out.append(Case("power.transfer_function_eh", tf_args, MP.transfer_function_eh,
+                    lambda k, om, ob, h: TP.no_wiggle(k, om, ob, h, TR.Real(t0))))
+    out.append(Case("power.transfer_function_eh_wiggle", tf_args, MP.transfer_function_eh_wiggle,
+                    lambda k, om, ob, h: TP.wiggle(k, om, ob, h, TR.Real(t0)), old=_old_g(MP.transfer_function_eh_wiggle)))
+    out.append(Case("power.primordial_power", cosmo_args(lambda r: (lg(r, 1e-5, 1e3),)), with_c(MP.primordial_power, 1),
+                    truth_with_c(lambda k, c: TR.power(k, c.n_s), 1), moved=shifted((NS,), 1)))
+    aspl = lambda c: TP.a_s(c)  # noqa: E731
+    out.append(Case("power.power_spectrum_amplitude", lambda r: cosmo_matter(r, 0.0),
+                    lambda *f: MP.power_spectrum_amplitude(MC.Cosmology(*f)), lambda *f: aspl(TB.Cosmo(f)), cost=20,
+                    moved=tuple(m - 1 for m in SHAPE + (S8,)), old=lambda *f: MP.power_spectrum_amplitude(MC.Cosmology(*f), True),
+                    loose=True))
+
+    def lin_truth(k, z, c):
+        t = TP.no_wiggle(k, c.omega_m, c.omega_b, c.h, c.t_cmb)
+        d = TB.growth_factor_w(z, c)
+        return TP.a_s(c) * TR.power(k, c.n_s) * t * t * d * d
+    out.append(Case("power.linear_power_spectrum", cosmo_args(lambda r: (lg(r, 1e-5, 1e3), redshift_low(r))),
+                    with_c(MP.linear_power_spectrum, 2), truth_with_c(lin_truth, 2), cost=20, moved=shifted(POWER_IN, 2),
+                    old=with_c(lambda k, z, c: MP.linear_power_spectrum(k, z, c, True), 2), loose=True))
+    for name, filt in (("sigma_r_tophat", MC.TOPHAT), ("sigma_r_gaussian", MC.GAUSSIAN), ("sigma_r_sharp_k", MC.SHARP_K)):
+        out.append(Case(f"power.{name}", cosmo_args(lambda r: (radius(r), redshift_low(r))),
+                        with_c(lambda r_, z, c, f=filt: MP.sigma_r_filter(r_, z, c, f), 2),
+                        truth_with_c(lambda r_, z, c, f=filt: TR.sqrt(TP.a_s(c) * TP.sigma2_raw(r_, c, f)) * TB.growth_factor_w(z, c), 2),
+                        cost=30, moved=shifted(POWER_IN, 2),
+                        old=with_c(lambda r_, z, c, f=filt: MP.sigma_r_filter(r_, z, c, f, True), 2), loose=True))
+    out.append(Case("power.sigma_and_log_slope", cosmo_args(lambda r: (radius(r), redshift_low(r))),
+                    with_c(MP.sigma_and_log_slope, 2), truth_with_c(lambda r_, z, c: (TH.sigma(r_, z, c), TH.slope(r_, c)), 2),
+                    "rr", cost=40, moved=shifted(POWER_IN, 2),
+                    old=with_c(lambda r_, z, c: MP.sigma_and_log_slope(r_, z, c, True), 2), loose=True))
+    return out
+
+
+def mass(r):
+    return r.choice((1e12, 1e15, lg(r, 1e8, 1e16), lg(r, 1e10, 1e15)))
+
+
+def halo_cases():
+    out = []
+    nfw_args = lambda r: (r.choice((lg(r, 1e-12, 1e3), lg(r, 0.01, 10.0), lg(r, 1e-300, 1e-12))) * 20.0, lg(r, 1e5, 1e9), 20.0)  # noqa: E731
+    for name in ("nfw_density", "nfw_enclosed_mass", "nfw_circular_velocity"):
+        m = getattr(MH, name)
+        old = (lambda *a, m=m: m(*a, old=True)) if name != "nfw_density" else None
+        out.append(Case(f"halo.{name}", nfw_args, m, getattr(TH, name), old=old,
+                        edges=[(x * 20.0, 1e7, 20.0) for x in (MH.NFW_SERIES_BELOW, math.nextafter(MH.NFW_SERIES_BELOW, 0), 4e-8, 0.01)]))
+    lead_m = cosmo_args(lambda r: (mass(r),))
+    for name, truth in (("virial_radius", TH.virial_radius), ("concentration_dutton_maccio", TH.concentration),
+                        ("lagrangian_radius", TH.lagrangian_radius)):
+        out.append(Case(f"halo.{name}", lead_m, with_c(getattr(MH, name), 1), truth_with_c(truth, 1)))
+    lead_mz = cosmo_args(lambda r: (mass(r), redshift_low(r)))
+    for name, truth, kinds in (("peak_height", TH.peak_height, "r"), ("press_schechter_dndlnm", TH.press_schechter, "r"),
+                               ("sheth_tormen_dndlnm", TH.sheth_tormen, "r"), ("tinker08_dndlnm", TH.tinker08, "r"),
+                               ("bias_mo_white", TH.bias_mo_white, "r"), ("bias_sheth_tormen", TH.bias_sheth_tormen, "r"),
+                               ("bias_tinker10", TH.bias_tinker10, "r")):
+        m = getattr(MH, name)
+        out.append(Case(f"halo.{name}", lead_mz, with_c(m, 2), truth_with_c(truth, 2), kinds, cost=40,
+                        moved=shifted(POWER_IN, 2), old=with_c(lambda a, b, c, m=m: m(a, b, c, True), 2), loose=True))
+    out.append(Case("halo.mass_accretion_wechsler", lambda r: (mass(r), redshift_low(r), r.uniform(0.1, 3.0)),
+                    MH.mass_accretion_wechsler, lambda m, z, a: m * TR.exp(-a * z)))
+    out.append(Case("halo.accretion_rate_from_concentration", lambda r: (lg(r, 1.0, 40.0),), MH.accretion_rate_from_concentration,
+                    lambda c: TR.Real("8.2") / c))
+    out.append(Case("halo.mass_accretion_mcbride", lambda r: (mass(r), redshift_low(r), r.uniform(-1.0, 1.0), r.uniform(0.1, 2.0)),
+                    MH.mass_accretion_mcbride, lambda m, z, b, g: m * TR.power(1 + z, b) * TR.exp(-g * z)))
+    smf = lambda r: (r.uniform(6.0, 13.0), r.choice((10.65, r.uniform(10.0, 11.5))), r.choice((4.5e-3, lg(r, 1e-4, 1e-2))),  # noqa: E731
+                     r.choice((-1.2, r.uniform(-1.9, 0.5))))
+    out.append(Case("halo.schechter_smf", smf, MH.schechter_smf, TH.schechter_smf))
+    out.append(Case("halo.schechter_cumulative", smf, MH.schechter_cumulative, TH.schechter_cumulative,
+                    old=lambda *a: MH.schechter_cumulative(*a, old=True),
+                    edges=[(lm, 10.65, 4.5e-3, -1.2) for lm in (6.0, 10.0, 12.0, 13.0, 14.0, 14.6)]))
+    return out
+
+
+CASES = background_cases() + window_cases() + record_cases() + power_cases() + halo_cases()

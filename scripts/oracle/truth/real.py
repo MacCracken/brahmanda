@@ -31,11 +31,15 @@ _set = _f("mpfr_set", _P, _P, ctypes.c_int)
 _get_d = _f("mpfr_get_d", _P, ctypes.c_int, res=ctypes.c_double)
 _cmp = _f("mpfr_cmp", _P, _P)
 _nan = _f("mpfr_nan_p", _P)
-_BIN = {k: _f(f"mpfr_{k}", _P, _P, _P, ctypes.c_int) for k in ("add", "sub", "mul", "div", "atan2", "hypot", "pow", "fmod")}
+_BIN = {k: _f(f"mpfr_{k}", _P, _P, _P, ctypes.c_int) for k in ("add", "sub", "mul", "div", "atan2", "hypot", "pow", "fmod",
+                                                            "gamma_inc")}
 _UN = {k: _f(f"mpfr_{k}", _P, _P, ctypes.c_int) for k in ("neg", "abs", "sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan",
                                                           "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "exp", "expm1", "log",
                                                           "log1p", "log10")}
 _floor = _f("mpfr_floor", _P, _P)
+_get_str = _f("mpfr_get_str", ctypes.c_char_p, ctypes.POINTER(ctypes.c_long), ctypes.c_int, ctypes.c_size_t, _P, ctypes.c_int,
+              res=ctypes.c_void_p)
+_free_str = _f("mpfr_free_str", ctypes.c_void_p, res=None)
 _get_emin, _get_emax = _f("mpfr_get_emin", res=ctypes.c_long), _f("mpfr_get_emax", res=ctypes.c_long)
 _set_emin, _set_emax = _f("mpfr_set_emin", ctypes.c_long), _f("mpfr_set_emax", ctypes.c_long)
 _const_pi = _f("mpfr_const_pi", _P, ctypes.c_int)
@@ -145,6 +149,17 @@ class Real:
     def is_nan(self):
         return bool(_nan(self.v))
 
+    def text(self):
+        """A decimal text that reads back as this number at PREC bits (MPFR's shortest such)."""
+        e = ctypes.c_long()
+        p = _get_str(None, ctypes.byref(e), 10, 0, self.v, 0)
+        digits = ctypes.string_at(p).decode()
+        _free_str(p)
+        if digits.lstrip("-") in ("@NaN@", "@Inf@"):
+            raise ArithmeticError("text: not a finite number")
+        sign = "-" if digits.startswith("-") else ""
+        return f"{sign}0.{digits.lstrip('-')}e{e.value}"
+
     def __repr__(self):
         return f"Real({float(self)!r})"
 
@@ -182,6 +197,11 @@ def hypot(a, b):
 
 def power(a, b):
     return _bin("pow", a, b)
+
+
+def gamma_inc(a, x):
+    """The upper incomplete gamma Γ(a, x), any real a, x > 0 (MPFR's mpfr_gamma_inc)."""
+    return _bin("gamma_inc", a, x)
 
 
 def floor(a):

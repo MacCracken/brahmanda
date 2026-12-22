@@ -51,6 +51,11 @@ value, without the input spread: the strictest figure. Then the truth gate holds
 | lookback time (R8) | u = ln(1 + z) | the same | the same | 2.0 ulp. Width 1.0 reaches 8.6, width 1.5 7.4e4 |
 | age (R9) | s = √a | one over [0, s_max 2^-24], then octaves [s_max 2^-(k+1), s_max 2^-k] for k = 23 … 0, with 8 panels in the top octave, 4 in the next and 2 in each below | 912 | 3.5 ulp. 64 uniform panels reach 1.1e3, 96 reach 74, and octaves of one panel 22 |
 
+| σ²(R), top hat (R5) | u = ln k below kR = 4; s = ln(x/4) for the window's smooth tail; x for its oscillating tail | a closed leading term below k_lo = min(1e-7, 1e-6/R); ln k panels no wider than 1; the smooth tail past the turnover and 45/(5 − n_s) e-folds more, panels no wider than 1; 48 half periods, one panel each, the partial sums averaged 24 times | about 1,200 | each part within a few ulp of the whole, over 60 rows (`scripts/probes/p4_sigma.py`). The low range's 15–26 ulp at worst come from evaluating T(k), not from the rule |
+| d σ²/d ln R (R6) | the same | the same, with the slope's weight | about 1,200 | 3.8 ulp from its oscillating tail |
+| σ², Gaussian and sharp k | u = ln k | the closed leading term, then panels no wider than 1, to x = 6.5 (Gaussian) or 1 (sharp k) | under 400 | the truth gate's 4.4 |
+| Schechter's count (R11) | u = ln x below x = 1; x above | panels no wider than 0.75 in u and 3 in x, to 50 past max(x_min, 1, α + 1) | under 300 | the truth gate's 1.5 |
+
 The age needs the grading at both ends. Near s = 0, a transition between radiation, matter and curvature puts a kink of the size of the
 smaller term into the first panels. Near the top, a steep dark energy term puts zeros of a⁴E² close to the real axis. The octaves are
 summed from the bottom up, each by its own call.

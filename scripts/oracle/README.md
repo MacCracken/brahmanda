@@ -20,6 +20,7 @@ python3 -I -B scripts/oracle/constants.py --self-test     # one digit changed an
 python3 -I -B scripts/oracle/truth_check.py . --rows 200  # P4 and the truth gate: every model against its exact value
 python3 -I -B scripts/oracle/truth_check.py . --old       # the same for 1.0.1's own forms, where the port's differ
 python3 -I -B scripts/probes/p4_rules.py                  # each candidate integration rule's own error, in ulps (about 25 s)
+python3 -I -B scripts/probes/p4_sigma.py                  # σ²(R)'s rule, part by part, against the truth (about 50 s)
 python3 -I -B scripts/literals.py --check .                # every float literal in src/ has the spec's value
 bash scripts/probes/run.sh                                 # the gated probes, P1 and P7 (about 12 s)
 ```
@@ -35,13 +36,16 @@ bash scripts/probes/run.sh                                 # the gated probes, P
 | `model/num.py`, `model/cosmology.py`, `model/background.py` | the bits gate's models: the primitives and errors, the parameter record, presets and windows, and the expansion, growth, distances and times |
 | `truth/` | the truth gate's exact mathematics: `real.py` (MPFR at 256 bits), `integrate.py` (double-exponential quadrature to 1e-33), `background.py`, and `cases.py`, what the gate draws |
 | `truth_check.py` | P4 and the truth gate: each model against its truth, in K's units |
+| `model/power.py`, `model/halo.py` | the models of the transfer functions, P(k), σ(R) and A_s, and of halo.rs |
+| `truth/power.py`, `truth/halo.py` | their truths: the fits exactly, σ(R) as the whole integral, Schechter's count as φ* Γ(α + 1, x_min) |
+| `truth/sigma.c`, `truth/csigma.py` | σ(R)'s integrals in C and MPFR at 256 bits, the same algorithm as `truth/power.py`; compiled into `build/oracle/` on first use |
 | `cr_verify.py` | probe P2: ganita's functions over brahmanda's arguments, and `erfc` and the incomplete gamma, against MPFR |
 | `targets.py` | builds a program and runs it on ELF, aarch64 and PE, side by side |
 | `published.py`, `published.txt` | the 20 published sources at pinned hashes, and the numbers read from them; the files themselves go to `downloads/`, never committed |
 | `constants.py` | probe P3: each constant, preset and fit coefficient of 1.0.1 against its source, and every other float literal accounted for |
 
-To come in M0: the truths and models of linear power, halos, the web, galaxies, Halofit and the angular functions (P4 4b, 4c), and the
-`__float128` integrations (4d).
+To come in M0: the truths and models of the web, galaxies, Halofit, the angular functions and SHAM (P4 4c), and the `__float128`
+integrations (4d).
 
 **To change a generated file**, change the generator: `--write`, read the diff, then `--record` and commit `digests.txt`.
 **To read something new from the spec**, add a `@fact` reader to `rustsrc.py`, then `spec_facts.py --freeze .`.

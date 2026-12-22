@@ -132,11 +132,11 @@ def derived(h, omega_m, omega_k, omega_r):
 
 
 _TINY = T.Real(Fraction(1, 2 ** 300))
+SERIES_BELOW = T.Real("1e-6")
 
 
 def _tophat_series(x, deriv):
-    """Σ (−1)^k 3(2k + 2)/(2k + 3)! x^2k, or its derivative, summed until a term is below 2^-300 of the sum: below |x| = 1, where
-    the closed form would cancel."""
+    """Σ (−1)^k 3(2k + 2)/(2k + 3)! x^2k, or its derivative, summed until a term is below 2^-300 of the sum."""
     y, total, k = x * x, T.Real(0), 0
     power = T.Real(1) if not deriv else x            # x^2k, or x^(2k−1) times 2k folded in below
     while True:
@@ -156,15 +156,16 @@ def _tophat_series(x, deriv):
 
 
 def tophat(x):
-    """W(x) = 3(sin x − x cos x)/x³."""
-    if abs(x) < 1:
+    """W(x) = 3(sin x − x cos x)/x³. Below |x| = 1e-6 the closed form would cancel some 2·20 of the 256 bits and more below, so the
+    series is summed there."""
+    if abs(x) < SERIES_BELOW:
         return _tophat_series(x, False)
     return 3 * (T.sin(x) - x * T.cos(x)) / x ** 3
 
 
 def tophat_deriv(x):
     """W′(x) = 3((x² − 3) sin x + 3x cos x)/x⁴."""
-    if abs(x) < 1:
+    if abs(x) < SERIES_BELOW:
         return _tophat_series(x, True)
     return 3 * ((x * x - 3) * T.sin(x) + 3 * x * T.cos(x)) / x ** 4
 

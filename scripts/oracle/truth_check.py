@@ -2,6 +2,7 @@
 
     python3 -I -B scripts/oracle/truth_check.py .                  # every case; exit 1 if a row is past K
     python3 -I -B scripts/oracle/truth_check.py . --rows 200       # fewer or more rows a case (default 1500, by cost)
+    python3 -I -B scripts/oracle/truth_check.py . --floor 12       # the fewest a dear case gets (default 30)
     python3 -I -B scripts/oracle/truth_check.py . --only window    # the cases whose names hold this
     python3 -I -B scripts/oracle/truth_check.py . --worst          # each case's worst arguments too
     python3 -I -B scripts/oracle/truth_check.py . --old            # 1.0.1's own formulas, where the port's differ
@@ -26,6 +27,7 @@ sys.path.insert(0, str(HERE))
 
 from model.num import BrahmandaError  # noqa: E402
 from truth import cases as C  # noqa: E402
+from truth import power as TP  # noqa: E402
 from truth import real as T  # noqa: E402
 
 K = None                        # P4 fixes it (ADR 004)
@@ -67,7 +69,11 @@ def figure(case, args, model):
                 if not left:
                     break
                 try:
-                    other = truth((*args[:n], T.Real(x) + sign * half, *args[n + 1:]))
+                    if case.loose:
+                        with TP.loose():
+                            other = truth((*args[:n], T.Real(x) + sign * half, *args[n + 1:]))
+                    else:
+                        other = truth((*args[:n], T.Real(x) + sign * half, *args[n + 1:]))
                 except ArithmeticError:
                     continue
                 undone = []
@@ -119,6 +125,7 @@ def main(argv):
     p = argparse.ArgumentParser(prog="truth_check.py")
     p.add_argument("root")
     p.add_argument("--rows", type=int, default=1500)
+    p.add_argument("--floor", type=int, default=30, help="the fewest rows a case gets, however dear")
     p.add_argument("--only", default="")
     p.add_argument("--worst", action="store_true")
     p.add_argument("--old", action="store_true")
@@ -128,7 +135,7 @@ def main(argv):
     names = [c.name for c in C.CASES if a.only in c.name and (not a.old or c.old)]
     jobs = []
     for name in names:
-        n = max(30, a.rows // CASES[name].cost)
+        n = max(a.floor, a.rows // CASES[name].cost)
         parts = max(1, min(12, n * CASES[name].cost // 250))
         jobs += [(name, s, n // parts, a.old) for s in range(parts)]
     jobs.sort(key=lambda j: -CASES[j[0]].cost)

@@ -150,8 +150,10 @@ on 2026-12-21 with hisab's own rule for R5, R6 and R8 to R10 (§5, step 0); R11 
 | R3 | `growth_rate` | a central difference, step 1e-4 | 1.5e-9 | the same fit, differentiated: 2.5e-15 |
 | R4 | `integrated_sachs_wolfe` | the difference of two potentials | 6e-16 from z = 0 to 2, but 1.3e-8 between neighbouring redshifts near 1e-4 and **up to 2e-6 around z ≈ 11**, where radiation gives the potential a turning point | **open.** Working from 1 − Ω_m(z) is enough between z = 1 and 5 (2.2e-12 for neighbours), not below or beyond. P4 has to find the form |
 | R20 | `growth_factor`, `growth_factor_w`, and so P(k), σ(R) and A_s (found by P4) | CPT92's denominator as written, x^(4/7) − y + (1 + x/2)(1 + y/70), which with x + y = 1 is 1/70 at x = 0 from terms near 1 | up to 34 ulp where Ω_m(z) is small | x^(4/7) + 1.5x + y(2 + x)/140: no term cancels for 0 ≤ x ≤ 1. **Settled by P4 4a**: 2.9 |
+| R22 | `transfer_function_eh_wiggle` (found by P4) | Eisenstein & Hu's G(y), Eq. 15, as written: its two terms cancel to leading order, about 150× at y ≈ 3 | 59–72 ulp, its 99th percentile 19 | with u = 1/√(1 + y), 8y Σ_{n≥1} n u^(2n+1)/((2n+1)(2n+3)), all terms positive, from y = 0.5. **Settled by P4 4b**: 4.6 |
 
-**Integrals and roots.** P4's part 4a settled R2, R3, R8 and R9, with the figures in [port-parity.md](port-parity.md) and the
+**Integrals and roots.** P4's part 4b settled R1, R5, R6, R7 and R11 (σ(R) as the whole integral, about 1,200 evaluations for σ² and as
+many for its slope; the rules in ADR 007), and part 4a settled R2, R3, R8 and R9, with the figures in [port-parity.md](port-parity.md) and the
 panels in [ADR 007](../adr/007-quadrature-by-hisabs-rule.md). R8 needs max(8, ⌈ln(1 + z)/0.75⌉) panels, and R9 a graded mesh of 912
 evaluations, not the 256 below: no uniform mesh holds the age within an ulp for every cosmology.
 
@@ -190,7 +192,10 @@ on 2026-12-21: ADR 003 rows 14–23
   documented simplification, and remove the citation in M5.
 - Halofit's search for R_nl stops at 1e-12; one Newton step more would settle it.
 - σ(R) over the whole integral exists only for −3 < n_s < 5 (top-hat). 1.0.1 takes any finite n_s and returns a value that its cut
-  range decides.
+  range decides. P4 4b: the model refuses outside, and is sound to about n_s = 4.4; the proposal for the maintainer is to refuse outside
+  (−3, 4] ([port-parity.md](port-parity.md)).
+- `sham_stellar_mass`'s halo abundance: its integrand falls by hundreds of orders of magnitude at high z, so its panels must follow the
+  cutoff. Moved from 4b to 4c.
 
 **Measured and found good** (the worst K): E(z) 1.6, dark energy density 2.2, the no-wiggle transfer function 1.6 and the wiggle one 11.5,
 `growth_factor` 8.5, `growth_factor_w` 5.6, `schechter_smf` 1.1, the HSW void profile 1.3, Tinker's bias 1.9,
@@ -285,7 +290,7 @@ ledgers.
    | P1 | Language forms on three targets, integrands over hisab's rule, and threads racing for the cache. **Done 2026-12-21**: 42 forms and 263 integrals, 0 differ; no lock is needed |
    | P2 | The math functions over brahmanda's arguments, against MPFR: ganita's, `erfc`, the incomplete gamma. **Done 2026-12-21**: 3.0 million arguments a target; all correctly rounded, the gamma within 0.67 ulp |
    | P3 | Every constant, preset and fit coefficient against its published source, ending in a list for the maintainer. **Done 2026-12-21**: 582 literals accounted for; all 276 fit coefficients are their papers'; 17 constants and preset values are not, R15–R19, all accepted |
-   | P4 | **The conflict sweep** over every function and its edges. Fixes K, settles R1–R14 and chooses each integral's panels and splits for hisab's 16-point rule. In three parts: **4a done 2026-12-21** (the background and the windows: R2, R3, R8, R9 settled, R20 found); 4b linear power and halos; 4c the web, galaxies, Halofit and the angular functions, then K |
+   | P4 | **The conflict sweep** over every function and its edges. Fixes K, settles R1–R14 and chooses each integral's panels and splits for hisab's 16-point rule. In three parts: **4a done 2026-12-21** (the background and the windows: R2, R3, R8, R9 settled, R20 found); **4b done 2026-12-21** (linear power and halos: R1, R5, R6, R7, R11 settled, R22 found; SHAM moved to 4c); 4c the web, galaxies, Halofit and the angular functions, then K |
    | P5 | Do 1.x JSON documents read back and write the same bytes? |
    | P6 | What will it cost? Primitive calls per function, timed alone on the host |
    | P7 | Is the text of an f64 in a message Rust's? **Done 2026-12-21**: yes, on 23,773 values in 8 forms. 1.0.1 only ever prints a NaN or an infinity in one |
@@ -401,3 +406,5 @@ code, took 22.
   `DELTA_C` and `mass_metallicity_z`'s rate are kept with their documentation corrected.
 - **2026-12-21**: the maintainer committed part 3 ("Committed, go on"). Part 4 is split into 4a–4d. 4a is done: the truth and model
   machinery, P4 over the background and the windows, R2, R3, R8 and R9 settled, and R20 found.
+- **2026-12-21**: the maintainer committed 4a ("Committed, go on"). 4b is done: σ(R) as the whole integral, with a C engine for its
+  truth, R1, R5, R6, R7 and R11 settled, R22 found, and a proposal on σ's n_s range. SHAM moves to 4c.
