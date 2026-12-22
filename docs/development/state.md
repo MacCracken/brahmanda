@@ -20,7 +20,7 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`, `targets`); P1, P2, P7 | done 2026-12-21 (aa03bc8) |
 | M0 part 3: P3, every constant, preset and fit coefficient against its published source | done 2026-12-21, decisions accepted (45685f6) |
 | M0 part 4a: the truth and model machinery; P4 over the background and the windows | done 2026-12-21 |
-| M0 part 4b: P4 over linear power and halos | done 2026-12-21, awaiting the maintainer's commit and one decision |
+| M0 part 4b: P4 over linear power and halos | done 2026-12-21 (ae71a41); the n_s decision recorded after, awaiting the maintainer's commit |
 | M0 part 4c: P4 over the web, galaxies, Halofit, the angular functions and SHAM; K | next |
 | M0 part 4d: P5, P6, the `__float128` reference, `gates.sh` and the ledgers | — |
 | M1–M7 | — |
@@ -37,7 +37,7 @@ The record is in [`port-parity.md`](port-parity.md), and σ's rule in [ADR 007](
 - **P4 over 26 functions** of linear power and halos: every worst figure is at most 5.9 in K's units. 1.0.1's forms reach 1e9 to 1e13
   in σ, A_s and the slope, 1.3e11 in Schechter's count, and 1e169 in NFW's mass at tiny radii.
 - **Settled**: R1, R5, R6, R7, R11. **Found**: R22, Eisenstein & Hu's G(y). ADR 003 rows 29–34.
-- **Waiting for the maintainer**: σ's n_s range. The proposal is to refuse n_s outside (−3, 4] for the top hat.
+- **Decided**: the top hat refuses n_s outside (−3, 4], the Gaussian and sharp k n_s ≤ −3; A_s is NaN there (ADR 003 row 35).
 - **Moved to 4c**: SHAM. Its halo integral must follow the mass function's cutoff, and its truth nests σ in an integral.
 - **Checks**: the truth gate on every case above, with 1.0.1's forms beside the repaired ones; `p4_sigma.py`; the C engine against
   the Python truth. No Cyrius code changed.
@@ -143,7 +143,7 @@ done (plan §11).
 
 ## Next
 
-The maintainer's decision on σ's n_s range. Then M0 part 4c: P4 over the cosmic web, galaxies (R13, R14, R10), Halofit (its R_nl
+M0 part 4c: P4 over the cosmic web, galaxies (R13, R14, R10), Halofit (its R_nl
 stop), Limber's C_l (R12), the Sachs-Wolfe effects (R4) and SHAM, and K fixed from the whole distribution. Then 4d.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

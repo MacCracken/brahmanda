@@ -241,11 +241,13 @@ A row of σ costs some 3 s of truth, so those cases have 10 to 16 rows each. The
   59–72 to 4.6, and its 99th percentile from 19 to 2.8.
 - **R18 applied.** Sheth & Tormen's A is the normalisation, in the model and the truth.
 
-**For the maintainer:**
+**Decided 2026-12-21** (the maintainer: "Accept the proposal"):
 - **σ(R) outside convergence.** The whole integral exists only for −3 < n_s < 5 (top hat) or −3 < n_s (Gaussian, sharp k). 1.0.1
-  returns a number for any finite n_s, set by its cut range. The model refuses n_s outside with `InvalidStructure`, and A_s is NaN
-  there. It is also unsound above about n_s = 4.4, where the smooth tail runs so far that k^(3+n_s) overflows; the gate has drawn n_s
-  from −1 to 3. **Proposal**: refuse outside (−3, 4] for the top hat, and document it.
+  returns a number for any finite n_s, set by its cut range. Past about n_s = 4.4 the smooth tail runs so far that k^(3+n_s) overflows;
+  the gate has drawn n_s from −1 to 3. So the top hat refuses n_s outside **(−3, 4]**, and the Gaussian and sharp k refuse n_s ≤ −3,
+  each with `InvalidStructure`. A_s is NaN there, so every function that needs it fails rather than returning a number (ADR 003 row 35).
+
+**Moved:**
 - **SHAM moves to 4c.** Its halo abundance integrates the mass function over mass, and at high z the integrand falls by hundreds of
   orders of magnitude across a uniform mesh. So its panels must follow the cutoff, as Schechter's do. Its truth also nests σ inside an
   integral, too costly at today's speed. It goes with Limber's C_l, which has the same nested shape.

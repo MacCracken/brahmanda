@@ -192,8 +192,8 @@ on 2026-12-21: ADR 003 rows 14–23
   documented simplification, and remove the citation in M5.
 - Halofit's search for R_nl stops at 1e-12; one Newton step more would settle it.
 - σ(R) over the whole integral exists only for −3 < n_s < 5 (top-hat). 1.0.1 takes any finite n_s and returns a value that its cut
-  range decides. P4 4b: the model refuses outside, and is sound to about n_s = 4.4; the proposal for the maintainer is to refuse outside
-  (−3, 4] ([port-parity.md](port-parity.md)).
+  range decides. **Decided 2026-12-21**: the top hat refuses n_s outside (−3, 4] (sound to about 4.4), the Gaussian and sharp k refuse
+  n_s ≤ −3, and A_s is NaN there (ADR 003 row 35).
 - `sham_stellar_mass`'s halo abundance: its integrand falls by hundreds of orders of magnitude at high z, so its panels must follow the
   cutoff. Moved from 4b to 4c.
 
@@ -408,3 +408,4 @@ code, took 22.
   machinery, P4 over the background and the windows, R2, R3, R8 and R9 settled, and R20 found.
 - **2026-12-21**: the maintainer committed 4a ("Committed, go on"). 4b is done: σ(R) as the whole integral, with a C engine for its
   truth, R1, R5, R6, R7 and R11 settled, R22 found, and a proposal on σ's n_s range. SHAM moves to 4c.
+- **2026-12-21**: the maintainer accepted the n_s proposal ("Accept the proposal"): the top hat refuses n_s outside (−3, 4].

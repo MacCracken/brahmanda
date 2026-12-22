@@ -74,6 +74,7 @@ P4's part 4b confirmed R1, R5, R6, R7 and R11, and found R22 (2026-12-21).
 | 32 | R7 | A_s, and every P(k) and σ on it | from R5; NaN where σ² diverges | 2.3e9 → 2.1 |
 | 33 | R11 | `schechter_cumulative`: 200 Simpson panels over log M up to log M*₀ + 4 | the whole integral, over ln x below x = 1 and x above | 1.3e11 → 1.5 |
 | 34 | R22 | `transfer_function_eh_wiggle`: Eisenstein & Hu's G(y) as written | its series of positive terms from y = 0.5 | 72 → 4.6 |
+| 35 | — | `sigma_r`, `sigma_r_filter`, and A_s with everything on it, for any finite n_s: a number its cut range sets, where the integral diverges | the top hat refuses n_s outside (−3, 4], the Gaussian and sharp k refuse n_s ≤ −3, with `InvalidStructure`; A_s is NaN there, so the functions that need it fail (the maintainer's decision, 2026-12-21) | tests |
 
 Kept as published, by the same decision, with their documentation corrected where they are ported: `VOID_EXPANSION` 1.7 (Jennings, Li &
 Hu's Eq. 14; 1.0.1's derivation gave 1.710), `DELTA_C` 1.686 (the value the fits were calibrated with), and `mass_metallicity_z`'s

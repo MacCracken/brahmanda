@@ -32,7 +32,8 @@ SMOOTH_NATS = 45.0              # N's tail stops where the integrand has fallen 
 SMOOTH_WIDTH = 1.0
 OSC_HALVES = 48                 # half periods of O summed, then averaged (P4)
 OSC_AVERAGES = 24
-N_S_RANGE = (-3.0, 5.0)        # where the top hat's whole integral converges
+N_S_RANGE = (-3.0, 4.0)        # the top hat's documented range, decided 2026-12-21: (−3, 4]. Its integral converges to 5, but past
+                                # about 4.4 the smooth tail's k^(3+n_s) overflows
 
 
 # ── Eisenstein & Hu ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -260,10 +261,13 @@ def dsigma2_dlnr_unnormalized(r, c):
     return low + tail
 
 
-def _n_s_ok(c, context, upper=True):
-    """The whole integral exists for −3 < n_s (and n_s < 5 for the top hat): outside, it diverges (port plan §3.3)."""
-    if not (c.n_s > N_S_RANGE[0] and (not upper or c.n_s < N_S_RANGE[1])):
-        raise N.invalid_structure(f"{context}: n_s must be in (-3, 5) for the integral to converge")
+def _n_s_ok(c, context, tophat=True):
+    """The whole integral exists for −3 < n_s, and for the top hat below 5; the top hat's documented range is (−3, 4], the
+    maintainer's decision of 2026-12-21 (ADR 003 row 35). Outside, the function refuses, and A_s is NaN."""
+    if tophat and not N_S_RANGE[0] < c.n_s <= N_S_RANGE[1]:
+        raise N.invalid_structure(f"{context}: n_s must be in (-3, 4] for the top-hat integral")
+    if not tophat and not c.n_s > N_S_RANGE[0]:
+        raise N.invalid_structure(f"{context}: n_s must be above -3 for the integral to converge")
 
 
 # ── 1.0.1's σ² and slope, for --old ─────────────────────────────────────────────────────────────────────────────────
