@@ -2,7 +2,7 @@
 
 > **Plan of record.** The maintainer accepted D1–D20 (§0.2) on 2026-12-20, with D9 changed ("Accept, but keep hisab").
 >
-> **M0 to M7 are done (2026-12-22), and `VERSION` is 2.0.0.** The tag is the maintainer's. hisab **3.6.0** has the rule this port asked for and
+> **M0 to M7 are done (2026-12-22), and released as 2.0.0.** hisab **3.6.0** has the rule this port asked for and
 > passed every check of §5, step 0. The Rust tree is in `rust-old/`. How each part went is in [`state.md`](state.md).
 >
 > **The goal**, in the maintainer's words (2026-12-20): "Rust is taken as functionality and features - accuracy is the oracle.
@@ -398,7 +398,7 @@ code, took 22.
 
 1. **2.0.1**: the [post-release audit](../audit/2026-12-22-audit.md) and its repairs, done 2026-12-22. `rust-old/` goes when the maintainer says.
 2. **2.1.0, the bridges**, each with its own ADR and bundle, as falak 2.1.0's (its ADR 012): `orbital` on falak and `stellar` on tara
-   ([ADR 008](../adr/008-how-bridges-are-built.md) to 010). *(Amended 2026-12-22. This named one bridge, hisab-mimamsa's scale 5, "once it is ported". It is Rust
+   ([ADR 008](../adr/008-how-bridges-are-built.md) to 010), done 2026-12-22. *(Amended 2026-12-22. This named one bridge, hisab-mimamsa's scale 5, "once it is ported". It is Rust
    1.0.1 still, and the bridge is its own to build.)*
 3. **Consumers**: kiran, joshua and agnosai, when they have a Cyrius repository that needs it.
 4. **Today's roadmap**, starting with what the 1.0.1 audit left: exact linear growth, a σ(R) table per cosmology, Takahashi's Halofit.
@@ -473,3 +473,4 @@ code, took 22.
   numerical repairs (ADR 003 rows 53 to 65).
 - **2026-12-22**: the maintainer tagged 2.0.1 (`2b4d445`) and began 2.1.0: "Committed, tag sent, start 2.1.0 bridge work". ADRs 008 to 010 were proposed after a
   study of three bridges, and accepted the same day: "Accept all, start part 1".
+- **2026-12-22**: the maintainer committed the bridges' first three parts (`f42639b`, `53ca002`, `83dbf95`), and set `VERSION` 2.1.0 after the fourth: "Set 2.1.0".

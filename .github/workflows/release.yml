@@ -65,11 +65,23 @@ jobs:
             echo "::error::CHANGELOG.md has no section (or an empty one) for $TAG"
             exit 1
           fi
-          HISAB=$(awk '/^\[deps.hisab\]/{found=1} found && /^tag = /{gsub(/"/, "", $3); print $3; exit}' cyrius.cyml)
+          tag_of() { awk -v at="[deps.$1]" '/^\[/{found = ($0 == at)} found && /^tag = /{gsub(/"/, "", $3); print $3; exit}' cyrius.cyml; }
+          HISAB=$(tag_of hisab)
           [ -n "$HISAB" ] || { echo "::error::no hisab tag in cyrius.cyml"; exit 1; }
+          # Each bridge's bundle, and the library that it stands on: the one that its feature of the same name turns on.
+          BRIDGES=
+          for f in dist/brahmanda-*.cyr; do
+            NAME=${f#dist/brahmanda-}; NAME=${NAME%.cyr}
+            LIB=$(sed -n "s/^$NAME = \[\"\(.*\)\"\]\$/\1/p" cyrius.cyml)
+            LIB_TAG=$(tag_of "$LIB")
+            [ -n "$LIB" ] && [ -n "$LIB_TAG" ] || { echo "::error::$f: no feature $NAME, or no tag for its library, in cyrius.cyml"; exit 1; }
+            BRIDGES="$BRIDGES
+          - \`brahmanda-$NAME.cyr\` needs \`$LIB.cyr\` of [$LIB $LIB_TAG](https://github.com/MacCracken/$LIB/releases/tag/$LIB_TAG)."
+          done
           {
             printf '%s\n\n' "$BODY"
             echo "**The bundle by itself** (\`brahmanda.cyr\`) also needs the stdlib's \`ganita\` and [hisab $HISAB](https://github.com/MacCracken/hisab/releases/tag/$HISAB)'s bundle. \`cyrius deps\` brings both when brahmanda is named in your \`cyrius.cyml\`."
+            printf '\n%s\n%s\n' "**The bridges' bundles** come after the core's and need one library more, which \`cyrius deps\` does not bring by itself. Name it in your \`cyrius.cyml\` as [the guide](https://github.com/MacCracken/brahmanda/blob/$TAG/docs/guides/bridges.md) shows:" "$BRIDGES"
           } > "$RUNNER_TEMP/release-body.md"
 
       - name: Assets — the source tarball, the bundle with its dependency sidecar, the licence, and their checksums

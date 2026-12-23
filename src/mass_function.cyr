@@ -122,7 +122,8 @@ fn _brahmanda_tinker08_alpha(delta: f64): f64 {
 
 # dn/d ln M by Tinker et al. (2008): f(σ) = A ((σ/b)^−a + 1) e^(−c/σ²), its parameters evolving with z, at Δ = 200. `m`
 # is the mass within 200 times the mean matter density, not the critical density of brahmanda_virial_radius: a cluster
-# of 1e15 M_sun by the second has 1.4e15 by the first. Calibrated to z = 2.5, and extrapolated unchecked above.
+# of 1e15 M_sun by the second has 1.4e15 by the first. Calibrated for 0.25 ≲ 1/σ ≲ 2.5 and to z = 2.5, and extrapolated
+# unchecked outside.
 fn brahmanda_tinker08_dndlnm(out, m: f64, z: f64, c: *BrahmandaCosmology, err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING
     _brahmanda_span(SK_TRACE, "brahmanda::halo::tinker08_dndlnm");

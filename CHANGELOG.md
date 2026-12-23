@@ -3,21 +3,28 @@
 All notable changes to this project are documented in this file. The format
 is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [2.1.0] — 2026-12-22
+
+The first two bridges to other AGNOS libraries, each in a bundle of its own: `orbital`, on falak, and `stellar`, on tara. The core computes what 2.0.1's does, to the bit, and needs neither: a program that uses no bridge changes only its tag.
 
 ### Added
 
 - **orbital** — the first bridge, on falak 2.1.1, in a bundle of its own, `dist/brahmanda-orbital.cyr` ([ADR 009](docs/adr/009-orbital-bridge.md), [guide](docs/guides/bridges.md)). `brahmanda_orbital_halo` turns an NFW halo into falak's units, with an edge or without, and with dark energy's push or without. `brahmanda_orbital_pull` is its pull, for `falak_propagate_cowell`, so a satellite galaxy can be followed back and ahead. `BrahmandaOrbitalHalo` has `_eq`, `_to_json` and `_from_json` like the core's records. By it Leo I passed the Milky Way at 82.8 kpc 1.09 billion years ago, in a halo of 1.5e12 M☉; Sohn et al. (2013) have 90 ± 35 and 1.1 ± 0.1.
 - **stellar** — the second bridge, on tara 2.1.2, in `dist/brahmanda-stellar.cyr` ([ADR 010](docs/adr/010-stellar-bridge.md), [guide](docs/guides/bridges.md)). `brahmanda_stellar_turnoff_mass` gives the mass of the stars that leave the main sequence at z, in a population born at an earlier redshift: 0.952 M☉ today for one of z = 10 and Z = 0.02. `brahmanda_stellar_birth_redshift` gives when a star that dies at z was born: at 2.027, for 8 M☉ and z = 2. Metallicities are mass fractions, and one outside tara's range is refused.
 - **examples** — `docs/examples/leo_i.cyr`: Leo I's last closest approach and its next farthest one, in three halos. `docs/examples/old_stars.cyr`: the stars that a galaxy of z = 3 has left as it ages, and when the stars that die at z = 1 were born.
-- **manifest** — falak 2.1.1 and tara 2.1.2 as optional dependencies, under the features `orbital` and `stellar` of this checkout, for the bridges ([ADR 008](docs/adr/008-how-bridges-are-built.md)). The core is unchanged and needs neither.
+- **manifest** — falak 2.1.1 and tara 2.1.2 as optional dependencies, under the features `orbital` and `stellar` of this checkout, for the bridges ([ADR 008](docs/adr/008-how-bridges-are-built.md)).
 
 ### Changed
 
 - **gates** — each bridge's bundle has to have a suite that replays all its golden rows, and `gen.py --check` refuses an example's `.expected` that no model gives. `doc_code.py` builds a guide's code with the bundles of the bridge it uses, four pieces at a time. With a checkout of tara beside this one, the lives that `stellar`'s rows stand on are worked out again by tara's own reference model.
 - **tests** — the golden replay's buffers are allocated and not static, since falak's tables beside them passed the 128 KB at which the compiler warns. What records a result is in `tests/parity_code.cyr`, for the bridges' suites too.
 - **sweep** — `scripts/oracle/sweep.py` replays the bridges' fresh rows by their own suites.
+- **release** — a release's text names the library that each bridge's bundle needs, with its tag, by what `cyrius.cyml` says.
 - **gates** — `cyrius deps --locked` is asked with every feature on, and what it resolves is counted; and once without, where hisab alone may be. Without the features it skips an optional dependency, and would pass a tag that had moved in `cyrius.cyml` alone.
+
+### Fixed
+
+- **the documents** — the guide and `brahmanda_sham_stellar_mass`'s comment said to divide a paper's φ* by h³, and not by whose h. It is the paper's, and the answer is in the paper's masses: by Planck's 0.674 for a paper's 0.7, and with the guide's φ* and α, the galaxy of a halo of 1e11 M☉ comes out 0.12 dex too heavy, and that of 1e14 M☉ 0.01. The guide also says now that Tremonti's metallicity fit is for 8.5 < log M* < 11.5, as its comment does, and the guide and the comment that Tinker's mass function is for 0.25 ≲ 1/σ ≲ 2.5: a halo of 1e15 M☉ at z = 1 is outside it.
 
 ## [2.0.1] — 2026-12-22
 

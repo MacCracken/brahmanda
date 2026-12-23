@@ -13,7 +13,9 @@ other one tests a private function that the port does not need). Where 1.0.1 was
 [ADR 003](docs/adr/003-port-divergences.md) lists every difference, with both values. Every transcendental function is correctly rounded, so
 results are the same to the bit on x86_64, aarch64 and Windows.
 
-**2.0.1 is the [audit](docs/audit/2026-12-22-audit.md) of 2.0.0 and its repairs.** Take it if a cosmology of yours is curved: 2.0.0 and 1.0.1 counted
+**2.1.0 adds the first two [bridges](docs/guides/bridges.md)**, to falak and to tara, each in a bundle of its own. The core gives what 2.0.1's does, to the bit.
+
+**2.0.1 is the [audit](docs/audit/2026-12-22-audit.md) of 2.0.0 and its repairs.** Take it or later if a cosmology of yours is curved: 2.0.0 and 1.0.1 counted
 curvature as dark energy in the growth factor, which is 2 % off at z = 1 for Ω_k = −0.05 and 7 % for 0.2.
 
 1.0.1 is the final Rust release. It stays on crates.io and receives no new features.
@@ -23,7 +25,7 @@ curvature as dark energy in the growth factor, which is 2 % off at z = 1 for Ω_
 ```toml
 [deps.brahmanda]
 git = "https://github.com/MacCracken/brahmanda.git"
-tag = "2.0.1"
+tag = "2.1.0"
 modules = ["dist/brahmanda.cyr"]
 ```
 
@@ -105,9 +107,9 @@ All of these are in one bundle, `dist/brahmanda.cyr`, and a program built with `
 ### Bridges
 
 - `orbital`, on falak: a satellite galaxy's past and future in a halo, with or without an edge and dark energy's push. It is
-  `dist/brahmanda-orbital.cyr`, from 2.1.0 on ([guide](docs/guides/bridges.md)).
+  `dist/brahmanda-orbital.cyr` ([guide](docs/guides/bridges.md)).
 - `stellar`, on tara: the mass of the stars that leave the main sequence at a redshift, in a population all born at an earlier one, and when a star that dies there was born. It is
-  `dist/brahmanda-stellar.cyr`, from 2.1.0 on too.
+  `dist/brahmanda-stellar.cyr`.
 
 ## Building
 

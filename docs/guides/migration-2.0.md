@@ -1,7 +1,7 @@
 # Migrating from brahmanda 1.x (Rust) to 2.0 (Cyrius)
 
 brahmanda 2.0 is the Cyrius port of the Rust crate 1.0.1. It has what 1.0.1 has: all 156 items of its public surface, 342 of its 343 tests (the
-other one tests a private function that the port does not need), its 25 benchmarks and its example. Take 2.0.1: it repairs 2.0.0, most of all
+other one tests a private function that the port does not need), its 25 benchmarks and its example. Take 2.0.1 or later: 2.0.1 repairs 2.0.0, most of all
 [growth in a curved universe](#growth-in-a-curved-universe-row-53). [ADR 003](../adr/003-port-divergences.md) lists every deliberate difference, row by row, and the rows are
 cited below. The Rust crate stays on crates.io at 1.0.1 and gets no further releases.
 
@@ -20,7 +20,7 @@ stdlib = ["alloc", "fmt", "string", "syscalls"]
 
 [deps.brahmanda]
 git = "https://github.com/MacCracken/brahmanda.git"
-tag = "2.0.1"
+tag = "2.1.0"
 modules = ["dist/brahmanda.cyr"]
 ```
 

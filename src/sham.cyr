@@ -183,10 +183,12 @@ fn _brahmanda_halo_abundance(out, m: f64, z: f64, c: *BrahmandaCosmology, err: *
 
 # log₁₀ M*/M_sun of the galaxies that are as many as the halos above `m_halo` M_sun at z: n_gal(>M*) = n_halo(>M), by 60
 # halvings of [6, log M*₀ + 3]. The halos are Press & Schechter's, without subhalos, in (Mpc/h)⁻³; so `phi_star` has to
-# be in (Mpc/h)⁻³ per dex as well. One in Mpc⁻³, as most papers print it, is divided by h³ first: as it is, it moves the
-# answer by half a dex and more. BRAHMANDA_ERR_INVALID_STRUCTURE for a halo of 1e16 M_sun or more, and
-# BRAHMANDA_ERR_COMPUTATION where the match is not in that range: the halos are more than the galaxies above 1e6 M_sun,
-# or fewer than those above 10³ M*₀.
+# be in (Mpc/h)⁻³ as well. One in Mpc⁻³, as most papers print it, is divided first by the cube of the h that the paper
+# measured with, whatever h `c` has: as it is, the answer comes out some 0.1 dex too low for a halo of 1e14 M_sun, and
+# for one of 1e11 by one or two, or out of range. It is in the paper's masses, which have its h too.
+#
+# BRAHMANDA_ERR_INVALID_STRUCTURE for a halo of 1e16 M_sun or more, and BRAHMANDA_ERR_COMPUTATION where the match is not
+# in that range: the halos are more than the galaxies above 1e6 M_sun, or fewer than those above 10³ M*₀.
 fn brahmanda_sham_stellar_mass(out, m_halo: f64, z: f64, log_m0: f64, phi_star: f64, alpha: f64, c: *BrahmandaCosmology,
   err: *BrahmandaError): i64 {
     #ifdef BRAHMANDA_LOGGING

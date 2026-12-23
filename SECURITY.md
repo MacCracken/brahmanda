@@ -14,6 +14,7 @@ We will respond within 48 hours and aim to release a fix within 7 days.
 
 | Version | Supported |
 |---------|-----------|
-| 2.0.x   | Yes       |
+| 2.1.x   | Yes       |
+| 2.0.x   | No: 2.1.0 has all of it, and gives what 2.0.1 does |
 | 1.0.x   | No: the Rust crate is final at 1.0.1 |
 | 0.1.x   | No        |

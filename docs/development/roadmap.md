@@ -1,6 +1,6 @@
 # Brahmanda Roadmap
 
-> **The port to Cyrius is done** (M0 to M7, 2026-12-21 to 2026-12-22, released as 2.0.0), and so is its audit (2.0.1). 1.0.1 is the final Rust release;
+> **The port to Cyrius is done** (M0 to M7, 2026-12-21 to 2026-12-22, released as 2.0.0), and so are its audit (2.0.1) and the first two bridges (2.1.0). 1.0.1 is the final Rust release;
 > it stays on crates.io and receives no new features. The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md), and the state
 > is in [`state.md`](state.md). Nothing from P7 on is in the port (D17): each item lands afterwards with its own ADR, golden rows and
 > benchmark numbers.
@@ -27,7 +27,7 @@ Three items of the old lists are part of the port itself: adversarial inputs (ev
 
 - **2.0.1** — the [post-release audit](../audit/2026-12-22-audit.md) and its repairs (done). `rust-old/` goes when the maintainer says
 - **2.1.0, the bridges** ([ADR 008](../adr/008-how-bridges-are-built.md)), each with its own ADR and bundle: `orbital`, on falak
-  ([009](../adr/009-orbital-bridge.md)), and `stellar`, on tara ([010](../adr/010-stellar-bridge.md))
+  ([009](../adr/009-orbital-bridge.md)), and `stellar`, on tara ([010](../adr/010-stellar-bridge.md)) (done)
 - **Scale 5** is hisab-mimamsa's to build, once it is ported: it is the library that takes brahmanda's numbers in
 - **Consumers**: kiran, joshua and agnosai, when they have a Cyrius repository that needs it
 

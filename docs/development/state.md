@@ -5,7 +5,7 @@
 
 ## Version
 
-**2.0.1**, tagged and released 2026-12-22 (`2b4d445`), after 2.0.0 the same day (`9717f99`). The Rust
+**2.1.0**, set 2026-12-22 on the maintainer's word; the tag is the maintainer's. 2.0.1 was released the same day (`2b4d445`), after 2.0.0 (`9717f99`). The Rust
 crate 1.0.1 (tag `1.0.1`, commit affa1b5, crates.io 2026-12-14) is the last Rust release and the port's functional spec.
 
 ## Port progress
@@ -37,6 +37,23 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 | M7 Release: the integration and doc tests, the example, the guides, the workflows | done 2026-12-22 (`493998f`); `VERSION` 2.0.0 the same day. **M7 is complete, and with it the port** |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
+
+### 2.1.0 part 4, 2026-12-22: the guide's corrections and the release's text
+
+- **φ\*** ([getting started](../guides/getting-started.md), `src/sham.cyr`): a paper's is divided by the cube of *its* h, not the cosmology's, and the answer is in the
+  paper's masses. By the port, for φ* = 0.004 Mpc⁻³, log M*₀ = 10.65, α = −1.2 and a paper's 0.7, Planck's 0.674 puts log M* 0.12 too high for a halo of 1e11 M☉, 0.05
+  for 1e12, 0.02 for 1e13 and 0.01 for 1e14. The guide has the case as code, which the gate builds and runs.
+- **Tremonti's fit** is for 8.5 < log M* < 11.5, as the paper says after its Eq. 3, and the guide says so now too.
+- **Tinker's fit** is for 0.25 ≲ 1/σ ≲ 2.5 too (their §4), which neither the guide nor the comment said: by Planck's cosmology that leaves out 1e15 M☉ at z = 1.
+- **The core** is 2.0.1's: of its sources only two comments have changed, and of its rows none.
+- **The release's text** names `falak.cyr` and `tara.cyr` with their tags, read from `cyrius.cyml`: a bridge's bundle with no feature of its name there, or a library with no tag, stops the release.
+- **A rehearsal** in a scratch clone, with a cache of its own: `VERSION` 2.1.0 changes one line in each of the three bundles; the tag passes the release's steps up to the upload; and
+  two projects that name that tag, one with the core alone and one with both bridges, print what the examples expect. The first has neither falak nor tara in its `lib/`.
+- **The review**: two readers and two sceptics, seven findings. One mattered: the guide's new rule on ln 10 would have had the usual φ* divided by it, 0.42 dex off for its own case. Six are
+  repaired and one fell: GitHub does turn a CHANGELOG's relative links into the tag's, by the text of 2.0.1's release. A reader more found nothing in the repairs.
+- **The gate**: every gate passed, its six parts in three copies of the tree at once (29, 54 and 5 steps, 761 s for the longest) on a busy host, with nothing skipped: the 23 suites on ELF, with
+  bounds, with logging, on aarch64 under qemu and as PE under wine, and the truth gate at 98 cases and 9,071 rows. It passed whole again
+  with `VERSION` 2.1.0 (1,203 s, the host being busier), as did the rehearsal.
 
 ### 2.1.0 part 3, 2026-12-22: `stellar`, the bridge to tara
 
@@ -557,9 +574,9 @@ The probes' records are in [`port-parity.md`](port-parity.md).
 
 - **Rust spec**: 5,602 lines in `src/`, of which 1,987 are library code (plan, facts table), and 1,230 in `tests/`, `examples/` and
   `benches/`. Frozen at `rust-old/`.
-- **Cyrius port**: 27 files in `dist/brahmanda.cyr`, 7,339 lines, of which 1,120 are pramana's special functions and 1,581 constants and tables,
+- **Cyrius port**: 27 files in `dist/brahmanda.cyr`, 7,342 lines, of which 1,120 are pramana's special functions and 1,581 constants and tables,
   nearly all generated; and the scaffold binary (`src/main.cyr`).
-- **The bridges**: `src/orbital.cyr`, 133 lines, in `dist/brahmanda-orbital.cyr`; and `src/stellar.cyr`, 203, in `dist/brahmanda-stellar.cyr`.
+- **The bridges**: `src/orbital.cyr`, 133 lines, in `dist/brahmanda-orbital.cyr`; and `src/stellar.cyr`, 204, in `dist/brahmanda-stellar.cyr`.
 
 ## Tests
 
@@ -579,7 +596,7 @@ mention brahmanda, and joshua has no repository here (read 2026-12-22). Consumer
 
 ## Next
 
-2.1.0, the bridges (plan §11), begun 2026-12-22 on the maintainer's word. zugot's recipe (`marketplace/brahmanda.cyml`) moves when the maintainer says.
+2.1.0, the bridges (plan §11), begun and finished 2026-12-22 on the maintainer's word. zugot's recipe (`marketplace/brahmanda.cyml`) moves when the maintainer says.
 
 [ADR 008](../adr/008-how-bridges-are-built.md) says how they are built and gives the parts.
 
@@ -587,10 +604,13 @@ mention brahmanda, and joshua has no repository here (read 2026-12-22). Consumer
 |---|---|
 | 1: falak 2.1.1 and tara 2.1.2 as optional dependencies, and the gate made ready for bridges | done 2026-12-22 (`f42639b`) |
 | 2: `orbital` ([009](../adr/009-orbital-bridge.md)) | done 2026-12-22 (`53ca002`) |
-| 3: `stellar` ([010](../adr/010-stellar-bridge.md)) | done 2026-12-22 |
-| 4: the guide's two corrections, the release's text, the full gate, and `VERSION` on the maintainer's word | next |
+| 3: `stellar` ([010](../adr/010-stellar-bridge.md)) | done 2026-12-22 (`83dbf95`) |
+| 4: the guide's two corrections, the release's text, the full gate, and `VERSION` on the maintainer's word | done 2026-12-22; `VERSION` 2.1.0 the same day. **2.1.0 is complete** |
 
-For part 4: the release's text names hisab alone, and a bridge's bundle needs falak or tara beside it.
+What moved with `VERSION`, and will again: the three bundles' second line (`cyrius distlib --all`), the CHANGELOG's heading and date, the tags in README and in the guides, README's line on
+what is new, SECURITY's table, and the version at the top of this file, with "done" in the plan's §11 and on the roadmap.
+
+After the tag: consumers (plan §11), and the [roadmap](roadmap.md).
 
 For the maintainer to decide: pramana's incomplete gamma has had no caller since M5, and is kept because D12 was accepted; and `LICENSE` is the GPL's short
 notice and not its text, as in falak, hisab and cyrius.

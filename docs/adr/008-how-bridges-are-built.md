@@ -66,7 +66,8 @@ timing argument on the roadmap; the other two are listed as not planned until so
    longer optional. Each `[lib.<name>]` joins with its source file.)*
 2. `orbital`.
 3. `stellar`.
-4. Two corrections to the guide that the scale 5 study found (below), the full gate on three targets, and `VERSION` on the maintainer's word.
+4. Two corrections to the guide that the scale 5 study found (below), the full gate on three targets, and `VERSION` on the maintainer's word. *(Done 2026-12-22.
+   The release's text, which named hisab alone, now names each bridge's library too, by what `cyrius.cyml` says.)*
 
 The corrections: φ* is divided by the cube of the h that *the paper* assumed, not the cosmology's, and the answer is then in that paper's masses. With 0.674 for a paper's
 0.7 the stellar mass comes out 0.01 dex too high for a halo of 1e14 M☉ and 0.12 for one of 1e11 (φ* = 0.004 Mpc⁻³, log M*₀ = 10.65, α = −1.2); and Tremonti's metallicity fit is for 8.5 < log M* < 11.5, which only the source says today.
