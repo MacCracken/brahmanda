@@ -15,6 +15,9 @@ Decisions about brahmanda: what we chose, the context, and the consequences we a
 | [005](005-correct-rounding-and-rust-float-semantics.md) | Correct rounding, and Rust's float semantics | Accepted (P2 verified) |
 | [006](006-json-byte-compatible-with-1x.md) | JSON byte-compatible with 1.x | Accepted (P5 verified) |
 | [007](007-quadrature-by-hisabs-rule.md) | Quadrature by hisab's 16-point rule, converged | Accepted (amended for 2.0.1) |
+| [008](008-how-bridges-are-built.md) | How the bridges are built, and which 2.1.0 holds | Accepted |
+| [009](009-orbital-bridge.md) | The orbital bridge: a satellite in a halo | Accepted |
+| [010](010-stellar-bridge.md) | The stellar bridge: stars and cosmic time | Accepted |
 
 The plan of record is the [port plan](../development/brahmanda-port-plan.md). Why a decision was made lives here; what is non-obvious about
 the code lives in [`../architecture/`](../architecture/); how to do something lives in [`../guides/`](../guides/).

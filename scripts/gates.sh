@@ -142,7 +142,12 @@ done
 # ── 0. The lock ─────────────────────────────────────────────────────────────────────────────────────────────────────
 LIB0=$(lib_digest)
 STAGED0=$(staged)
-run deps-locked '.' cyrius deps --locked
+# With every feature on: without them an optional dependency is skipped, and its tag could move in cyrius.cyml alone. cyrius says nothing of
+# one that no feature reaches, or of a feature whose dependency is misspelt, so they are counted. Then without: hisab alone. A bridge's
+# library that is no longer optional would go to every consumer, and take the core's list of stdlib leaves with it.
+FEATURES=$(sed -n '/^\[features\]/,/^\[/s/^[[:space:]]*\([A-Za-z0-9_-]*\)[[:space:]]*=.*/\1/p' cyrius.cyml | grep -v '^default$' | paste -sd,)
+run deps-locked "^$(grep -c '^\[deps\.' cyrius.cyml) deps resolved\$" cyrius deps --locked --features "$FEATURES"
+run deps-locked-core '^1 deps resolved$' cyrius deps --locked
 stop_if_failed "lib/ or cyrius.lock is not what the pin resolves, and a build would write over it"
 
 # ── 1. The corpus, while the library is built ───────────────────────────────────────────────────────────────────────
@@ -159,9 +164,18 @@ if want suites; then
     run scaffold-runs '^brahmanda ready$' ./build/brahmanda
     if grep -q '^\[lib' cyrius.cyml; then
         run distlib-check 'current: dist/brahmanda.cyr' cyrius distlib --check
-        if grep -q 'undefined' "$OUT/steps/distlib-check.out"; then # it only warns, and a consumer would meet it at a call
-            fail "distlib-check (the bundle uses a name nothing defines)" "$OUT/steps/distlib-check.out"
+        # It only warns of a name that nothing defines, and a consumer would meet it at a call. The core, which is checked first, has none. A
+        # bridge's are the core's and its library's (ADR 008), so an example has to build each bridge, and below it must do so without a warning.
+        sed '/current: dist\/brahmanda\.cyr/q' "$OUT/steps/distlib-check.out" > "$OUT/steps/distlib-check-core.out"
+        if grep -q 'undefined' "$OUT/steps/distlib-check-core.out"; then
+            fail "distlib-check (the bundle uses a name nothing defines)" "$OUT/steps/distlib-check-core.out"
         fi
+        for f in dist/brahmanda-*.cyr; do # what is in dist/ is what a release publishes
+            grep -qxF "  current: $f" "$OUT/steps/distlib-check.out" || fail "$f (no [lib.<name>] in cyrius.cyml makes it, or it is not current)"
+            built=
+            for e in $(grep -lxF "include \"$f\"" docs/examples/*.cyr /dev/null); do [ -f "${e%.cyr}.expected" ] && built=$e; done
+            [ -n "$built" ] || fail "$f (no example with an .expected includes it)"
+        done
         # The bundle as a consumer takes it: included alone, built without a warning, and run on each target, with events and without.
         cat > "$OUT/consumer.cyr" << 'EOF'
 include "dist/brahmanda.cyr"

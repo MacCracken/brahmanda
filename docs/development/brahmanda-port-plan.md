@@ -60,7 +60,7 @@
 | D3 | **The oracle** | **falak's two gates, with integrals and roots inside them.**<br>• **Truth**: the exact mathematics on the same binary64 inputs. For an integral that is the integral, not the rule.<br>• **Bits**: the port against a Python binary64 model with correctly rounded primitives, 0 ulp on three targets.<br>• **Measured only**: an independent C `__float128` evaluation of each integral. | Gating integrals only against their own rule: it would pass a void count whose slope term is off by 1e-6, or a Schechter tail that is 7 % off. |
 | D4 | **What "accuracy wins" covers** | **Repaired in 2.0.0:**<br>• a formula that loses digits its inputs determine;<br>• **a quadrature rule or root test that stops before it has converged, and an integration range that cuts the integral short**;<br>• a constant or preset that is not its cited source's;<br>• the Sersic b_n series at n ≥ 1, since 1.0.1 already solves b_n exactly below 1.<br>**Ported as they are:** published fits and documented simplifications: Eisenstein-Hu, CPT92 growth, Smith 2003 Halofit, the mass functions, biases and scaling relations, and flat-space distances when Ω_k ≠ 0. Better models are roadmap items (§11). | **Keep 1.0.1's rules** (Simpson with 200 or 400 panels, 5-point Gauss with 16 panels an e-fold) and only measure them. Results would stay closer to 1.x, and a 16-point rule needs fewer evaluations for most of them anyway (§3.3). |
 | D5 | Names | `brahmanda_*`, `Brahmanda*`, `_brahmanda_*`, `BRAHMANDA_*`. No Cyrius file under `~/Repos` outside brahmanda uses them (checked 2026-12-20). | A short prefix. |
-| D6 | Features → bundles | One bundle, `dist/brahmanda.cyr`. `logging` becomes `-D BRAHMANDA_LOGGING`. `std` and `full` have no meaning in Cyrius. | — |
+| D6 | Features → bundles | One bundle, `dist/brahmanda.cyr`. `logging` becomes `-D BRAHMANDA_LOGGING`. `std` and `full` have no meaning in Cyrius. The bridges (§11) add a bundle and a feature each. | — |
 | D7 | JSON | Hand-written codecs on bayan, byte-compatible with 1.x both ways for all 7 types. `Cosmology` writes 13 fields, reads the ten primary ones, validates them and recomputes the rest, as 1.0.1 does. | `#derive` JSON. |
 | D8 | Errors | `BRAHMANDA_ERR_*`, append-only: 1.0.1's five variants in order, then the port's own (`OUT_OF_MEMORY`, `DESERIALIZE`, `BUFFER_TOO_SMALL`). A `BrahmandaError` record holds the message, iteration count and value. Display text matches 1.0.1 byte for byte, except where a repaired value is printed. | Codes with no text. |
 | D9 | **The hisab dependency** | **Kept, as the one source of quadrature.** brahmanda writes no rule of its own, and the design decision in `CLAUDE.md` stands. The rule is hisab 3.6.0's `calc_integral_gauss_legendre(f, ctx, a, b, points, panels, out)`: 5 or 16 points a panel, a context word, nothing on the heap, and an order of operations that its comment fixes as part of the contract. The port uses 16 points. `[deps.hisab]` names the tag **3.6.0**. (3.5.0 had only the 5-point rule on one interval, with a callback that takes `x` alone; L2 asked for this one.) | brahmanda's own `src/quad.cyr`, which this plan first proposed. A stand-in until hisab had the rule: the port waited instead (D20). |
@@ -397,8 +397,9 @@ code, took 22.
 ## 11. After 2.0.0
 
 1. **2.0.1**: the [post-release audit](../audit/2026-12-22-audit.md) and its repairs, done 2026-12-22. `rust-old/` goes when the maintainer says.
-2. **2.1.0, the bridges**, each with its own ADR and bundle, as falak 2.1.0's (its ADR 012): hisab-mimamsa's scale 5, once it is ported (it is
-   Rust 1.0.1 today).
+2. **2.1.0, the bridges**, each with its own ADR and bundle, as falak 2.1.0's (its ADR 012): `orbital` on falak and `stellar` on tara
+   ([ADR 008](../adr/008-how-bridges-are-built.md) to 010). *(Amended 2026-12-22. This named one bridge, hisab-mimamsa's scale 5, "once it is ported". It is Rust
+   1.0.1 still, and the bridge is its own to build.)*
 3. **Consumers**: kiran, joshua and agnosai, when they have a Cyrius repository that needs it.
 4. **Today's roadmap**, starting with what the 1.0.1 audit left: exact linear growth, a σ(R) table per cosmology, Takahashi's Halofit.
 
@@ -470,3 +471,5 @@ code, took 22.
 - **2026-12-22**: the maintainer tagged 2.0.0 (`9717f99`), and asked for 2.0.1: "do what other ports have done a P(-1) code audit / hardening / bug sweep
   and repairs", with the bridges to follow as 2.1.0 once it is released. The [audit](../audit/2026-12-22-audit.md) found 63 things, and R27 to R35 are its
   numerical repairs (ADR 003 rows 53 to 65).
+- **2026-12-22**: the maintainer tagged 2.0.1 (`2b4d445`) and began 2.1.0: "Committed, tag sent, start 2.1.0 bridge work". ADRs 008 to 010 were proposed after a
+  study of three bridges, and accepted the same day: "Accept all, start part 1".

@@ -63,7 +63,7 @@ cyrius build src/main.cyr build/brahmanda
 cyrius test                             # must be warning-free, not just passing
 cyrius test --bounds
 cyrius bench
-cyrius deps --locked
+cyrius deps --locked --features orbital,stellar   # without the features, the bridges' tags are not looked at
 cyrius audit                            # never pipe it: you would read the last command's exit status
 ```
 
@@ -92,7 +92,8 @@ The suites run on three targets, one at a time: x86_64 ELF, x86_64 PE (`cyrius t
 - **No magic.** Every operation is measurable, auditable, traceable.
 - **No abort path in library code.** Every fallible operation returns a code.
 - **Enums are append-only**, and pure functions are `#must_use`.
-- **Keep the dependency list lean.** A stdlib leaf, or hisab, joins with its first caller.
+- **Keep the dependency list lean.** A stdlib leaf, or hisab, joins with its first caller. The core takes no more than those; what a bridge
+  stands on is optional (ADR 008).
 
 ## DO NOTs
 

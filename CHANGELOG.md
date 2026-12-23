@@ -3,6 +3,16 @@
 All notable changes to this project are documented in this file. The format
 is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+
+- **manifest** — falak 2.1.1 and tara 2.1.2 as optional dependencies, under the features `orbital` and `stellar` of this checkout, for the bridges to come ([ADR 008](docs/adr/008-how-bridges-are-built.md)). The core is unchanged and needs neither.
+
+### Changed
+
+- **gates** — `cyrius deps --locked` is asked with every feature on, and what it resolves is counted; and once without, where hisab alone may be. Without the features it skips an optional dependency, and would pass a tag that had moved in `cyrius.cyml` alone.
+
 ## [2.0.1] — 2026-12-22
 
 The [audit](docs/audit/2026-12-22-audit.md) of 2.0.0, and its repairs. The one to know of: **1.0.1 and 2.0.0 counted curvature as dark energy in the growth factor**. If a cosmology of yours is curved, its growth, σ(R, z), P(k, z), Halofit, C_l and halo abundances at z > 0 move, by 2 % in D at z = 1 for Ω_k = −0.05 and 7 % for 0.2. The presets are flat, and theirs move in the last digits alone. No name or signature has changed.

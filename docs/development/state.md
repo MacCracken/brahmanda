@@ -5,7 +5,7 @@
 
 ## Version
 
-**2.0.1** in `VERSION`, since 2026-12-22, on the maintainer's word; its tag is the maintainer's too. 2.0.0 is tagged and released (`9717f99`). The Rust
+**2.0.1**, tagged and released 2026-12-22 (`2b4d445`), after 2.0.0 the same day (`9717f99`). The Rust
 crate 1.0.1 (tag `1.0.1`, commit affa1b5, crates.io 2026-12-14) is the last Rust release and the port's functional spec.
 
 ## Port progress
@@ -527,18 +527,39 @@ all 25 benches and the example.
 
 ## Dependencies
 
-hisab 3.6.0, by tag and lock. stdlib: string, fmt, alloc, vec, str, syscalls, io, math, ganita, fnptr, result, atomic, bayan,
+hisab 3.6.0, by tag and lock; and for the bridges falak 2.1.1 and tara 2.1.2, which are optional (ADR 008). stdlib: string, fmt, alloc, vec, str, syscalls, io, math, ganita, fnptr, result, atomic, bayan,
 float_text, freelist and sakshi (bayan brings hashseed and slice); for tests, assert, bench and thread.
 
 ## Consumers
 
-kiran 1.0.0 (Rust, crates.io) requires `^1.0` and stays on 1.x. Consumer and bridge work waits until the port, its audit and the repairs are
-done (plan §11).
+kiran 1.0.0 (Rust, crates.io) requires `^1.0` and stays on 1.x. It re-exports brahmanda's modules and calls nothing. agnosai 2.8.7 (Cyrius) does not
+mention brahmanda, and joshua has no repository here (read 2026-12-22). Consumer work follows the bridges (plan §11).
 
 ## Next
 
-The tag 2.0.1, which is the maintainer's, once CI has passed on the commit; then zugot's recipe (`marketplace/brahmanda.cyml`), when the maintainer says.
-After the release: 2.1.0, the bridges (plan §11).
+2.1.0, the bridges (plan §11), begun 2026-12-22 on the maintainer's word. zugot's recipe (`marketplace/brahmanda.cyml`) moves when the maintainer says.
+
+[ADR 008](../adr/008-how-bridges-are-built.md) says how they are built and gives the parts. No bridge code is here yet: drafts of both were built outside the repository
+and measured.
+
+| Part of 2.1.0 | Status |
+|---|---|
+| 1: falak 2.1.1 and tara 2.1.2 as optional dependencies, and the gate made ready for bridges | done 2026-12-22 |
+| 2: `orbital` ([009](../adr/009-orbital-bridge.md)) | next |
+| 3: `stellar` ([010](../adr/010-stellar-bridge.md)) | |
+| 4: the guide's two corrections, the release's text, the full gate, and `VERSION` on the maintainer's word | |
+
+For part 2, from trying the drafts:
+
+- `literals.py` wants a `# spec:` or `# own:` line in a bridge's source file. `# own:` is enough for `orbital`; it refuses `stellar`'s 0.1, 0.03, 0.0001 and 1e-9, which
+  are not exact, and those need a `# lit:` mark each and no `# own:` line (part 3).
+- `doc_code.py` builds a guide's block that uses a bridge only when it is a whole program with its own includes. falak's script has a table for the others.
+- The linter's line length holds for the file.
+- **No check asks for these**: the example's name in `emit/examples.py` (`gen.py` passes an `.expected` written by hand), and a suite and golden rows for the bridge
+  (coverage holds only the total).
+- "Everything is in one bundle" (`README.md`) and "One bundle" (`docs/architecture/overview.md`) stop being true.
+- The guide gives a consumer's manifest: brahmanda's `modules` with the bridge's bundle after the core's, **and falak (or tara) listed by the consumer itself**. brahmanda's
+  features do not reach it, hisab comes by itself, and cyrius does not say so when the consumer's falak is of another tag than the bridge was checked with.
 
 For the maintainer to decide: pramana's incomplete gamma has had no caller since M5, and is kept because D12 was accepted; and `LICENSE` is the GPL's short
 notice and not its text, as in falak, hisab and cyrius.

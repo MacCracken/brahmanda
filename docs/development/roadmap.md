@@ -26,8 +26,29 @@ Three items of the old lists are part of the port itself: adversarial inputs (ev
 ## After the port
 
 - **2.0.1** — the [post-release audit](../audit/2026-12-22-audit.md) and its repairs (done). `rust-old/` goes when the maintainer says
-- **2.1.0, the bridges**, each with its own ADR and bundle: hisab-mimamsa's scale 5, once it is ported
+- **2.1.0, the bridges** ([ADR 008](../adr/008-how-bridges-are-built.md)), each with its own ADR and bundle: `orbital`, on falak
+  ([009](../adr/009-orbital-bridge.md)), and `stellar`, on tara ([010](../adr/010-stellar-bridge.md))
+- **Scale 5** is hisab-mimamsa's to build, once it is ported: it is the library that takes brahmanda's numbers in
 - **Consumers**: kiran, joshua and agnosai, when they have a Cyrius repository that needs it
+
+## From the bridges' study
+
+Each lands with its own ADR, and none in 2.1.0. What the core lacks ([ADR 008](../adr/008-how-bridges-are-built.md)):
+
+- [ ] The redshift a given time before z. The stellar bridge carries it as a private helper until then
+- [ ] The Local Group, for bhava: its mass and next meeting from the approach of Andromeda (Kahn & Woltjer's timing argument), on hisab's rule; then a
+  catalogue of its galaxies
+- [ ] Dutton & Macciò's c(M, z) above z = 0, with R₂₀₀ and r_s at that z and the paper's ranges. The core's fit is for z = 0: 8.36 for 1e12 M☉, where
+  theirs at z = 2 is 4.18
+
+What the bridges could carry next ([009](../adr/009-orbital-bridge.md), [010](../adr/010-stellar-bridge.md)):
+
+- [ ] `orbital`: dynamical friction, for heavy satellites such as the Magellanic Clouds
+- [ ] `stellar`: the rate of core collapses, after tara's 2.5 (remnants); the remnants of a population and the census of all stars, after its 2.5 and
+  2.10 (populations)
+
+Not planned until someone takes them up, though bhava's roadmap asks brahmanda for both: the Milky Way's structure (arms, bar, the Sun's place) and the
+Laniakea flow.
 
 ## P7 — Halo Infrastructure
 

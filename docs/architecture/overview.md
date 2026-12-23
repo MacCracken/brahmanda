@@ -64,6 +64,6 @@ constants ──► cosmology ──► power_spectrum ──┬──► halo
 ## Consumers
 
 - **hisab-mimamsa**: its scale 5 bridge (`unified::scale_bridge`) takes brahmanda's outputs as plain f64 values and does not depend on the
-  crate
+  crate. A bridge that calls both is its own to build ([ADR 008](../adr/008-how-bridges-are-built.md))
 - **kiran** and **joshua**: galaxy simulation
 - **agnosai**: cosmological reasoning

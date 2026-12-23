@@ -128,6 +128,9 @@ The Cyrius stdlib, and hisab 3.6.0 for its Gauss-Legendre rule ([ADR 007](docs/a
 program that names brahmanda in its manifest. A release's `brahmanda.cyr` by itself holds neither: beside the stdlib leaves its header names, it needs
 the stdlib's `ganita` and hisab 3.6.0's bundle.
 
+falak and tara are in `cyrius.cyml` as optional dependencies, for the bridges that 2.1.0 is to have ([ADR 008](docs/adr/008-how-bridges-are-built.md)). A
+program that uses no bridge gets neither.
+
 ## Documentation
 
 - [Architecture overview](docs/architecture/overview.md): module map, data flow

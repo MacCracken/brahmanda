@@ -23,10 +23,10 @@
 ## Consumers
 
 hisab-mimamsa (unified::scale_bridge Scale 5), kiran/joshua (galaxy simulation), agnosai (cosmological reasoning). The current
-list and pins are in `state.md`. **Bridge and consumer work waits** until the port, its audit and the repairs are done
-(port plan §11).
+list and pins are in `state.md`. The port, its audit and the repairs are done; **the bridges come first, then consumers** (port plan §11, ADR 008).
 
-**Depends on**: the Cyrius stdlib, and hisab for quadrature (ADR 007). Nothing else.
+**Depends on**: the Cyrius stdlib, and hisab for quadrature (ADR 007). Nothing else in the core. The bridges stand on falak and tara, which
+are optional (ADR 008).
 
 ## Development Reference
 

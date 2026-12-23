@@ -48,8 +48,9 @@ jobs:
           echo "$HOME/.cyrius/bin" >> "$GITHUB_PATH"
 
       - name: Resolve dependencies
-        # --locked: the release builds from the committed lib/ and cyrius.lock, as CI does, and writes nothing.
-        run: cyrius deps --locked
+        # --locked: the release builds from the committed lib/ and cyrius.lock, as CI does, and writes nothing. The features are for the
+        # bridges' libraries: without them their tags are not looked at.
+        run: cyrius deps --locked --features orbital,stellar
 
       - name: Bundle current
         # dist/ is what a consumer's `cyrius deps` vendors from this tag.
