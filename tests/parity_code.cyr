@@ -1,0 +1,62 @@
+# parity_code.cyr — how the parity suites record what a function gave: an f64, a buffer's bytes, a result with its
+# code, or a refusal with its message. After tests/parity_core.cyr and the library. (falak 2.1.1's file of this name.)
+
+# Records an f64 output.
+fn _par_got_f(x: f64): i64 {
+    return _par_got(102, load64(&x));
+}
+
+# Records the bytes of `b` as a text output, copied so that the buffer can be dropped.
+fn _par_got_buf(b: *BrahmandaBuf): i64 {
+    var p = alloc(b.len + 1);
+    memcpy(p, b.ptr, b.len);
+    return _par_got_bytes(115, p, b.len);
+}
+
+# error: what a check gave: 0 or the f64 it lets through, or its error's variant and Display text.
+fn _par_got_check(e, through, x: f64, err: *BrahmandaError, out: *BrahmandaBuf): i64 {
+    if (e == BRAHMANDA_ERR_NONE) {
+        if (through == 1) { return _par_got_f(x); }
+        return _par_got(105, 0);
+    }
+    var name = "another code in the record";
+    if (err.code == e) { name = brahmanda_error_name(e); }
+    _par_got_bytes(69, name, strlen(name));
+    if (brahmanda_error_display(err, out) == BRAHMANDA_ERR_NONE) { _par_got_buf(out); }
+    return 0;
+}
+
+# Makes `c` the cosmology of the 13 cells at `cells`, its A_s cache empty.
+fn _par_cosmology(c: *BrahmandaCosmology, cells): i64 {
+    memcpy(c, cells, 104);
+    c.a_s = 0.0;
+    c.a_s_ready = 0;
+    return 0;
+}
+
+# A function that can fail: its result's values, of which `kinds` has a letter each (f an f64, i an integer), or its
+# error's variant and Display text. A refusal that touched the output is recorded as one value too many.
+fn _par_got_code(e, cells, kinds: cstring, err: *BrahmandaError, text: *BrahmandaBuf): i64 {
+    var at = cells;
+    while (load8(kinds) != 0) {
+        var x: f64 = load64(at);
+        if (e != BRAHMANDA_ERR_NONE) {
+            if (x != 7.0) { _par_got_f(x); }
+        } elif (load8(kinds) == 105) {
+            _par_got(105, load64(at));
+        } else {
+            _par_got_f(x);
+        }
+        at = at + 8;
+        kinds = kinds + 1;
+    }
+    if (e != BRAHMANDA_ERR_NONE) { _par_got_check(e, 0, 0.0, err, text); }
+    return 0;
+}
+
+# Records a refused document, by the code in its error record, which must say why.
+fn _par_got_refusal(e, err: *BrahmandaError): i64 {
+    var name = "no reason given";
+    if (err.code == e && err.msg.len > 0) { name = brahmanda_error_name(e); }
+    return _par_got_bytes(69, name, strlen(name));
+}

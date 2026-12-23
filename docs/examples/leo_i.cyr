@@ -1,0 +1,111 @@
+# leo_i.cyr — where a satellite galaxy has been and where it goes: the bridge to falak (docs/guides/bridges.md).
+#
+#   cyrius build docs/examples/leo_i.cyr build/leo_i && ./build/leo_i
+#
+# Leo I's place and velocity, and the halo, are Sohn et al.'s (2013, ApJ 768, 139). It prints leo_i.expected, which
+# scripts/oracle/gen.py writes from the accurate model.
+
+include "dist/brahmanda.cyr"
+include "lib/falak.cyr"
+include "dist/brahmanda-orbital.cyr"
+
+const MYR = 31557600000000.0;    # a million years, in seconds
+
+# Prints a C string.
+fn put(s: cstring): i64 {
+    return print(s, strlen(s));
+}
+
+# Prints x with `places` decimals.
+fn say(x: f64, places): i64 {
+    var text[400];
+    return print(&text, fmt_float_fixed_buf(load64(&x), &text, places));
+}
+
+# 1 when the satellite is on its way out.
+#must_use
+fn leaving(s: *FalakStateVector): i64 {
+    var along: f64 = s.position.x * s.velocity.x + s.position.y * s.velocity.y + s.position.z * s.velocity.z;
+    return along > 0.0;
+}
+
+# Follows the satellite from `s` in steps of `dt` seconds, back in time when that is negative, until it turns: its
+# distance there (kpc), how long it takes (Gyr), and whether it turned within `limit` steps.
+fn turning_point(s: *FalakStateVector, halo: *BrahmandaOrbitalHalo, dt: f64, limit): (f64, f64, i64) {
+    var at: FalakStateVector;
+    var next: FalakStateVector;
+    memcpy(&at, s, sizeof(FalakStateVector));
+    var steps = 0;
+    var turned = 0;
+    var size: f64 = f64_abs(dt);
+    while (steps < limit && turned == 0) {
+        # falak's own μ, 1.0, is for what sits at the centre: here nothing.
+        if (falak_propagate_cowell(&next, &at, 1.0, dt, size, &brahmanda_orbital_pull, halo, 0) != FALAK_ERR_NONE) {
+            return (0.0, 0.0, 0);
+        }
+        turned = leaving(&next) != leaving(s);
+        if (turned == 0) {
+            memcpy(&at, &next, sizeof(FalakStateVector));
+            steps = steps + 1;
+        }
+    }
+    var r2: f64 = at.position.x * at.position.x + at.position.y * at.position.y + at.position.z * at.position.z;
+    var r: f64 = f64_sqrt(r2);
+    var gyr: f64 = f64_from(steps) * size / MYR / 1000.0;
+    return (r / BRAHMANDA_KPC_M, gyr, turned);
+}
+
+# Prints the satellite's last pericentre and its next apocentre in one halo.
+fn follow(name: cstring, p: *BrahmandaHaloProperties, edge: f64, dark_energy, c: *BrahmandaCosmology): i64 {
+    var halo: BrahmandaOrbitalHalo;
+    var e = brahmanda_orbital_halo(&halo, p, edge, dark_energy, c, 0);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    var now: FalakStateVector;
+    memset(&now, 0, sizeof(FalakStateVector));
+    now.position.x = 260.6 * BRAHMANDA_KPC_M;    # from the Milky Way's centre
+    now.velocity.x = 167900.0;                   # away from it, in m/s
+    now.velocity.y = 101000.0;                   # and across
+    println("");
+    put(name);
+    println(":");
+    var near, ago, closest = turning_point(&now, &halo, -2.0 * MYR, 2500);
+    if (closest == 0) { return 1; }
+    put("  closest:  ");
+    say(near, 1);
+    put(" kpc, ");
+    say(ago, 2);
+    println(" Gyr ago");
+    var far, ahead, farthest = turning_point(&now, &halo, 2.0 * MYR, 25000);
+    if (farthest == 1) {
+        put("  farthest: ");
+        say(far, 0);
+        put(" kpc, in ");
+        say(ahead, 1);
+    } else {
+        put("  farthest: none, it is still leaving in ");
+        say(ahead, 0);
+    }
+    println(" Gyr");
+    return 0;
+}
+
+# Runs the example.
+fn main() {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    if (brahmanda_cosmology_planck2018(&c) != BRAHMANDA_ERR_NONE) { return 1; }
+
+    # A measured halo: brahmanda_halo_properties_from_mass makes one from a mass alone.
+    var p: BrahmandaHaloProperties;
+    p.m_vir_msun = 1500000000000.0;
+    p.r_vir_kpc = 299.0;
+    p.concentration = 9.56;
+    p.r_s_kpc = p.r_vir_kpc / p.concentration;
+    println("Leo I, 261 kpc from the Milky Way and leaving, in a halo of 1.5e12 M_sun");
+    var e = follow("that ends at 299 kpc", &p, p.r_vir_kpc, 0, &c);
+    e = e | follow("that does not end", &p, 0.0, 0, &c);
+    return e | follow("that ends at 299 kpc, with dark energy's push", &p, p.r_vir_kpc, 1, &c);
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

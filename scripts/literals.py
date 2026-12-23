@@ -13,7 +13,7 @@ Each of its float literals must then round to the same binary64 as a literal of 
 the Cyrius fn's name ends with that fn's name (`brahmanda_halo_nfw_density` ports `nfw_density`), and otherwise of any fn or const in
 the files. A literal the port needs and the spec does not spell, as in a formula ADR 003 repairs, carries `# lit: <reason>`
 on its line. A module with no Rust text says so instead, `# own: <reason>`, and each of its literals must be exact: the
-decimal is the binary64, with nothing rounded. Files gen.py and vendor_pramana.py write are their own to check. The spec comes from
+decimal is the binary64, with nothing rounded; or carry its reason in the same way. Files gen.py and vendor_pramana.py write are their own to check. The spec comes from
 the record (spec_facts.txt). The checker is falak 2.0.1's scripts/literals.py (tara's before it).
 """
 import re
@@ -96,7 +96,9 @@ def check_module(name, text, spec=None):
     lits = cyr_literals(text)
     used = {value(t) for _, _, t, _ in lits}
     if re.search(r"^# own: \S", text, re.M):
-        for n, _, t, _ in lits:
+        for n, _, t, comment in lits:
+            if re.match(r"lit: \S", comment):
+                continue
             if Fraction(t.replace("_", "")) != Fraction(M.from_decimal(t.replace("_", ""))):
                 problems.append(f"{name}:{n}: {t} is not a binary64 exactly, in a file of its own literals")
         return problems, used
@@ -154,6 +156,7 @@ def self_test():
         ("fn brahmanda_bias(x: f64): f64 {\n    return 0.0012 * x;\n}\n", 1),                         # neither header
         ("# own: a kernel\nfn k(x: f64): f64 {\n    return 2.001953125 * x;\n}\n", 0),
         ("# own: a kernel\nfn k(x: f64): f64 {\n    return 2.002 * x;\n}\n", 1),                     # rounded
+        ("# own: a kernel\nfn k(x: f64): f64 {\n    return 2.002 * x;    # lit: said so\n}\n", 0),
         ("# own:\nfn k(x: f64): f64 {\n    return 0.5 * x;\n}\n", 1)]                                # no reason given
     for k, (text, want) in enumerate(cases):
         got, _ = check_module("case", text, spec)

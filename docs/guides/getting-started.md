@@ -40,6 +40,8 @@ model, and the gates compare the two on three targets:
 cyrius build docs/examples/basic.cyr build/basic && ./build/basic
 ```
 
+Where a satellite galaxy has been in its halo is a question for brahmanda and falak together: see [the bridges](bridges.md).
+
 **Units.** Masses are in M☉, a halo's lengths in kpc and velocities in km/s, distances in Mpc and times in Gyr. Wavenumbers are in h/Mpc, and the
 radii of σ(R) and of the void abundance in Mpc/h. Each function's comment in `src/` names its own. Three that are easy to miss:
 
@@ -62,7 +64,7 @@ bash scripts/gates.sh                           # every gate, on three targets: 
 bash scripts/gates.sh suites                    # one part of it
 ```
 
-- `src/<module>.cyr`: the library's modules, in dependency order in `cyrius.cyml` `[lib]`. No `src/` file includes another. `src/main.cyr` is a
+- `src/<module>.cyr`: the library's modules, in dependency order in `cyrius.cyml` `[lib]`, and each bridge's in its own `[lib.<name>]`. No `src/` file includes another. `src/main.cyr` is a
   binary that links none of them.
 - `tests/`: suites (`.tcyr`), benchmarks (`.bcyr`) and fuzz harnesses (`.fcyr`).
 - `scripts/oracle/`: the reference, in Python and MPFR.

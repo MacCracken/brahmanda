@@ -3,7 +3,8 @@ arguments, the port against the model bit for bit.
 
     python3 -I -B scripts/oracle/sweep.py . --fresh 2 --hostile 4       # so many corpora of each; --salt moves them all; --workers 3
 
-A fresh corpus is gen.py's, some 28,000 rows. A hostile one takes each function's own samples and makes one to all of their f64s a special, the
+A fresh corpus is gen.py's, some 31,000 rows; a bridge's part of it is replayed by the bridge's own suite, and has hostile rows of its own
+(emit/orbital.py). A hostile one takes each function's own samples and makes one to all of their f64s a special, the
 neighbour of one, random bits, or up to 2^600 times as large or as small, and their integers the ends of the machine types. The rows are built
 under build/sweep/ and replayed on x86_64. The model's answers are held to "a success is finite numbers" besides. A row whose formula raises in
 Python, where IEEE 754 has an infinity or a NaN, or that takes the model more than 5 s, has nothing to be held to: it is left out and counted, with
@@ -25,9 +26,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import gen  # noqa: E402
 import golden as G  # noqa: E402
 from emit import physics as P  # noqa: E402
 
+BRIDGES = tuple(gen.BRIDGES)              # each a golden module, and the suite that replays it
 SPECIAL = [0.0, -0.0, math.inf, -math.inf, math.nan, 5e-324, -5e-324, 2.2250738585072014e-308, 1.7976931348623157e308, -1.7976931348623157e308, 1.0, -1.0,
            math.nextafter(1.0, 0), math.nextafter(1.0, 2), math.nextafter(-1.0, 0), 1e-300, 1e300, 1e155, 1e-155, 1e16, -1e16, 1e-9, 0.1, 0.5, 4.0, -3.0, 1e4]
 WHOLE = [0, 1, -1, 2, 3, 2 ** 31, 2 ** 32 - 1, 2 ** 32, -2 ** 63, 2 ** 63 - 1]
@@ -96,11 +99,22 @@ def fresh(salt):
             super().__init__(f"{salt}:{seed}")
     random.Random = Salted
     P._pools.clear()                     # what main drew for the hostile ones
-    import gen
     try:
         return gen.corpus(), {}
     finally:
         random.Random = base
+
+
+def replayed(program, here):
+    """(what it says of its rows, whether every one was right, its output): one replay of the corpus in `here`."""
+    try:
+        r = subprocess.run([str(program)], cwd=here, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600)     # FAIL is on stderr
+    except subprocess.TimeoutExpired:
+        return "the port did not come back within ten minutes", False, ""
+    said = re.search(r"parity summary: (\d+) rows, (\d+) ok, 0 failing", r.stdout)
+    fails = [x for x in r.stdout.split("\n") if "FAIL" in x and "modules.txt lists" not in x]            # a hostile corpus has fewer modules
+    good = bool(said) and said[1] == said[2] != "0" and not fails and r.returncode in (0, 1)                # 1 where the only FAIL is that one
+    return said[0] if said and good else f"exit {r.returncode}, {r.stdout[-400:]}", good, r.stdout
 
 
 def one(job):
@@ -111,15 +125,9 @@ def one(job):
     for p, t in files.items():
         (here / p).parent.mkdir(parents=True, exist_ok=True)
         (here / p).write_text(t, encoding="utf-8")
-    try:
-        r = subprocess.run([str(root / "build/sweep/parity")], cwd=here, capture_output=True, text=True, timeout=600)
-    except subprocess.TimeoutExpired:
-        return kind, salt, "the port did not come back within ten minutes", odd, False
-    (here / "log").write_text(r.stdout, encoding="utf-8")
-    said = re.search(r"parity summary: (\d+) rows, (\d+) ok, 0 failing", r.stdout)
-    fails = [x for x in r.stdout.split("\n") if "FAIL" in x and "modules.txt lists" not in x]            # a hostile corpus has fewer modules
-    good = bool(said) and said[1] == said[2] and not fails
-    return kind, salt, said[0] if said else f"exit {r.returncode}, {r.stdout[-400:]}", odd, good
+    ran = {name: replayed(root / "build/sweep" / name, here) for name in ("parity", *(BRIDGES if kind == "fresh" else ()))}
+    (here / "log").write_text("".join(log for _, _, log in ran.values()), encoding="utf-8")
+    return kind, salt, "; ".join(f"{name}, {said}" for name, (said, _, _) in ran.items()), odd, all(good for _, good, _ in ran.values())
 
 
 def main(argv):
@@ -132,11 +140,12 @@ def main(argv):
     a = p.parse_args(argv[1:])
     root = Path(a.root).resolve()
     (root / "build" / "sweep").mkdir(parents=True, exist_ok=True)
-    (root / "build/sweep/parity.cyr").write_text('include "lib/assert.cyr"\ninclude "tests/parity.tcyr"\n', encoding="utf-8")
-    made = subprocess.run(["cyrius", "build", "--locked", "build/sweep/parity.cyr", "build/sweep/parity"], cwd=root, capture_output=True, text=True)
-    if made.returncode:
-        print(made.stdout + made.stderr)
-        return 2
+    for name in ("parity", *BRIDGES):
+        (root / f"build/sweep/{name}.cyr").write_text(f'include "lib/assert.cyr"\ninclude "tests/{name}.tcyr"\n', encoding="utf-8")
+        made = subprocess.run(["cyrius", "build", "--locked", f"build/sweep/{name}.cyr", f"build/sweep/{name}"], cwd=root, capture_output=True, text=True)
+        if made.returncode:
+            print(made.stdout + made.stderr)
+            return 2
     jobs = [(root, "hostile", f"{a.salt}{k}") for k in range(a.hostile)] + [(root, "fresh", f"{a.salt}{k}") for k in range(a.fresh)]
     bad, out = 0, {}
     if a.hostile:

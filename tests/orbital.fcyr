@@ -1,0 +1,227 @@
+# orbital.fcyr — the bridge to falak on random arguments, under `cyrius fuzz --poison=ab --bounds`: halos over and past
+# their usual ranges, places from the centre to far outside, and random bits in one argument in eight.
+#
+# Whatever the arguments, brahmanda_orbital_halo either makes a halo, whose every number is finite, or refuses with a
+# code it can give and leaves `out` as it was. A pull changes nothing but the acceleration, is NaN for what is no halo,
+# and for a halo is the opposite at the opposite place; without dark energy it never points outwards. falak's
+# integrator, given any of them, ends with a finite state, or with a code and no state. A halo reads back from its JSON
+# as it was, and its JSON with a byte changed is read or refused, never half read.
+
+include "dist/brahmanda.cyr"
+include "lib/falak.cyr"
+include "src/orbital.cyr"
+
+const ROUNDS = 4000;
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var calls = 0;
+var refused = 0;
+var seen: i64[8];    # how often each code refused a halo
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn roll(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# A uniform f64 in [0, 1).
+#must_use
+fn unit(): f64 {
+    var top = roll() >> 11;
+    var u: f64 = f64_from(top) / 9007199254740992.0;
+    return u;
+}
+
+# e^u for a u drawn from [lo, hi), or one time in eight an f64 of random bits, an eighth of them no number at all.
+#must_use
+fn draw(lo: f64, hi: f64): f64 {
+    var u: f64 = lo + (hi - lo) * unit();
+    var x: f64 = _brahmanda_exp(u);
+    var bits = roll();
+    if ((bits & 7) != 0) { return x; }
+    bits = roll();
+    if ((roll() & 7) == 0) { bits = bits | 0x7FF0000000000000; }
+    return load64(&bits);
+}
+
+# Counts a property that does not hold, and names it and the round.
+fn want(ok, what: cstring, round): i64 {
+    if (ok == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 20) {
+        print(what, strlen(what));
+        print(" in round ", 10);
+        print_num(round);
+        println("");
+    }
+    return 0;
+}
+
+# 1 when the `n` f64s at `cells` are all finite.
+#must_use
+fn finite(cells, n): i64 {
+    return brahmanda_require_all_finite(cells, n, "fuzz", 0) == BRAHMANDA_ERR_NONE;
+}
+
+# Makes `out` a halo of random numbers, or leaves it full of sevens: 1 when it is one.
+fn some_halo(out: *BrahmandaOrbitalHalo, c: *BrahmandaCosmology, err: *BrahmandaError, k): i64 {
+    var p: BrahmandaHaloProperties;
+    p.m_vir_msun = draw(18.0, 37.0);
+    p.r_vir_kpc = draw(0.0, 8.0);
+    p.r_s_kpc = draw(-2.0, 6.0);
+    p.concentration = draw(-2.0, 5.0);
+    var edge: f64 = 0.0;
+    if ((roll() & 1) == 1) { edge = draw(0.0, 8.0); }
+    memset(out, 7, sizeof(BrahmandaOrbitalHalo));
+    calls = calls + 1;
+    var e = brahmanda_orbital_halo(out, &p, edge, roll() & 1, c, err);
+    if (e == BRAHMANDA_ERR_NONE) {
+        want(finite(out, 4), "a halo is finite", k);
+        want(_brahmanda_orbital_is_halo(out), "what is made is a halo", k);
+        return 1;
+    }
+    refused = refused + 1;
+    var cells = out;
+    var j = 0;
+    while (j < 4) {
+        want(load64(cells + 8 * j) == 0x0707070707070707, "a refusal leaves out as it was", k);
+        j = j + 1;
+    }
+    var known = e == BRAHMANDA_ERR_NON_FINITE || e == BRAHMANDA_ERR_INVALID_STRUCTURE || e == BRAHMANDA_ERR_COMPUTATION;
+    want(known, "a refusal's code is one the function gives", k);
+    if (known == 1) { seen[e] = seen[e] + 1; }
+    if (err != 0) { want(err.code == e, "the error record has the code", k); }
+    return 0;
+}
+
+# Fills the three f64s at `cells` with a place some e^u metres away, or with random bits.
+fn some_place(cells): i64 {
+    var j = 0;
+    while (j < 3) {
+        var x: f64 = draw(-40.0, 60.0);
+        if ((roll() & 1) == 1) { x = -x; }
+        store64(cells + 8 * j, load64(&x));
+        j = j + 1;
+    }
+    return 0;
+}
+
+# The pull of the record, a halo or not, at a random place and at the opposite one.
+fn pulls(halo: *BrahmandaOrbitalHalo, k): i64 {
+    var call: FalakPerturbCall;
+    var there: FalakPerturbCall;
+    var at = &call;
+    var over = &there;
+    var answer = offsetof(FalakPerturbCall, acceleration);
+    memset(at, 0x41, sizeof(FalakPerturbCall));
+    memset(over, 0x41, sizeof(FalakPerturbCall));
+    some_place(at);
+    there.position.x = -call.position.x;
+    there.position.y = -call.position.y;
+    there.position.z = -call.position.z;
+    var before: FalakPerturbCall;
+    memcpy(&before, at, sizeof(FalakPerturbCall));
+    calls = calls + 2;
+    want(brahmanda_orbital_pull(halo, at) == 0 && brahmanda_orbital_pull(halo, over) == 0, "a pull returns 0", k);
+    want(memeq(&before, at, answer), "a pull changes nothing but the acceleration", k);
+    var a: f64 = call.acceleration.x;
+    var b: f64 = call.acceleration.y;
+    var d: f64 = call.acceleration.z;
+    if (_brahmanda_orbital_is_halo(halo) == 0) {
+        return want(a != a && b != b && d != d, "what is no halo pulls with NaN", k);
+    }
+    if (finite(at, 3) == 0 || finite(at + answer, 3) == 0) { return 0; }
+    var opposite = there.acceleration.x == -a && there.acceleration.y == -b && there.acceleration.z == -d;
+    want(opposite, "the opposite place has the opposite pull", k);
+    if (halo.push_per_s2 == 0.0) {
+        var inward = a * call.position.x <= 0.0 && b * call.position.y <= 0.0 && d * call.position.z <= 0.0;
+        want(inward, "a halo's pull is inwards", k);
+    }
+    return 0;
+}
+
+# A few of falak's steps in the record's pull, from a random place at a random speed, forwards or back.
+fn follows(halo: *BrahmandaOrbitalHalo, k): i64 {
+    var s: FalakStateVector;
+    var out: FalakStateVector;
+    var at = &s;
+    some_place(at);
+    some_place(at + 24);
+    memset(&out, 7, sizeof(FalakStateVector));
+    var dt: f64 = draw(20.0, 34.0);
+    var total: f64 = dt * (8.0 * unit());
+    if ((roll() & 1) == 1) { total = -total; }
+    calls = calls + 1;
+    var e = falak_propagate_cowell(&out, at, draw(-2.0, 45.0), total, dt, &brahmanda_orbital_pull, halo, 0);
+    if (e == FALAK_ERR_NONE) { return want(finite(&out, 6), "a run that ends has a finite state", k); }
+    refused = refused + 1;
+    var same = load64(&out) == 0x0707070707070707 && load64(&out + 40) == 0x0707070707070707;
+    return want(same, "a run that fails gives none", k);
+}
+
+# The halo as JSON: read back as it was; and with one byte changed, read as numbers or refused.
+fn reads(halo: *BrahmandaOrbitalHalo, k): i64 {
+    var text: BrahmandaBuf;
+    brahmanda_buf_init(&text, 0);
+    var back: BrahmandaOrbitalHalo;
+    var e = brahmanda_orbital_halo_to_json(halo, &text);
+    e = e | brahmanda_orbital_halo_from_json(&back, text.ptr, text.len, 0);
+    want(e == BRAHMANDA_ERR_NONE && brahmanda_orbital_halo_eq(halo, &back) == 1, "a halo reads back as it was", k);
+    var where = (roll() >> 1) % text.len;
+    store8(text.ptr + where, roll() & 255);
+    memset(&back, 7, sizeof(BrahmandaOrbitalHalo));
+    calls = calls + 3;
+    e = brahmanda_orbital_halo_from_json(&back, text.ptr, text.len, 0);
+    if (e == BRAHMANDA_ERR_NONE) {
+        want(finite(&back, 4), "what is read is finite", k);
+    } else {
+        refused = refused + 1;
+        var same = load64(&back) == 0x0707070707070707 && load64(&back + 24) == 0x0707070707070707;
+        want(same, "what is refused is not half read", k);
+    }
+    return brahmanda_buf_drop(&text);
+}
+
+# Runs the rounds; a property that failed fails the harness.
+fn main(): i64 {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    want(brahmanda_cosmology_planck2018(&c) == BRAHMANDA_ERR_NONE, "a cosmology", 0);
+    var made = 0;
+    var k = 0;
+    while (k < ROUNDS) {
+        var err: BrahmandaError;
+        brahmanda_error_init(&err, 0);
+        var at = 0;
+        if ((k & 1) == 1) { at = &err; }
+        var halo: BrahmandaOrbitalHalo;
+        if (some_halo(&halo, &c, at, k) == 1) {
+            made = made + 1;
+            reads(&halo, k);
+        } else {
+            some_place(&halo);    # and a record of any numbers
+            halo.push_per_s2 = 0.0;
+        }
+        pulls(&halo, k);
+        follows(&halo, k);
+        brahmanda_error_drop(&err);
+        k = k + 1;
+    }
+    want(made > ROUNDS / 4, "a good part of the records are halos", k);
+    var each = seen[BRAHMANDA_ERR_NON_FINITE] > 0 && seen[BRAHMANDA_ERR_INVALID_STRUCTURE] > 0;
+    want(each && seen[BRAHMANDA_ERR_COMPUTATION] > 0, "each way to refuse a halo came up", k);
+    print("fuzz: ", 6);
+    print_num(calls);
+    print(" calls, ", 8);
+    print_num(refused);
+    print(" refused, ", 10);
+    print_num(bad);
+    println(" properties broken");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

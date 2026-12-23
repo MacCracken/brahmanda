@@ -7,7 +7,7 @@ This page gives the Cyrius library's modules, then the map of the Rust 1.0.1 cra
 
 ## Module map: Cyrius 2.0
 
-One bundle, `dist/brahmanda.cyr`. The order is the dependency order in `cyrius.cyml` `[lib]`, and no `src/` file includes another.
+The core is one bundle, `dist/brahmanda.cyr`. The order is the dependency order in `cyrius.cyml` `[lib]`, and no `src/` file includes another.
 
 | Module | Milestone | Content |
 |---|---|---|
@@ -21,6 +21,13 @@ One bundle, `dist/brahmanda.cyr`. The order is the dependency order in `cyrius.c
 | `halo`, `mass_function`, `sham` | M4 | NFW, virial relations and accretion; mass functions and biases; abundance matching |
 | `cosmic_web`, `morphology` | M5 | one per Rust module |
 | `halofit`, `angular` | M6 | the nonlinear P(k); Limber's C_l and Sachs-Wolfe |
+
+Each bridge is a bundle of its own beside it, `dist/brahmanda-<name>.cyr`, on a library that the core does not need
+([ADR 008](../adr/008-how-bridges-are-built.md)). It calls the core, and nothing in the core calls it.
+
+| Bridge | Stands on | Content |
+|---|---|---|
+| `orbital` | falak 2.1.1 | an NFW halo's pull, and dark energy's push, for falak's integrator ([ADR 009](../adr/009-orbital-bridge.md)) |
 
 **Every integral is hisab's** composite 16-point Gauss-Legendre rule, over a plain `f(ctx, x)` ([ADR 007](../adr/007-quadrature-by-hisabs-rule.md)).
 

@@ -7,10 +7,15 @@ is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
-- **manifest** — falak 2.1.1 and tara 2.1.2 as optional dependencies, under the features `orbital` and `stellar` of this checkout, for the bridges to come ([ADR 008](docs/adr/008-how-bridges-are-built.md)). The core is unchanged and needs neither.
+- **orbital** — the first bridge, on falak 2.1.1, in a bundle of its own, `dist/brahmanda-orbital.cyr` ([ADR 009](docs/adr/009-orbital-bridge.md), [guide](docs/guides/bridges.md)). `brahmanda_orbital_halo` turns an NFW halo into falak's units, with an edge or without, and with dark energy's push or without. `brahmanda_orbital_pull` is its pull, for `falak_propagate_cowell`, so a satellite galaxy can be followed back and ahead. `BrahmandaOrbitalHalo` has `_eq`, `_to_json` and `_from_json` like the core's records. By it Leo I passed the Milky Way at 82.8 kpc 1.09 billion years ago, in a halo of 1.5e12 M☉; Sohn et al. (2013) have 90 ± 35 and 1.1 ± 0.1.
+- **example** — `docs/examples/leo_i.cyr`: Leo I's last closest approach and its next farthest one, in three halos.
+- **manifest** — falak 2.1.1 and tara 2.1.2 as optional dependencies, under the features `orbital` and `stellar` of this checkout, for the bridges ([ADR 008](docs/adr/008-how-bridges-are-built.md)). The core is unchanged and needs neither.
 
 ### Changed
 
+- **gates** — each bridge's bundle has to have a suite that replays all its golden rows, and `gen.py --check` refuses an example's `.expected` that no model gives. `doc_code.py` builds a guide's code with the bundles of the bridge it uses, four pieces at a time.
+- **tests** — the golden replay's buffers are allocated and not static, since falak's tables beside them passed the 128 KB at which the compiler warns. What records a result is in `tests/parity_code.cyr`, for the bridges' suites too.
+- **sweep** — `scripts/oracle/sweep.py` replays the bridges' fresh rows by their own suites.
 - **gates** — `cyrius deps --locked` is asked with every feature on, and what it resolves is counted; and once without, where hisab alone may be. Without the features it skips an optional dependency, and would pass a tag that had moved in `cyrius.cyml` alone.
 
 ## [2.0.1] — 2026-12-22

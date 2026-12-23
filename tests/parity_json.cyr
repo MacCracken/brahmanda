@@ -65,13 +65,6 @@ fn _par_codec(ty, n, p, len, err: *BrahmandaError, out: *BrahmandaBuf): (i64, i6
     return (0, 0);
 }
 
-# Records a refused document, by the code in its error record, which must say why.
-fn _par_got_refusal(e, err: *BrahmandaError): i64 {
-    var name = "no reason given";
-    if (err.code == e && err.msg.len > 0) { name = brahmanda_error_name(e); }
-    return _par_got_bytes(69, name, strlen(name));
-}
-
 # What serde_json reads, `from_str<T>`: an f64, or a document of a type written back.
 fn _par_json_read(fp, n, err: *BrahmandaError, out: *BrahmandaBuf): i64 {
     if (n < 23 || memeq(fp, "serde_json::from_str<", 21) == 0) { return 0; }
@@ -104,7 +97,7 @@ fn _par_json(fp, n): i64 {
     var known = 0;
     if (_par_eq(fp, n, "serde_json::to_string<f64>") == 1) {
         known = 1;
-        if (_brahmanda_json_put_f64(&out, load64(&_par_in_val)) == BRAHMANDA_ERR_NONE) { _par_got_buf(&out); }
+        if (_brahmanda_json_put_f64(&out, load64(_par_in_val)) == BRAHMANDA_ERR_NONE) { _par_got_buf(&out); }
     } else {
         known = _par_json_read(fp, n, &err, &out);
     }

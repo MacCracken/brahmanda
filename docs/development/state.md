@@ -38,6 +38,25 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
 
+### 2.1.0 part 2, 2026-12-22: `orbital`, the bridge to falak
+
+- **What it is** ([ADR 009](../adr/009-orbital-bridge.md), [guide](../guides/bridges.md)): an NFW halo's pull, and dark energy's push, for falak's integrator.
+  `src/orbital.cyr`, one record and two functions, in a bundle of its own. The core's sources, bundle and golden rows are as they were.
+- **The truth gate** has three cases more, 93. Over two draws of 10,000 rows (5,000 for a step) none is past K = 16: 2.7 for the record, 2.5 for a pull, 1.9
+  for a step of falak's.
+- **The bits**: 1,550 golden rows, whole runs by falak among them, on the three targets; and 62,000 fresh ones on x86_64 with no difference.
+- **Whole orbits** end where the exact ones do (`tests/orbital_truth.cyr`, at 256 bits), and halving the step cuts the error by 16 where no edge is crossed.
+- **Two papers on Leo I** ([published.py](../../scripts/oracle/published.py)): four speeds of escape, within 3 km/s; what the edge changes in Sohn et al.'s, 49 to 58 km/s where they have 45 to 55; and three last pericentres, inside the paper's errors.
+- **19 planted faults** are each caught, all but one of them without the golden rows too: a pull that writes over the velocity it was given.
+- **The review**: four readers and four sceptics, 16 findings. 14 stood, whole or in part, and are repaired. None was a wrong pull or orbit from a real halo. What they changed: a concentration
+  whose square underflows (below 1e-154) took the mass wrong; the guide promised too much of the step near the centre and of dark energy; the example left z out; and
+  two checks passed for the wrong reason (the gate's for a bridge's rows, and the sweep's).
+- **A consumer's project** with the guide's manifest prints the example's output. Without its own falak it does not build.
+- **The repairs' review**, two readers more: nothing in the bridge, and 6 findings in the checks and the guide, all repaired. The gate itself found one: the self-test
+  that changes each published number by a digit did not follow the two new papers into the bridge's table. It does now, 541 numbers.
+- **The gate**: every gate passed, its six parts in three copies of the tree at once (28, 47 and 5 steps, 645 s for the longest) on a busy host,
+  with nothing skipped: the 22 suites on ELF, with bounds, with logging, on aarch64 under qemu and as PE under wine, and the truth gate at 93 cases and 9,023 rows.
+
 ### 2.0.1, 2026-12-22: the audit of 2.0.0 and its repairs
 
 - **The record** is in [`docs/audit/2026-12-22-audit.md`](../audit/2026-12-22-audit.md): 63 findings by seven readers, each tried by a sceptic. 60 stood whole, 3 in part.
@@ -518,12 +537,13 @@ The probes' records are in [`port-parity.md`](port-parity.md).
   `benches/`. Frozen at `rust-old/`.
 - **Cyrius port**: 27 files in `dist/brahmanda.cyr`, 7,339 lines, of which 1,120 are pramana's special functions and 1,581 constants and tables,
   nearly all generated; and the scaffold binary (`src/main.cyr`).
+- **The bridges**: `src/orbital.cyr`, 133 lines, in `dist/brahmanda-orbital.cyr`.
 
 ## Tests
 
-21 suites with 1,488 assertions, among them the replay of 29,723 golden rows on the three targets and of 554 log levels; 9 fuzz harnesses; and
-7 bench files. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts for all 343 tests, one of them not carried,
-all 25 benches and the example.
+22 suites with 1,702 assertions, among them the replay of 29,723 golden rows of the core and 1,550 of `orbital` on the three targets, and of 554 log
+levels; 10 fuzz harnesses; and 8 bench files. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts for all 343 tests, one of them not carried,
+all 25 benches and the example. The bridges' are not in it: 1.0.1 has none.
 
 ## Dependencies
 
@@ -539,27 +559,22 @@ mention brahmanda, and joshua has no repository here (read 2026-12-22). Consumer
 
 2.1.0, the bridges (plan §11), begun 2026-12-22 on the maintainer's word. zugot's recipe (`marketplace/brahmanda.cyml`) moves when the maintainer says.
 
-[ADR 008](../adr/008-how-bridges-are-built.md) says how they are built and gives the parts. No bridge code is here yet: drafts of both were built outside the repository
-and measured.
+[ADR 008](../adr/008-how-bridges-are-built.md) says how they are built and gives the parts.
 
 | Part of 2.1.0 | Status |
 |---|---|
-| 1: falak 2.1.1 and tara 2.1.2 as optional dependencies, and the gate made ready for bridges | done 2026-12-22 |
-| 2: `orbital` ([009](../adr/009-orbital-bridge.md)) | next |
-| 3: `stellar` ([010](../adr/010-stellar-bridge.md)) | |
+| 1: falak 2.1.1 and tara 2.1.2 as optional dependencies, and the gate made ready for bridges | done 2026-12-22 (`f42639b`) |
+| 2: `orbital` ([009](../adr/009-orbital-bridge.md)) | done 2026-12-22 |
+| 3: `stellar` ([010](../adr/010-stellar-bridge.md)) | next |
 | 4: the guide's two corrections, the release's text, the full gate, and `VERSION` on the maintainer's word | |
 
-For part 2, from trying the drafts:
+For part 3:
 
-- `literals.py` wants a `# spec:` or `# own:` line in a bridge's source file. `# own:` is enough for `orbital`; it refuses `stellar`'s 0.1, 0.03, 0.0001 and 1e-9, which
-  are not exact, and those need a `# lit:` mark each and no `# own:` line (part 3).
-- `doc_code.py` builds a guide's block that uses a bridge only when it is a whole program with its own includes. falak's script has a table for the others.
-- The linter's line length holds for the file.
-- **No check asks for these**: the example's name in `emit/examples.py` (`gen.py` passes an `.expected` written by hand), and a suite and golden rows for the bridge
-  (coverage holds only the total).
-- "Everything is in one bundle" (`README.md`) and "One bundle" (`docs/architecture/overview.md`) stop being true.
-- The guide gives a consumer's manifest: brahmanda's `modules` with the bridge's bundle after the core's, **and falak (or tara) listed by the consumer itself**. brahmanda's
-  features do not reach it, hisab comes by itself, and cyrius does not say so when the consumer's falak is of another tag than the bridge was checked with.
+- `literals.py` takes a `# lit:` mark in a file with an `# own:` line since part 2. `stellar`'s 0.1, 0.03, 0.0001 and 1e-9, which are not exact, need one each.
+- `doc_code.py`'s and `gen.py`'s tables `BRIDGES`, `constants.py`'s set `BRIDGED` if a source of its own is read, `emit/examples.py`'s `NAMES` and the guide each get a line for the bridge. The gate asks for the example, for
+  its model and for the suite.
+
+For part 4: the release's text names hisab alone, and a bridge's bundle needs falak or tara beside it.
 
 For the maintainer to decide: pramana's incomplete gamma has had no caller since M5, and is kept because D12 was accepted; and `LICENSE` is the GPL's short
 notice and not its text, as in falak, hisab and cyrius.

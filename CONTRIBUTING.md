@@ -10,7 +10,7 @@ git clone https://github.com/MacCracken/brahmanda.git
 cd brahmanda
 cyrius deps                             # vendors the pinned stdlib into lib/
 cyrius build src/main.cyr build/brahmanda
-python3 -I -B scripts/oracle/gen.py --write .   # the golden corpus that two of the suites replay; needs MPFR
+python3 -I -B scripts/oracle/gen.py --write .   # the golden corpus that the suites replay; needs MPFR
 cyrius test
 ```
 

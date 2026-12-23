@@ -315,6 +315,11 @@ for t in "${targets[@]}"; do
 done
 
 if want suites; then
+    for f in dist/brahmanda-*.cyr; do # modules.txt lists the core's golden rows alone: a bridge's own suite has to replay the bridge's, every one
+        name=${f#dist/brahmanda-} name=${name%.cyr}
+        n=$(sed -n 's/^# rows: \([1-9][0-9]*\)$/\1/p' "tests/golden/$name.tsv" 2> /dev/null)
+        run "replay-$name" "^parity summary: ${n:-(no golden)} rows, ${n:-(no golden)} ok, 0 failing\$" cyrius test "tests/$name.tcyr"
+    done
     # The suites again with the spans compiled in: every one is built, on every way out of its function, and no result changes.
     run test-logging "^$suites passed, 0 failed\$" cyrius test -D BRAHMANDA_LOGGING
     clean test-logging

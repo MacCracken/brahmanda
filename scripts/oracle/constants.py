@@ -614,8 +614,21 @@ def _clear():
         fn.cache_clear()
 
 
+# The sources that no number of 1.0.1 is from: a bridge's suite holds it to them, by a table that gen.py keeps current.
+BRIDGED = {"sohn13", "bk13"}
+
+
+def _bridge_table():
+    from emit import orbital                            # here, since its models read this file
+    return orbital.papers()
+
+
+_table_as_is = functools.cache(_bridge_table)
+
+
 def _tampered(job):
-    """Whether the audit reports one changed number: a literal of a fn, a const's literal, or a number of the sources."""
+    """Whether one changed number is reported, a literal of a fn, a const's literal, or a number of the sources: by the audit, or, for what a
+    bridge is checked with, by gen.py --committed, whose table it changes."""
     kind, a, b, k = job
     real = {"signed": R.signed_literals, "consts": R.consts, "source": P.recorded}
     try:
@@ -638,6 +651,10 @@ def _tampered(job):
             line = real[kind]()[a]
             m = list(re.finditer(_NUMBER, line))[k]
             new = {**real[kind](), a: line[:m.start(1)] + _bump(m[1]) + line[m.end(1):]}
+            if a in BRIDGED:
+                as_is = _table_as_is()
+                P.recorded = lambda: new
+                return job, _bridge_table() != as_is
             P.recorded = lambda: new
         return job, bool(audit()[0])
     except (ArithmeticError, ValueError, ZeroDivisionError, KeyError):

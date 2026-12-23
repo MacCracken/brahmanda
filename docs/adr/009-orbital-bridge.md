@@ -19,7 +19,7 @@ years ago; together they can.
 | `brahmanda_orbital_pull(halo, call)` | the pull at a place, for `falak_propagate_cowell`: pass `&brahmanda_orbital_pull` and the halo |
 | `_eq`, `_to_json`, `_from_json` | as for the core's records |
 
-The pull is (`push` − `mu_s` m(x)/r³) times the place, with m(x) = ln(1 + x) − x/(1 + x), x = min(r, r_edge)/r_s, and brahmanda's series for small x. It is 0 at the centre. falak's own μ is then what
+The pull is (`push` − `mu_s` m(x)/r³) times the place, with m(x) = ln(1 + x) − x/(1 + x), x = min(r, r_edge)/r_s, and brahmanda's series for small x. Within 1e-10 m of the centre, where falak has no pull of its μ either, the halo has none. falak's own μ is then what
 sits at the centre, such as the galaxy's stars.
 
 **The caller says where the halo ends**, and there is no default. An NFW halo's mass grows without end, and two papers on the same galaxy, Leo I, take opposite sides. Each has printed numbers, and
@@ -37,13 +37,13 @@ It matters more than anything else here. In the 1.5e12 M☉ halo the draft and f
 **Refused:**
 
 - a mass, scale radius or concentration that is not finite and positive, an edge below 0, and a `dark_energy` other than 0 or 1;
-- the push of dark energy that is no cosmological constant. It changes with time, and falak tells the pull how long the run has gone on, not the date it began at;
+- the push of a cosmological constant below 0, and of dark energy that is none. That changes with time, and falak tells the pull how long the run has gone on, not the date it began at;
 - **a record that is no halo, inside the pull**, by a NaN, which falak answers with `FALAK_ERR_MATH`. A record can come from JSON, and a draft without this check carried a satellite 2.4e40 m with
   success.
 
 **Checks:**
 
-- the record and single pulls, on both sides of the edge, at 256 bits within K = 16. The draft's worst are 1.6 for the record, and 1.7 for 3,000 drawn pulls;
+- the record and single pulls, on both sides of the edge, at 256 bits within K = 16. Over two draws of 10,000 rows (5,000 for a step) the worst are 2.7 for the record, 2.5 for a pull and 1.9 for a step;
 - one step of Cowell's method in a halo at 256 bits, and whole runs bit for bit against the model. That is how falak holds its own integrator;
 - whole orbits against the exact period and turning points, as the steps get smaller, one of them crossing an edge;
 - the published figures above, and Leo I's last pericentre: 82.8 kpc, 1.09 billion years ago, where Sohn et al. have 90 ± 35 and 1.1 ± 0.1;
@@ -58,10 +58,11 @@ It matters more than anything else here. In the 1.5e12 M☉ halo the draft and f
 - The mass is all that is inside the radius it is named for. Stars given to falak as μ are taken off it first. falak asks for a μ above 0, and 1.0 is nothing at these distances.
 - **An edge puts a bend in the pull**, and halving the step then no longer cuts the error by 16. Over 6 billion years of Leo I, going from 500 steps to 1,000 moves the
   end by 5e-8 kpc without an edge and by 3e-4 with one; from 8,000 to 16,000, by 1e-11 and 1e-6.
+- What falls straight into the centre is not followed well, and into stars given as μ not at all: they are a point, and falak reports success. *(Found by the review of part 2.)*
 
 ## Consequences
 
-- **Positive** — a satellite's past and future in any halo of brahmanda's, on falak's integrator, at some 130 ns a pull (the draft, x86_64).
+- **Positive** — a satellite's past and future in any halo of brahmanda's, on falak's integrator, at some 110 ns a pull (x86_64).
 - **Negative** — one record, two functions and JSON, for 448 KB more in `lib/`.
 - **Negative** — falak reports success for a run that friction or a growing halo would have changed. Only the guide can say so.
 

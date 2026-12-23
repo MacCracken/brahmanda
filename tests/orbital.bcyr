@@ -1,0 +1,79 @@
+# orbital.bcyr — the bridge to falak: the record, its pull inside the halo and past its edge, and what a step of falak's
+# integrator costs with the pull and without. 1.0.1 has no such module, so there is no Rust to read them against; the
+# floor is the same loop with no call.
+
+include "dist/brahmanda.cyr"
+include "lib/falak.cyr"
+include "src/orbital.cyr"
+
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+const STEPS = 1000;       # of a run, whose figure is for one step
+
+var sink = 0;
+var kpc: f64 = 0.0;       # how far out, read from memory
+
+# One call of bench `which`: 0 the floor, 1 the record, 2 the pull, and 3 and 4 a run with it and without.
+fn call(which, p: *BrahmandaHaloProperties, halo: *BrahmandaOrbitalHalo, c: *BrahmandaCosmology): i64 {
+    var ask: FalakPerturbCall;
+    var at = &ask;
+    ask.position.x = kpc * BRAHMANDA_KPC_M;
+    ask.position.y = 0.0;
+    ask.position.z = 0.0;
+    if (which == 0) { return load64(at); }
+    if (which == 1) {
+        var h: BrahmandaOrbitalHalo;
+        return brahmanda_orbital_halo(&h, p, kpc, 1, c, 0) ^ load64(&h);
+    }
+    if (which == 2) { return brahmanda_orbital_pull(halo, at) ^ load64(at + offsetof(FalakPerturbCall, acceleration)); }
+    var s: FalakStateVector;
+    memcpy(&s, at, 24);
+    s.velocity.x = 0.0;
+    s.velocity.y = 200000.0;
+    s.velocity.z = 0.0;
+    var mu: f64 = 100000000000000000000000000000000.0;
+    var f = 0;
+    if (which == 3) { f = &brahmanda_orbital_pull; }
+    var dt: f64 = 31557600000000.0;    # a million years
+    var e = falak_propagate_cowell(&s, &s, mu, dt * f64_from(STEPS), dt, f, halo, 0);
+    return e ^ load64(&s);
+}
+
+# Times WINDOWS windows of `calls` calls of bench `which`, `out` kpc from the centre; a call counts as `each`.
+fn measure(name, which, out: f64, p, halo, c, calls, each) {
+    kpc = out;
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            sink = sink ^ call(which, p, halo, c);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls * each);
+        w = w + 1;
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Times the floor, then the rest, in a halo of 1.5e12 solar masses cut at its virial radius.
+fn main(): i64 {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    var p: BrahmandaHaloProperties;
+    var halo: BrahmandaOrbitalHalo;
+    var e = brahmanda_cosmology_planck2018(&c);
+    e = e | brahmanda_halo_properties_from_mass(&p, 1500000000000.0, &c, 0);
+    e = e | brahmanda_orbital_halo(&halo, &p, p.r_vir_kpc, 1, &c, 0);
+    measure("orbital_floor", 0, 80.0, &p, &halo, &c, 65536, 1);
+    measure("orbital_halo", 1, 240.0, &p, &halo, &c, 16384, 1);
+    measure("orbital_pull", 2, 80.0, &p, &halo, &c, 16384, 1);
+    measure("orbital_pull, past the edge", 2, 800.0, &p, &halo, &c, 16384, 1);
+    measure("falak_propagate_cowell in a halo, a step", 3, 80.0, &p, &halo, &c, 4, STEPS);
+    measure("falak_propagate_cowell alone, a step", 4, 80.0, &p, &halo, &c, 4, STEPS);
+    return e;
+}
+
+var r = main();
+sys_exit_group(r);

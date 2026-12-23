@@ -1,0 +1,571 @@
+# orbital.tcyr — the bridge to falak (ADR 009), as a program has it: brahmanda's bundle, falak's, then the bridge. The
+# golden module `orbital` is replayed here. Beside it: whole orbits held to exact ones, which no integrator made; two
+# papers' speeds of escape and pericentres; brahmanda's own functions of the same halo; and what the bridge refuses.
+# tests/orbital_truth.cyr, which gen.py writes, has the exact values and the papers' numbers.
+
+include "dist/brahmanda.cyr"
+include "lib/falak.cyr"
+include "src/orbital.cyr"
+include "tests/parity_core.cyr"
+include "tests/parity_code.cyr"
+include "tests/orbital_truth.cyr"
+
+const GYR = 31557600000000000.0;
+const NOTHING = 1.0;    # falak's μ at the centre: it has to be above 0, and this is some 1e-32 of a halo's
+
+# 1 when a and b are within `rel` of each other, relative to b.
+#must_use
+fn close(a: f64, b: f64, rel: f64): i64 {
+    var off: f64 = f64_abs(a - b);
+    return off <= rel * f64_abs(b);
+}
+
+# Asserts that `err` holds `want`, and empties it.
+fn says(err: *BrahmandaError, want: cstring, what: cstring): i64 {
+    var text: BrahmandaBuf;
+    brahmanda_buf_init(&text, 0);
+    var e = brahmanda_error_display(err, &text);
+    assert(e == BRAHMANDA_ERR_NONE && text.len == strlen(want) && memeq(text.ptr, want, text.len) == 1, what);
+    brahmanda_buf_drop(&text);
+    return brahmanda_error_drop(err);
+}
+
+# Makes `p` a halo of this mass and concentration within `r_vir` kpc.
+fn measured(p: *BrahmandaHaloProperties, m: f64, conc: f64, r_vir: f64): i64 {
+    p.m_vir_msun = m;
+    p.r_vir_kpc = r_vir;
+    p.r_s_kpc = r_vir / conc;
+    p.concentration = conc;
+    return 0;
+}
+
+# Makes `out` that halo in falak's units, ending at `edge` kpc, without dark energy: no cosmology is needed for it.
+fn a_halo(out: *BrahmandaOrbitalHalo, m: f64, conc: f64, r_vir: f64, edge: f64): i64 {
+    var p: BrahmandaHaloProperties;
+    measured(&p, m, conc, r_vir);
+    return assert_eq(brahmanda_orbital_halo(out, &p, edge, 0, 0, 0), BRAHMANDA_ERR_NONE, "a halo");
+}
+
+# The pull towards the centre at r metres from it.
+#must_use
+fn pull_at(halo: *BrahmandaOrbitalHalo, r: f64): f64 {
+    var call: FalakPerturbCall;
+    memset(&call, 0, sizeof(FalakPerturbCall));
+    call.position.x = r;
+    brahmanda_orbital_pull(halo, &call);
+    return -call.acceleration.x;
+}
+
+# Makes `s` a body at x on the x axis, with the speed vx along it and vy across.
+fn a_body(s: *FalakStateVector, x: f64, vx: f64, vy: f64): i64 {
+    memset(s, 0, sizeof(FalakStateVector));
+    s.position.x = x;
+    s.velocity.x = vx;
+    s.velocity.y = vy;
+    return 0;
+}
+
+# How far a body is from the centre.
+#must_use
+fn distance(s: *FalakStateVector): f64 {
+    return f64_sqrt(s.position.x * s.position.x + s.position.y * s.position.y + s.position.z * s.position.z);
+}
+
+# ── the golden rows ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Input k of the row.
+fn arg(k): f64 {
+    return load64(_par_in_val + 8 * k);
+}
+
+# The pull of a row's halo at its place, in a call whose other fields hold what a pull must neither read nor change.
+fn pulled(out): i64 {
+    var call: FalakPerturbCall;
+    var before: FalakPerturbCall;
+    var at = &call;
+    memset(at, 0x41, sizeof(FalakPerturbCall));
+    memcpy(at, _par_in_val + 32, 24);
+    memcpy(&before, at, sizeof(FalakPerturbCall));
+    var said = brahmanda_orbital_pull(_par_in_val, at);
+    var answer = offsetof(FalakPerturbCall, acceleration);
+    memcpy(out, at + answer, 24);
+    if (said != 0 || memeq(&before, at, answer) == 0) { _par_got(105, 0); }    # an answer too many, which fails the row
+    return _par_got_code(0, out, "fff", 0, 0);
+}
+
+# A row's run by falak: its code, then the state, or on a failure whatever was written where the state goes.
+fn ran(out): i64 {
+    var at = _par_in_val;
+    var code = falak_propagate_cowell(out, at + 40, arg(4), arg(11), arg(12), &brahmanda_orbital_pull, at, 0);
+    _par_got(105, code);
+    var k = 0;
+    while (k < 6) {
+        var x: f64 = load64(out + 8 * k);
+        if (code == FALAK_ERR_NONE || x != 7.0) { _par_got_f(x); }
+        k = k + 1;
+    }
+    return code;
+}
+
+# A row's document, read and written back.
+fn reread(err: *BrahmandaError, text: *BrahmandaBuf): i64 {
+    var len = 0;
+    var p = _par_in_text(0, &len);
+    var halo: BrahmandaOrbitalHalo;
+    memset(&halo, 0x41, sizeof(BrahmandaOrbitalHalo));
+    var e = brahmanda_orbital_halo_from_json(&halo, p, len, err);
+    if (e != BRAHMANDA_ERR_NONE) {
+        var same = load64(&halo) == 0x4141414141414141 && load64(&halo + 24) == 0x4141414141414141;
+        if (same == 0) { return _par_got(105, 0); }
+        return _par_got_refusal(e, err);
+    }
+    if (brahmanda_orbital_halo_to_json(&halo, text) != BRAHMANDA_ERR_NONE) { return 0; }
+    return _par_got_buf(text);
+}
+
+# Runs one row's function: 1, or 0 for a function this suite does not know.
+fn _par_dispatch(fp, n): i64 {
+    var out: f64[6];
+    var k = 0;
+    while (k < 6) {
+        out[k] = 7.0;
+        k = k + 1;
+    }
+    var at = _par_in_val;
+    if (_par_eq(fp, n, "orbital::pull") == 1) {
+        pulled(&out);
+        return 1;
+    }
+    if (_par_eq(fp, n, "orbital::eq") == 1) { return 1 + _par_got(105, brahmanda_orbital_halo_eq(at, at + 32)); }
+    if (_par_eq(fp, n, "orbital::run") == 1) {
+        ran(&out);
+        return 1;
+    }
+    var live = fl_live_count();
+    var err: BrahmandaError;
+    var text: BrahmandaBuf;
+    brahmanda_error_init(&err, 0);
+    brahmanda_buf_init(&text, 0);
+    var known = 1;
+    if (_par_eq(fp, n, "orbital::halo") == 1) {
+        var c: BrahmandaCosmology;
+        _par_cosmology(&c, at + 48);
+        var e = brahmanda_orbital_halo(&out, at, arg(4), load64(at + 40), &c, &err);
+        _par_got_code(e, &out, "ffff", &err, &text);
+    } elif (_par_eq(fp, n, "serde_json::from_str<OrbitalHalo>") == 1) {
+        reread(&err, &text);
+    } else {
+        known = 0;
+    }
+    brahmanda_buf_drop(&text);
+    brahmanda_error_drop(&err);
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return known;
+}
+
+# The module's rows, each bit for bit.
+fn test_rows() {
+    test_group("golden corpus (python3 -I -B scripts/oracle/gen.py --write . writes it)");
+    assert(_par_file("tests/golden/orbital.tsv") > 1500, "the module orbital");
+    _par_summary();
+    assert_eq(_par_failed, 0, "every golden row is bit-identical");
+    return assert_eq(_par_ok, _par_rows, "every golden row was judged");
+}
+
+# ── whole orbits ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Number k of orbit `which`.
+#must_use
+fn orbit(which, k): f64 {
+    return load64(&_orbits + 8 * (ORBIT * which + k));
+}
+
+# Follows orbit `which` from its pericentre for `part` of a period, a whole one taking `steps` steps.
+fn follow(out: *FalakStateVector, which, part: f64, steps): i64 {
+    var s: FalakStateVector;
+    a_body(&s, orbit(which, 4), 0.0, orbit(which, 5));
+    var period: f64 = orbit(which, 7);
+    var halo = &_orbits + 8 * ORBIT * which;
+    var dt: f64 = period / f64_from(steps);
+    var code = falak_propagate_cowell(out, &s, NOTHING, part * period, dt, &brahmanda_orbital_pull, halo, 0);
+    return assert_eq(code, FALAK_ERR_NONE, "an orbit followed");
+}
+
+# The first orbit again in the planes of y and z, and of z and x: the same to the bit, on other axes. The orbits above
+# are all in the plane of x and y.
+fn test_planes() {
+    test_group("the same orbit in the other planes");
+    var s: FalakStateVector;
+    var turned: FalakStateVector;
+    follow(&s, 0, 0.3, 1000);
+    var period: f64 = orbit(0, 7);
+    var from = &turned;
+    var k = 1;
+    while (k < 3) {
+        memset(from, 0, sizeof(FalakStateVector));
+        var near: f64 = orbit(0, 4);
+        var speed: f64 = orbit(0, 5);
+        store64(from + 8 * k, load64(&near));
+        store64(from + 24 + 8 * ((k + 1) % 3), load64(&speed));
+        var dt: f64 = period / 1000.0;
+        var code = falak_propagate_cowell(from, from, NOTHING, 0.3 * period, dt, &brahmanda_orbital_pull, &_orbits, 0);
+        assert_eq(code, FALAK_ERR_NONE, "an orbit followed");
+        var j = 0;
+        while (j < 3) {
+            var to = 8 * ((j + k) % 3);
+            var there: f64 = load64(from + to);
+            var here: f64 = load64(&s + 8 * j);
+            assert(there == here, "its place");
+            there = load64(from + 24 + to);
+            here = load64(&s + 24 + 8 * j);
+            assert(there == here, "... and its velocity");
+            j = j + 1;
+        }
+        k = k + 1;
+    }
+    return 0;
+}
+
+# How far the body is, after a period in `steps` steps, from where it is exactly, over the pericentre's distance.
+#must_use
+fn off_after(which, steps): f64 {
+    var s: FalakStateVector;
+    follow(&s, which, 1.0, steps);
+    var x: f64 = s.position.x - orbit(which, 8);
+    var y: f64 = s.position.y - orbit(which, 9);
+    var near: f64 = orbit(which, 4);
+    return f64_sqrt(x * x + y * y) / near;
+}
+
+# From one pericentre to the next, and out to the apocentre, against the exact orbit: by falak's fourth-order method the
+# error falls to a sixteenth when the steps are halved. An edge puts a bend in the pull, and then it falls more slowly.
+fn test_orbits() {
+    test_group("whole orbits, against exact ones");
+    var k = 0;
+    while (k < ORBITS) {
+        var edge: f64 = orbit(k, 2);
+        var near: f64 = orbit(k, 4);
+        var far: f64 = orbit(k, 6);
+        var crosses = edge > near && edge < far;
+        var steps = 1000;
+        var bound: f64 = 0.0000001;
+        if (crosses == 1) {
+            steps = 8000;
+            bound = 0.0002;
+        }
+        var first: f64 = off_after(k, steps);
+        var second: f64 = off_after(k, 2 * steps);
+        assert(second < bound, "the next pericentre is where it should be");
+        assert(second < first, "... and nearer with shorter steps");
+        if (crosses == 0) { assert(first / second > 15.0 && first / second < 17.0, "... by a factor of sixteen"); }
+        var s: FalakStateVector;
+        follow(&s, k, 0.5, 2 * steps);
+        var speed: f64 = f64_sqrt(s.velocity.x * s.velocity.x + s.velocity.y * s.velocity.y);
+        var out: f64 = (s.position.x * s.velocity.x + s.position.y * s.velocity.y) / distance(&s);
+        assert(close(distance(&s), far, bound) == 1, "half a period on it is at the apocentre");
+        assert(f64_abs(out) < bound * 100.0 * speed, "... and turning back");
+        assert(s.position.z == 0.0 && s.velocity.z == 0.0, "... in its plane");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# The table itself, where a formula has the answer: outside its edge a halo is a point, and the fifth orbit Kepler's.
+fn test_kepler() {
+    test_group("an orbit outside the halo");
+    var near: f64 = orbit(4, 4);
+    var a: f64 = (near + orbit(4, 6)) / 2.0;
+    var gm: f64 = pull_at(&_orbits + 8 * ORBIT * 4, near) * near * near;
+    var period: f64 = 6.283185307179586 * f64_sqrt(a * a * a / gm);
+    assert(close(orbit(4, 7), period, 0.00000000000001) == 1, "Kepler's period");
+    return assert(orbit(4, 8) == near && f64_abs(orbit(4, 9)) < 1.0, "... and his ellipse, which closes");
+}
+
+# ── two papers on Leo I ─────────────────────────────────────────────────────────────────────────────────────────────
+
+# Number j of Sohn et al.'s halo k.
+#must_use
+fn sohn(k, j): f64 {
+    return load64(&_sohn + 8 * (12 * k + j));
+}
+
+# Makes `out` that halo, cut at `edge` kpc.
+fn sohn_halo(out: *BrahmandaOrbitalHalo, k, edge: f64): i64 {
+    return a_halo(out, sohn(k, 0), sohn(k, 1), sohn(k, 2), edge);
+}
+
+# The pull times r, at r = e^u: the integrand of the work to go out, over ln r.
+fn work(halo: *BrahmandaOrbitalHalo, u: f64): f64 {
+    var r: f64 = _brahmanda_exp(u);
+    var a: f64 = pull_at(halo, r);
+    return a * r;
+}
+
+# The speed of escape (km/s) from `kpc` kpc, by the work against the pull all the way out: the bridge's pull and nothing
+# else. Past an edge the rest of it is the pull there times r; without one the integral ends where there is none left.
+fn escape_speed(halo: *BrahmandaOrbitalHalo, kpc: f64): f64 {
+    var r: f64 = kpc * BRAHMANDA_KPC_M;
+    var from: f64 = _brahmanda_ln(r);
+    var to: f64 = from + 50.0;
+    var rest: f64 = 0.0;
+    if (halo.r_edge_m > 0.0) {
+        to = _brahmanda_ln(halo.r_edge_m);
+        rest = pull_at(halo, halo.r_edge_m) * halo.r_edge_m;
+    }
+    var w: f64 = 0.0;
+    if (to > from) { w = _brahmanda_gl(&work, halo, from, to, 100); }
+    return f64_sqrt(2.0 * (w + rest)) / 1000.0;
+}
+
+# Sohn et al. (2013) end the halo at its virial radius, and say what happens without; Boylan-Kolchin et al. (2013) do
+# not end it, and say what happens with.
+fn test_escape() {
+    test_group("the speed of escape at Leo I");
+    var cut: BrahmandaOrbitalHalo;
+    var whole: BrahmandaOrbitalHalo;
+    var k = 0;
+    while (k < 3) {
+        sohn_halo(&cut, k, sohn(k, 2));
+        sohn_halo(&whole, k, 0.0);
+        var v: f64 = escape_speed(&cut, LEO_R_KPC);
+        var more: f64 = escape_speed(&whole, LEO_R_KPC);
+        assert(close(v, sohn(k, 4), 0.0000000000001) == 1, "cut at the virial radius, the exact one");
+        assert(close(more, sohn(k, 5), 0.0000000000001) == 1, "not cut, the exact one");
+        assert(f64_abs(v - sohn(k, 3)) < 1.0, "... and with the cut the paper's 182, 222 and 256 km/s");
+        var by: f64 = more - v;
+        var near = by > SOHN_UNCUT_FROM_KM_S && by < SOHN_UNCUT_TO_KM_S + 5.0;
+        assert(near, "... larger without, by the paper 45 to 55, here 49 to 58");
+        k = k + 1;
+    }
+    a_halo(&whole, _boylan[0], _boylan[1], _boylan[2], 0.0);
+    a_halo(&cut, _boylan[0], _boylan[1], _boylan[2], LEO_R_KPC);
+    var parabolic: f64 = escape_speed(&whole, LEO_R_KPC);
+    var less: f64 = escape_speed(&cut, LEO_R_KPC);
+    assert(close(parabolic, _boylan[5], 0.0000000000001) == 1, "7e11 solar masses without an edge, the exact one");
+    assert(close(less, _boylan[6], 0.0000000000001) == 1, "... cut at Leo I, the exact one");
+    assert(f64_abs(parabolic - _boylan[3]) < 3.0, "... and the paper's: Leo I's own 199.8 km/s");
+    return assert(f64_abs(less - _boylan[4]) < 3.0, "... and 160");
+}
+
+# Leo I, 260.6 kpc out and leaving, followed back to its last pericentre in steps of a million years.
+fn test_pericentre() {
+    test_group("Leo I's last pericentre");
+    var k = 0;
+    while (k < 3) {
+        var halo: BrahmandaOrbitalHalo;
+        sohn_halo(&halo, k, sohn(k, 2));
+        var s: FalakStateVector;
+        a_body(&s, LEO_R_KPC * BRAHMANDA_KPC_M, LEO_V_RAD_KM_S * 1000.0, LEO_V_TAN_KM_S * 1000.0);
+        var near: f64 = distance(&s);
+        var then: f64 = near;
+        var myr = 0;
+        var step: f64 = GYR / 1000.0;
+        while (then <= near && myr < 5000) {
+            near = then;
+            falak_propagate_cowell(&s, &s, NOTHING, -step, step, &brahmanda_orbital_pull, &halo, 0);
+            then = distance(&s);
+            myr = myr + 1;
+        }
+        var kpc: f64 = near / BRAHMANDA_KPC_M;
+        var ago: f64 = f64_from(myr - 1) / 1000.0;
+        assert(f64_abs(kpc - sohn(k, 10)) < 0.001, "its distance, against the exact one");
+        assert(f64_abs(ago - sohn(k, 11)) < 0.001, "its time, against the exact one");
+        assert(f64_abs(kpc - sohn(k, 6)) < sohn(k, 7), "... within the paper's error of its distance");
+        assert(f64_abs(ago - sohn(k, 8)) < sohn(k, 9), "... and of its time");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# ── the halo is brahmanda's ─────────────────────────────────────────────────────────────────────────────────────────
+
+# The pull against brahmanda's own circular velocity and mass, in a halo made from a mass alone.
+fn test_same_halo(c: *BrahmandaCosmology) {
+    test_group("the halo is the core's");
+    var p: BrahmandaHaloProperties;
+    var halo: BrahmandaOrbitalHalo;
+    var e = brahmanda_halo_properties_from_mass(&p, 1000000000000.0, c, 0);
+    e = e | brahmanda_orbital_halo(&halo, &p, p.r_vir_kpc, 0, 0, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "a halo of 1e12 solar masses, cut at its virial radius");
+    var unit: f64 = 0.0;
+    e = brahmanda_nfw_enclosed_mass(&unit, p.r_vir_kpc, 1.0, p.r_s_kpc, 0);
+    var rho_s: f64 = p.m_vir_msun / unit;
+    var kpc: f64 = 0.01;
+    while (kpc < p.r_vir_kpc) {
+        var v: f64 = 0.0;
+        e = e | brahmanda_nfw_circular_velocity(&v, kpc, rho_s, p.r_s_kpc, 0);
+        var r: f64 = kpc * BRAHMANDA_KPC_M;
+        var mine: f64 = f64_sqrt(pull_at(&halo, r) * r) / 1000.0;
+        assert(close(mine, v, 0.00000000000001) == 1, "the speed of a circle is brahmanda_nfw_circular_velocity's");
+        kpc = kpc * 3.0;
+    }
+    assert_eq(e, BRAHMANDA_ERR_NONE, "the core's own functions");
+    var ask: FalakPerturbCall;
+    memset(&ask, 0, sizeof(FalakPerturbCall));
+    ask.position.x = 20.0 * BRAHMANDA_KPC_M;
+    ask.position.y = -40.0 * BRAHMANDA_KPC_M;
+    ask.position.z = 40.0 * BRAHMANDA_KPC_M;
+    brahmanda_orbital_pull(&halo, &ask);
+    var g: f64 = pull_at(&halo, 60.0 * BRAHMANDA_KPC_M) / 3.0;
+    var rel: f64 = 0.000000000000001;
+    var towards = close(ask.acceleration.x, -g, rel) == 1 && close(ask.acceleration.y, 2.0 * g, rel) == 1;
+    towards = towards && ask.acceleration.z == -ask.acceleration.y;
+    assert(towards, "off the axes it is as strong, and towards the centre");
+    var far: f64 = 1000.0 * BRAHMANDA_KPC_M;
+    var gm: f64 = BRAHMANDA_G * (p.m_vir_msun * BRAHMANDA_M_SUN);
+    var all: f64 = pull_at(&halo, far) * far * far;
+    assert(close(all, gm, 0.00000000000001) == 1, "past the edge the pull is all of M's");
+    p.concentration = 0.1;
+    assert_eq(brahmanda_orbital_halo(&halo, &p, 0.0, 0, 0, 0), BRAHMANDA_ERR_NONE, "a halo less than its scale radius");
+    var rim: f64 = 0.1 * p.r_s_kpc * BRAHMANDA_KPC_M;
+    var held: f64 = pull_at(&halo, rim) * rim * rim;
+    return assert(close(held, gm, 0.00000000000001) == 1, "... has all of M within its concentration times that");
+}
+
+# Dark energy's push: Ω_Λ H₀² a metre, whatever the halo; so far out, it is all there is.
+fn test_push(c: *BrahmandaCosmology) {
+    test_group("dark energy's push");
+    var p: BrahmandaHaloProperties;
+    var halo: BrahmandaOrbitalHalo;
+    var still: BrahmandaOrbitalHalo;
+    measured(&p, 1500000000000.0, 9.56, 299.0);
+    var e = brahmanda_orbital_halo(&halo, &p, 299.0, 1, c, 0) | brahmanda_orbital_halo(&still, &p, 299.0, 0, c, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "with the push and without");
+    var push: f64 = c.omega_lambda * c.h0_si * c.h0_si;
+    assert(halo.push_per_s2 == push && still.push_per_s2 == 0.0, "the record's push");
+    assert(halo.mu_s_m3_s2 == still.mu_s_m3_s2 && halo.r_s_m == still.r_s_m, "... and nothing else differs");
+    var r: f64 = 1000.0 * BRAHMANDA_KPC_M;
+    var less: f64 = pull_at(&still, r) - pull_at(&halo, r);
+    assert(close(less, push * r, 0.0000000000001) == 1, "it takes that much off the pull at a megaparsec");
+    # GM/r² = Ω_Λ H₀² r at 1.28 Mpc for this mass: inside it falls, outside it leaves.
+    var balance: f64 = _brahmanda_cbrt(BRAHMANDA_G * (p.m_vir_msun * BRAHMANDA_M_SUN) / push);
+    assert(f64_abs(balance / BRAHMANDA_MPC_M - 1.276) < 0.001, "where the two balance");
+    assert(pull_at(&halo, 0.999 * balance) > 0.0, "... a pull inside");
+    return assert(pull_at(&halo, 1.001 * balance) < 0.0, "... and a push outside");
+}
+
+# ── what is refused ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Asks for a halo with these arguments, which must be refused with `want` and this text, leaving `out` as it was.
+fn refused(p: *BrahmandaHaloProperties, edge: f64, dark_energy, c: *BrahmandaCosmology, want, text: cstring): i64 {
+    var out: f64[4];
+    var err: BrahmandaError;
+    brahmanda_error_init(&err, 0);
+    out[0] = 7.0;
+    out[3] = 7.0;
+    assert_eq(brahmanda_orbital_halo(&out, p, edge, dark_energy, c, &err), want, text);
+    says(&err, text, "... its message");
+    assert_eq(brahmanda_orbital_halo(&out, p, edge, dark_energy, c, 0), want, "... without a record of it");
+    return assert(out[0] == 7.0 && out[3] == 7.0, "... and nothing written");
+}
+
+# Each argument that makes no halo, with the code and the message it is refused by.
+fn test_refusals(c: *BrahmandaCosmology) {
+    test_group("what is refused");
+    var nan: f64 = 0.0 / 0.0;
+    var p: BrahmandaHaloProperties;
+    var structure = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    var positive = "invalid structure parameter: orbital_halo: mass, scale radius and concentration must be positive";
+    measured(&p, 0.0, 9.56, 299.0);
+    refused(&p, 299.0, 0, c, structure, positive);
+    measured(&p, 1500000000000.0, 9.56, 299.0);
+    p.r_s_kpc = -31.0;
+    refused(&p, 299.0, 0, c, structure, positive);
+    measured(&p, 1500000000000.0, 9.56, 299.0);
+    p.concentration = 0.0;
+    refused(&p, 299.0, 0, c, structure, positive);
+    measured(&p, 1500000000000.0, 9.56, 299.0);
+    var edge = "invalid structure parameter: orbital_halo: the edge must be positive, or 0 for none";
+    refused(&p, -1.0, 0, c, structure, edge);
+    refused(&p, nan, 0, c, BRAHMANDA_ERR_NON_FINITE, "non-finite input in orbital_halo: NaN");
+    refused(&p, 0.0, 2, c, structure, "invalid structure parameter: orbital_halo: dark_energy must be 0 or 1");
+    var steady = "invalid structure parameter: orbital_halo: "
+        + "dark energy must be a cosmological constant that is not negative";
+    var other: BrahmandaCosmology;
+    brahmanda_cosmology_new(&other, 0.7, 0.3, 0.04, 0.0, 0.0, 0.96, 0.8, -0.9, 0.0, 2.7, 0);
+    refused(&p, 0.0, 1, &other, structure, steady);
+    brahmanda_cosmology_new(&other, 0.7, 0.3, 0.04, 0.0, 0.0, 0.96, 0.8, -1.0, 0.1, 2.7, 0);
+    refused(&p, 0.0, 1, &other, structure, steady);
+    brahmanda_cosmology_new(&other, 0.7, 1.3, 0.04, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7, 0);
+    assert(other.omega_lambda < 0.0, "a universe of too much matter, whose constant is negative");
+    refused(&p, 0.0, 1, &other, structure, steady);
+    var halo: BrahmandaOrbitalHalo;
+    var e = brahmanda_orbital_halo(&halo, &p, 0.0, 0, &other, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "... which serves without the push");
+    p.m_vir_msun = 100000000000000000000.0 * 100000000000000000000.0 * _brahmanda_powi(10.0, 240);
+    refused(&p, 0.0, 0, c, BRAHMANDA_ERR_COMPUTATION, "computation error: orbital_halo: result is inf");
+    return 0;
+}
+
+# A record that is no halo, which JSON or a hand can make: falak says that the run has no value, and writes none.
+fn test_no_halo() {
+    test_group("a record that is no halo");
+    var k = 0;
+    while (k < 4) {
+        var halo: f64[4];
+        var s: FalakStateVector;
+        var out: FalakStateVector;
+        a_halo(&halo, 1500000000000.0, 9.56, 299.0, 299.0);
+        a_body(&s, LEO_R_KPC * BRAHMANDA_KPC_M, 0.0, 100000.0);
+        a_body(&out, 7.0, 7.0, 7.0);
+        var good = falak_propagate_cowell(&s, &s, NOTHING, GYR, GYR / 100.0, &brahmanda_orbital_pull, &halo, 0);
+        assert_eq(good, FALAK_ERR_NONE, "a halo");
+        halo[k] = -1.0;
+        var code = falak_propagate_cowell(&out, &s, NOTHING, GYR, GYR / 100.0, &brahmanda_orbital_pull, &halo, 0);
+        assert_eq(code, FALAK_ERR_MATH, "... with a number below 0 in one of its fields");
+        halo[k] = 0.0 / 0.0;
+        code = falak_propagate_cowell(&out, &s, NOTHING, GYR, GYR / 100.0, &brahmanda_orbital_pull, &halo, 0);
+        assert_eq(code, FALAK_ERR_MATH, "... and with a NaN");
+        assert(out.position.x == 7.0 && out.velocity.y == 7.0, "... nothing written");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# The record as JSON: read back equal, in a program's order of calls.
+fn test_json(c: *BrahmandaCosmology) {
+    test_group("the record as JSON");
+    var p: BrahmandaHaloProperties;
+    var halo: BrahmandaOrbitalHalo;
+    var back: BrahmandaOrbitalHalo;
+    var text: BrahmandaBuf;
+    brahmanda_buf_init(&text, 0);
+    measured(&p, 1500000000000.0, 9.56, 299.0);
+    var e = brahmanda_orbital_halo(&halo, &p, 299.0, 1, c, 0) | brahmanda_orbital_halo_to_json(&halo, &text);
+    assert(e == BRAHMANDA_ERR_NONE && memeq(text.ptr, "{\"mu_s_m3_s2\":", 14) == 1, "written");
+    assert_eq(brahmanda_orbital_halo_from_json(&back, text.ptr, text.len, 0), BRAHMANDA_ERR_NONE, "... and read");
+    assert_eq(brahmanda_orbital_halo_eq(&halo, &back), 1, "... equal");
+    e = brahmanda_orbital_halo_from_json(&back, text.ptr, text.len - 1, 0);
+    assert_eq(e, BRAHMANDA_ERR_DESERIALIZE, "cut short");
+    assert_eq(brahmanda_orbital_halo_eq(&halo, &back), 1, "... which leaves the record");
+    brahmanda_buf_drop(&text);
+    back.push_per_s2 = 0.0;
+    return assert_eq(brahmanda_orbital_halo_eq(&halo, &back), 0, "another push, another halo");
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();          # so that fl_live_count counts
+    var c: BrahmandaCosmology;
+    assert_eq(brahmanda_cosmology_planck2018(&c), BRAHMANDA_ERR_NONE, "Planck 2018");
+    var live = fl_live_count();
+    test_rows();
+    test_orbits();
+    test_planes();
+    test_kepler();
+    test_escape();
+    test_pericentre();
+    test_same_halo(&c);
+    test_push(&c);
+    test_refusals(&c);
+    test_no_halo();
+    test_json(&c);
+    assert_eq(fl_live_count(), live, "no block is left behind");
+    assert_eq(fl_poison_violations(), 0, "no write outside a block or after its free");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

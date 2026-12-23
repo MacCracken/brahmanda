@@ -827,7 +827,7 @@ def parity_fns(mark):
              "# function. A cosmology argument is made a record with an empty A_s cache. One that can fail starts with 7.0 in each",
              "# cell of its output, which a refusal has to leave. One that fills a record is called again with that record laid over",
              "# each record argument.",
-             "fn _par_fn(p, n, err: *BrahmandaError, text: *BrahmandaBuf): i64 {", f"    var out: f64[{cells}];", "    var in_at = &_par_in_val;",
+             "fn _par_fn(p, n, err: *BrahmandaError, text: *BrahmandaBuf): i64 {", f"    var out: f64[{cells}];", "    var in_at = _par_in_val;",
              "    var k = 0;", f"    while (k < {cells}) {{", "        out[k] = 7.0;", "        k = k + 1;", "    }",
              *(f"    var x{k}: f64 = load64(in_at + {8 * k});" for k in range(most))]
     for f in FNS:

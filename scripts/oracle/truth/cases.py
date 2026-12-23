@@ -12,11 +12,13 @@ from typing import Callable, NamedTuple
 from model import background as MB
 from model import cosmology as MC
 from model import halo as MH
+from model import orbital as MO
 from model import power as MP
 from model import web as MW
 
 from . import background as TB
 from . import halo as TH
+from . import orbital as TO
 from . import power as TP
 from . import real as TR
 from . import web as TW
@@ -613,4 +615,79 @@ def limber_case(name, args):
                 old=lambda l, zm, *f: MP.angular_power_spectrum_limber(l, zm, MC.Cosmology(*f), True), loose=True)
 
 
-CASES = background_cases() + window_cases() + record_cases() + power_cases() + halo_cases() + web_cases()
+# ── the bridge to falak (ADR 009) ───────────────────────────────────────────────────────────────────────────────────
+
+def direction(r):
+    """A unit vector, one in five along an axis."""
+    if r.random() < 0.2:
+        return r.choice(((1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)))
+    while True:
+        v = [r.uniform(-1.0, 1.0) for _ in range(3)]
+        n = math.sqrt(sum(c * c for c in v))
+        if 0.01 < n <= 1.0:
+            return tuple(c / n for c in v)
+
+
+def orbital_halo_args(r):
+    """A mass, scale radius and concentration, on both sides of the series' switch; an edge, or none; and Ω_Λ and H₀."""
+    r_s = lg(r, 0.5, 1000.0)
+    c = with_lambda(r)
+    return lg(r, 1e8, 1e16), r_s, r.choice((lg(r, 3.0, 40.0), lg(r, 0.01, 1.0))), r.choice((0.0, r_s * lg(r, 0.1, 100.0))), c[OL - 1], c[H0 - 1]
+
+
+def orbital_any_halo_args(r):
+    """The same, and in one of four a mass and a concentration so small that the square of the latter underflows."""
+    args = orbital_halo_args(r)
+    return args if r.random() < 0.75 else (lg(r, 1e-60, 1e-40), args[1], lg(r, 1e-161, 1e-140), *args[3:])
+
+
+def with_lambda(r):
+    """A cosmology whose dark energy is a constant that pushes."""
+    while True:
+        p = list(primaries(r))
+        p[7:9] = [-1.0, 0.0]
+        c = record(p)
+        if c[OL - 1] >= 0.0:
+            return c
+
+
+def orbital_halo(m, r_s, conc, edge, omega_lambda, h0):
+    return MO.orbital_halo((m, 0.0, r_s, conc), edge, 1, MC.planck2018()._replace(omega_lambda=omega_lambda, h0_si=h0))
+
+
+def a_halo(r):
+    """A halo's record: with a push in half of them."""
+    h = orbital_halo(*orbital_halo_args(r))
+    return h if r.random() < 0.5 else h._replace(push_per_s2=0.0)
+
+
+def orbital_place(r, h):
+    """A place about a halo: from deep in its cusp to far outside, beside its edge, where dark energy balances it, or a stone's throw out."""
+    far = [h.r_s_m * lg(r, 1e-6, 1e3), h.r_s_m * lg(r, 0.01, 30.0), lg(r, 1e-9, 1e12)]
+    if h.r_edge_m > 0.0:
+        far.append(h.r_edge_m * (1.0 + r.choice((-1.0, 1.0)) * lg(r, 1e-16, 1e-3)))
+    if h.push_per_s2 > 0.0:
+        far.append((h.mu_s_m3_s2 / h.push_per_s2) ** (1 / 3) * r.uniform(0.5, 3.0))
+    d = r.choice(far)
+    return tuple(d * c for c in direction(r))
+
+
+def orbital_state(r):
+    """(a halo, a mass at its centre, a state about it, a step): from a ten-thousandth of the time the orbit takes there to all of it."""
+    h = a_halo(r)
+    d = h.r_s_m * lg(r, 0.01, 30.0)
+    mu = r.choice((1.0, lg(r, 1e18, 1e31)))
+    a = math.sqrt(sum(c * c for c in MO.pull(h._replace(push_per_s2=0.0), (d, 0.0, 0.0)))) + mu / (d * d)
+    speed = math.sqrt(a * d) * r.uniform(0.1, 1.5)
+    return (*h, mu, *(d * c for c in direction(r)), *(speed * c for c in direction(r)), r.choice((-1.0, 1.0)) * math.sqrt(d / a) * lg(r, 1e-4, 1.0))
+
+
+def orbital_cases():
+    halo = MO.Halo
+    return [
+        Case("orbital.halo", orbital_any_halo_args, orbital_halo, TO.halo, "rrrr"),
+        Case("orbital.pull", lambda r: (lambda h: (*h, *orbital_place(r, h)))(a_halo(r)), lambda *c: MO.pull(halo(*c[:4]), c[4:]), TO.pull, "rrr"),
+        Case("orbital.step", orbital_state, lambda *c: MO.step(halo(*c[:4]), c[4], c[5:11], c[11]), TO.step, "rrrrrr", 2)]
+
+
+CASES = background_cases() + window_cases() + record_cases() + power_cases() + halo_cases() + web_cases() + orbital_cases()

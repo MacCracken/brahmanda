@@ -8,7 +8,7 @@
 # each record argument.
 fn _par_fn(p, n, err: *BrahmandaError, text: *BrahmandaBuf): i64 {
     var out: f64[13];
-    var in_at = &_par_in_val;
+    var in_at = _par_in_val;
     var k = 0;
     while (k < 13) {
         out[k] = 7.0;

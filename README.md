@@ -29,6 +29,7 @@ modules = ["dist/brahmanda.cyr"]
 
 - [Getting started](docs/guides/getting-started.md), and a runnable [example](docs/examples/basic.cyr)
 - [Migrating from 1.x](docs/guides/migration-2.0.md), with what each part of the Rust crate became
+- [The bridges](docs/guides/bridges.md) to other AGNOS libraries, each a bundle of its own
 
 A function that can fail returns a code, `BRAHMANDA_ERR_NONE` (0) when it did not, and puts its result at its first argument. Every cosmological
 function takes a cosmology.
@@ -99,13 +100,18 @@ relation, Madau-Dickinson star formation density, stellar mass density.
 Codes, and `BrahmandaError` for the message of one. With `-D BRAHMANDA_LOGGING`, rejected inputs log at `warn` and failed computations at `error`, and
 the expensive functions have spans, by way of the stdlib's sakshi and at the level `BRAHMANDA_LOG` asks for.
 
-Everything is in one bundle, and a program built with `dce = true` carries only what it calls.
+All of these are in one bundle, `dist/brahmanda.cyr`, and a program built with `dce = true` carries only what it calls.
+
+### Bridges
+
+- `orbital`, on falak: a satellite galaxy's past and future in a halo, with or without an edge and dark energy's push. It is
+  `dist/brahmanda-orbital.cyr`, from 2.1.0 on ([guide](docs/guides/bridges.md)).
 
 ## Building
 
 ```sh
 cyrius deps                                     # vendors the pinned stdlib and hisab into lib/
-python3 -I -B scripts/oracle/gen.py --write .   # the golden corpus that tests/parity.tcyr replays (never committed)
+python3 -I -B scripts/oracle/gen.py --write .   # the golden corpus that the suites replay (never committed)
 cyrius test                                     # run the suites
 bash scripts/gates.sh                           # every gate, on three targets
 ```
@@ -128,8 +134,8 @@ The Cyrius stdlib, and hisab 3.6.0 for its Gauss-Legendre rule ([ADR 007](docs/a
 program that names brahmanda in its manifest. A release's `brahmanda.cyr` by itself holds neither: beside the stdlib leaves its header names, it needs
 the stdlib's `ganita` and hisab 3.6.0's bundle.
 
-falak and tara are in `cyrius.cyml` as optional dependencies, for the bridges that 2.1.0 is to have ([ADR 008](docs/adr/008-how-bridges-are-built.md)). A
-program that uses no bridge gets neither.
+falak and tara are in `cyrius.cyml` as optional dependencies, for the bridges ([ADR 008](docs/adr/008-how-bridges-are-built.md)): `orbital` stands on falak, and
+`stellar`, which 2.1.0 is to have too, on tara. A program that uses no bridge gets neither, and one that does lists the bridge's library itself.
 
 ## Documentation
 

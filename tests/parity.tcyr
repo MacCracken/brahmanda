@@ -1,9 +1,9 @@
 # parity.tcyr — replays the golden corpus (tests/golden/*.tsv) against the port, every class at 0 ulp.
 #
 # The corpus is generated, never committed: run `python3 -I -B scripts/oracle/gen.py --write .` first. Its values are
-# the accurate ones (ADR 004). The reader and the comparison are tests/parity_core.cyr; tests/parity_const.cyr, which
-# gen.py writes, reads the constants back, and tests/parity_json.cyr has the JSON. Every module that modules.txt lists
-# is replayed here but `logging`, which tests/logging.tcyr does. (falak 2.0.1's.)
+# the accurate ones (ADR 004). The reader and the comparison are tests/parity_core.cyr, with tests/parity_code.cyr;
+# tests/parity_const.cyr, which gen.py writes, reads the constants back, and tests/parity_json.cyr has the JSON. Every
+# module that modules.txt lists is replayed here but `logging`, which tests/logging.tcyr does. (falak 2.0.1's.)
 
 include "src/constants.cyr"
 include "src/special_data.cyr"
@@ -34,31 +34,20 @@ include "src/halofit.cyr"
 include "src/angular.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_core.cyr"
+include "tests/parity_code.cyr"
 include "tests/parity_fns.cyr"
 include "tests/parity_json.cyr"
 
-# Records an f64 output.
-fn _par_got_f(x: f64): i64 {
-    return _par_got(102, load64(&x));
-}
-
-# Records the bytes of `b` as a text output, copied so that the buffer can be dropped.
-fn _par_got_buf(b: *BrahmandaBuf): i64 {
-    var p = alloc(b.len + 1);
-    memcpy(p, b.ptr, b.len);
-    return _par_got_bytes(115, p, b.len);
-}
-
 # constants: `<file>::<NAME>`, with a table's cell as its input.
 fn _par_constants(fp, n): i64 {
-    var ok, v = _par_const(fp, n, load64(&_par_in_val));
+    var ok, v = _par_const(fp, n, load64(_par_in_val));
     if (ok == 0) { return 0; }
-    return 1 + _par_got(load64(&_par_want_kind), v);
+    return 1 + _par_got(load64(_par_want_kind), v);
 }
 
 # math: the correctly rounded functions of src/mathx.cyr of one argument, by their Rust names.
 fn _par_math(fp, n): i64 {
-    var x: f64 = load64(&_par_in_val);
+    var x: f64 = load64(_par_in_val);
     if (_par_eq(fp, n, "f64::exp") == 1) { return 1 + _par_got_f(_brahmanda_exp(x)); }
     if (_par_eq(fp, n, "f64::exp_m1") == 1) { return 1 + _par_got_f(_brahmanda_expm1(x)); }
     if (_par_eq(fp, n, "f64::ln") == 1) { return 1 + _par_got_f(_brahmanda_ln(x)); }
@@ -73,14 +62,14 @@ fn _par_math(fp, n): i64 {
 
 # math: `sin_cos`, the functions of two arguments, and Rust's float methods.
 fn _par_floats(fp, n): i64 {
-    var x: f64 = load64(&_par_in_val);
-    var y: f64 = load64(&_par_in_val + 8);
+    var x: f64 = load64(_par_in_val);
+    var y: f64 = load64(_par_in_val + 8);
     if (_par_eq(fp, n, "f64::sin_cos") == 1) {
         var s, c = _brahmanda_sin_cos(x);
         return 1 + _par_got_f(s) + _par_got_f(c);
     }
     if (_par_eq(fp, n, "f64::powf") == 1) { return 1 + _par_got_f(_brahmanda_powf(x, y)); }
-    if (_par_eq(fp, n, "f64::powi") == 1) { return 1 + _par_got_f(_brahmanda_powi(x, load64(&_par_in_val + 8))); }
+    if (_par_eq(fp, n, "f64::powi") == 1) { return 1 + _par_got_f(_brahmanda_powi(x, load64(_par_in_val + 8))); }
     if (_par_eq(fp, n, "f64::sqrt") == 1) { return 1 + _par_got_f(f64_sqrt(x)); }
     if (_par_eq(fp, n, "f64::ceil") == 1) { return 1 + _par_got_f(f64_ceil(x)); }
     if (_par_eq(fp, n, "f64::abs") == 1) { return 1 + _par_got_f(f64_abs(x)); }
@@ -93,7 +82,7 @@ fn _par_floats(fp, n): i64 {
 
 # text: Rust's `{}` and `{:.N}` of an f64, and serde_json's, each in a fresh buffer.
 fn _par_text(fp, n): i64 {
-    var x: f64 = load64(&_par_in_val);
+    var x: f64 = load64(_par_in_val);
     var out = alloc(400);
     if (_par_eq(fp, n, "{}") == 1) { return 1 + _par_got_bytes(115, out, _brahmanda_display(x, out)); }
     if (_par_eq(fp, n, "{:.0}") == 1) { return 1 + _par_got_bytes(115, out, fmt_float_fixed_buf(load64(&x), out, 0)); }
@@ -113,29 +102,16 @@ fn _par_error_code(k): i64 {
     return c;
 }
 
-# error: what a check gave: 0 or the f64 it lets through, or its error's variant and Display text.
-fn _par_got_check(e, through, x: f64, err: *BrahmandaError, out: *BrahmandaBuf): i64 {
-    if (e == BRAHMANDA_ERR_NONE) {
-        if (through == 1) { return _par_got_f(x); }
-        return _par_got(105, 0);
-    }
-    var name = "another code in the record";
-    if (err.code == e) { name = brahmanda_error_name(e); }
-    _par_got_bytes(69, name, strlen(name));
-    if (brahmanda_error_display(err, out) == BRAHMANDA_ERR_NONE) { _par_got_buf(out); }
-    return 0;
-}
-
 # error: BrahmandaError's Display text, the checks and constructors of error.rs, and a message's placeholders.
 fn _par_error_row(fp, n, err: *BrahmandaError, out: *BrahmandaBuf): i64 {
     var len = 0;
-    var x: f64 = load64(&_par_in_val);
+    var x: f64 = load64(_par_in_val);
     var e = BRAHMANDA_ERR_NONE;
     if (_par_eq(fp, n, "BrahmandaError::to_string") == 1) {
         var text = _par_in_text(1, &len);
         brahmanda_error_set(err, _par_error_code(0), text, len);
-        err.iterations = load64(&_par_in_val + 16);
-        err.value = load64(&_par_in_val + 24);
+        err.iterations = load64(_par_in_val + 16);
+        err.value = load64(_par_in_val + 24);
         if (brahmanda_error_display(err, out) == BRAHMANDA_ERR_NONE) { _par_got_buf(out); }
         return 1;
     }
@@ -150,7 +126,7 @@ fn _par_error_row(fp, n, err: *BrahmandaError, out: *BrahmandaBuf): i64 {
         return 1 + _par_got_check(e, 1, y, err, out);
     }
     if (_par_eq(fp, n, "error::require_all_finite") == 1) {
-        e = brahmanda_require_all_finite(&_par_in_val + 8, _par_in_n - 1, _par_in_text(0, &len), err);
+        e = brahmanda_require_all_finite(_par_in_val + 8, _par_in_n - 1, _par_in_text(0, &len), err);
         return 1 + _par_got_check(e, 0, x, err, out);
     }
     if (_par_eq(fp, n, "error::invalid_structure") == 1) {
@@ -164,14 +140,14 @@ fn _par_error_row(fp, n, err: *BrahmandaError, out: *BrahmandaBuf): i64 {
         return 1 + _par_got_check(e, 0, x, err, out);
     }
     if (_par_eq(fp, n, "error::not_converged") == 1) {
-        e = _brahmanda_not_converged(err, load64(&_par_in_val), _par_in_text(1, &len));
+        e = _brahmanda_not_converged(err, load64(_par_in_val), _par_in_text(1, &len));
         return 1 + _par_got_check(e, 0, x, err, out);
     }
     if (_par_eq(fp, n, "format!") == 1) {
         var words: i64[2];
         var k = 0;
         while (k < 2) {
-            words[k] = load64(&_par_in_val + 8 * (k + 1));
+            words[k] = load64(_par_in_val + 8 * (k + 1));
             var text = _par_in_text(k + 1, &len);          # 0 for an input that is none
             if (text != 0) { words[k] = text; }
             k = k + 1;
@@ -179,34 +155,6 @@ fn _par_error_row(fp, n, err: *BrahmandaError, out: *BrahmandaBuf): i64 {
         _brahmanda_fail(err, BRAHMANDA_ERR_COMPUTATION, _par_in_text(0, &len), words[0], words[1]);
         return 1 + _par_got_buf(_brahmanda_error_msg(err));
     }
-    return 0;
-}
-
-# Makes `c` the cosmology of the 13 cells at `cells`, its A_s cache empty.
-fn _par_cosmology(c: *BrahmandaCosmology, cells): i64 {
-    memcpy(c, cells, 104);
-    c.a_s = 0.0;
-    c.a_s_ready = 0;
-    return 0;
-}
-
-# A function that can fail: its result's values, of which `kinds` has a letter each (f an f64, i an integer), or its
-# error's variant and Display text. A refusal that touched the output is recorded as one value too many.
-fn _par_got_code(e, cells, kinds: cstring, err: *BrahmandaError, text: *BrahmandaBuf): i64 {
-    var at = cells;
-    while (load8(kinds) != 0) {
-        var x: f64 = load64(at);
-        if (e != BRAHMANDA_ERR_NONE) {
-            if (x != 7.0) { _par_got_f(x); }
-        } elif (load8(kinds) == 105) {
-            _par_got(105, load64(at));
-        } else {
-            _par_got_f(x);
-        }
-        at = at + 8;
-        kinds = kinds + 1;
-    }
-    if (e != BRAHMANDA_ERR_NONE) { _par_got_check(e, 0, 0.0, err, text); }
     return 0;
 }
 

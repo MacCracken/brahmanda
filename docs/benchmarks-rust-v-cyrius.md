@@ -135,3 +135,19 @@ falling from 5.6 to 5.3; the three runs are within 0.6% of each other, and the f
   right between neighbouring redshifts, where 1.0.1 is up to 2e-6 off.
 - `Cosmology::power_spectrum_amplitude (cold)`, `sigma_r` and `linear_power_spectrum` were run again after R26, at a load average of 1.5: 422,486,
   420,018 and 724 ns, against 424,636, 411,355 and 740 before it. An n_s of −1.5 or above costs what it did.
+
+## The bridges
+
+1.0.1 has none, so there is no Rust to read these against.
+
+**`orbital`** (`tests/orbital.bcyr`, 2026-12-22, cyrius 6.7.24, falak 2.1.1): the least of three runs on core 3, on a host busy with other work
+(load average 6); the floor, 6 ns, is not taken off.
+
+| Bench | ns |
+|---|---:|
+| `brahmanda_orbital_halo`, with dark energy's push | 153 |
+| `brahmanda_orbital_pull`, inside the halo and past its edge | 114 |
+| a step of `falak_propagate_cowell` in a halo | 731 |
+| the same with no perturbation | 190 |
+
+A step asks for the pull four times. A billion years of a satellite's orbit, by steps of a million years, is under a millisecond.

@@ -7,22 +7,39 @@
 const PAR_MAX = 128;             # tokens a side
 const PAR_FILE_MAX = 67108864;   # bytes a golden file may have
 
-var _par_in_kind: i64[PAR_MAX];
-var _par_in_val: i64[PAR_MAX];
-var _par_in_len: i64[PAR_MAX];
+var _par_in_kind = 0;
+var _par_in_val = 0;
+var _par_in_len = 0;
 var _par_in_n = 0;
-var _par_want_kind: i64[PAR_MAX];
-var _par_want_val: i64[PAR_MAX];
-var _par_want_len: i64[PAR_MAX];
+var _par_want_kind = 0;
+var _par_want_val = 0;
+var _par_want_len = 0;
 var _par_want_n = 0;
-var _par_got_kind: i64[PAR_MAX];
-var _par_got_val: i64[PAR_MAX];
-var _par_got_len: i64[PAR_MAX];
+var _par_got_kind = 0;
+var _par_got_val = 0;
+var _par_got_len = 0;
 var _par_got_n = 0;
 
 var _par_rows = 0;
 var _par_ok = 0;
 var _par_failed = 0;
+
+# Makes room for a row: PAR_MAX words for each of the nine lists above.
+fn _par_room(): i64 {
+    if (_par_in_kind != 0) { return 0; }
+    var at = alloc(9 * 8 * PAR_MAX);
+    memset(at, 0, 9 * 8 * PAR_MAX);
+    _par_in_kind = at;
+    _par_in_val = at + 8 * PAR_MAX;
+    _par_in_len = at + 16 * PAR_MAX;
+    _par_want_kind = at + 24 * PAR_MAX;
+    _par_want_val = at + 32 * PAR_MAX;
+    _par_want_len = at + 40 * PAR_MAX;
+    _par_got_kind = at + 48 * PAR_MAX;
+    _par_got_val = at + 56 * PAR_MAX;
+    _par_got_len = at + 64 * PAR_MAX;
+    return 0;
+}
 
 # 1 if [p, p + n) is the C string s.
 #must_use
@@ -47,9 +64,9 @@ fn _par_in_place(own, over, n): i64 {
 # names; -1 for None or anything else.
 #must_use
 fn _par_in_enum(k, name, count): i64 {
-    if (k >= _par_in_n || load64(&_par_in_kind + k * 8) != 101) { return 0 - 1; }
-    var p = load64(&_par_in_val + k * 8);
-    var n = load64(&_par_in_len + k * 8);
+    if (k >= _par_in_n || load64(_par_in_kind + k * 8) != 101) { return 0 - 1; }
+    var p = load64(_par_in_val + k * 8);
+    var n = load64(_par_in_len + k * 8);
     while (n > 0 && load8(p) != 46) {
         p = p + 1;
         n = n - 1;
@@ -75,9 +92,9 @@ fn _par_got_enum(kind, name): i64 {
 # Records one output that is bytes: 's' a text, 'E' an error's variant name, 'e' an enum's.
 fn _par_got_bytes(kind, p, n): i64 {
     if (_par_got_n < PAR_MAX) {
-        store64(&_par_got_kind + _par_got_n * 8, kind);
-        store64(&_par_got_val + _par_got_n * 8, p);
-        store64(&_par_got_len + _par_got_n * 8, n);
+        store64(_par_got_kind + _par_got_n * 8, kind);
+        store64(_par_got_val + _par_got_n * 8, p);
+        store64(_par_got_len + _par_got_n * 8, n);
     }
     _par_got_n = _par_got_n + 1;
     return 0;
@@ -110,9 +127,9 @@ fn _par_pct(p, n, k): (i64, i64) {
 # Input token k, an `s:` token, as a fresh buffer of its bytes with a NUL after them, its length stored at `len_out`;
 # 0 if it is no text.
 fn _par_in_text(k, len_out): i64 {
-    if (k >= _par_in_n || load64(&_par_in_kind + k * 8) != 115) { return 0; }
-    var p = load64(&_par_in_val + k * 8);
-    var n = load64(&_par_in_len + k * 8);
+    if (k >= _par_in_n || load64(_par_in_kind + k * 8) != 115) { return 0; }
+    var p = load64(_par_in_val + k * 8);
+    var n = load64(_par_in_len + k * 8);
     var out = alloc(n + 1);
     if (out == 0) { return 0; }
     var i = 0;
@@ -211,13 +228,13 @@ fn _par_same(): i64 {
     if (_par_got_n != _par_want_n) { return 0; }
     var k = 0;
     while (k < _par_got_n) {
-        var kind = load64(&_par_want_kind + k * 8);
-        var w = load64(&_par_want_val + k * 8);
-        var g = load64(&_par_got_val + k * 8);
-        if (load64(&_par_got_kind + k * 8) != kind) { return 0; }
+        var kind = load64(_par_want_kind + k * 8);
+        var w = load64(_par_want_val + k * 8);
+        var g = load64(_par_got_val + k * 8);
+        if (load64(_par_got_kind + k * 8) != kind) { return 0; }
         if (kind == 115 || kind == 69 || kind == 101) {
-            var wn = load64(&_par_want_len + k * 8);
-            if (_par_text_is(w, wn, g, load64(&_par_got_len + k * 8)) == 0) { return 0; }
+            var wn = load64(_par_want_len + k * 8);
+            if (_par_text_is(w, wn, g, load64(_par_got_len + k * 8)) == 0) { return 0; }
         } elif (w != g) {
             if (kind == 103 && (w & 0x7FFFFFFF) > 0x7F800000 && (g & 0x7FFFFFFF) > 0x7F800000) {
                 k = k + 1;
@@ -242,11 +259,11 @@ fn _par_fail(why, p, end): i64 {
     var k = 0;
     while (k < _par_got_n && k < PAR_MAX) {
         print("    got ", 8);
-        var kind = load64(&_par_got_kind + k * 8);
+        var kind = load64(_par_got_kind + k * 8);
         if (kind == 115 || kind == 69 || kind == 101) {
-            print(load64(&_par_got_val + k * 8), load64(&_par_got_len + k * 8));
+            print(load64(_par_got_val + k * 8), load64(_par_got_len + k * 8));
         } else {
-            fmt_hex(load64(&_par_got_val + k * 8));
+            fmt_hex(load64(_par_got_val + k * 8));
         }
         println("");
         k = k + 1;
@@ -263,8 +280,8 @@ fn _par_row(p, end): i64 {
     var f3 = _par_field(f2 + 1, end, 9);
     var f4 = _par_field(f3 + 1, end, 9);
     if (f4 >= end) { return _par_fail("MALFORMED ", p, end); }
-    _par_in_n = _par_tokens(f2 + 1, f3, &_par_in_kind, &_par_in_val, &_par_in_len);
-    _par_want_n = _par_tokens(f3 + 1, f4, &_par_want_kind, &_par_want_val, &_par_want_len);
+    _par_in_n = _par_tokens(f2 + 1, f3, _par_in_kind, _par_in_val, _par_in_len);
+    _par_want_n = _par_tokens(f3 + 1, f4, _par_want_kind, _par_want_val, _par_want_len);
     if (_par_in_n < 0 || _par_want_n < 1) { return _par_fail("MALFORMED ", p, end); }
     if (_par_dispatch(p, f1 - p) == 0) { return _par_fail("UNKNOWN ", p, end); }
     if (_par_same() == 0) { return _par_fail("DIFFERS ", p, end); }
@@ -274,6 +291,7 @@ fn _par_row(p, end): i64 {
 
 # Replays tests/golden/<name>.tsv; returns its row count, or -1 if the file cannot be read.
 fn _par_file(path): i64 {
+    _par_room();
     var size = 0;
     var buf = file_read_whole_max(path, PAR_FILE_MAX, &size);
     if (buf <= 0 || size <= 0) { return 0 - 1; }
