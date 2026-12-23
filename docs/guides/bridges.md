@@ -6,6 +6,7 @@ A bridge is a bundle of its own that joins brahmanda to another AGNOS library an
 | Bundle | Adds | Stands on |
 |---|---|---|
 | `dist/brahmanda-orbital.cyr` | where a satellite galaxy has been in its halo, and where it goes | falak 2.1.1 |
+| `dist/brahmanda-stellar.cyr` | which stars an old population has left, and when a star that dies was born | tara 2.1.2 |
 
 ## Getting one
 
@@ -25,6 +26,8 @@ modules = ["dist/brahmanda.cyr", "dist/brahmanda-orbital.cyr"]
 
 hisab comes with brahmanda, and falak does not: without its entry the bridge's names have nothing to stand on, and the build says so. The tag of
 falak is yours to keep. Another than the one in the table is taken without a word, and is not one that the bridge was tested with.
+
+For `stellar` it is tara in place of falak, with its tag and `dist/tara.cyr`, and `dist/brahmanda-stellar.cyr` after the core. A program can have both.
 
 Keep `dce = true` under `[build]`: it leaves out of your program what it never calls.
 
@@ -93,3 +96,56 @@ println(" kpc from the centre");
 - **A halo that no function made** can hold anything, one read from JSON too. If it is no halo, `falak_propagate_cowell` returns `FALAK_ERR_MATH`.
 
 [leo_i.cyr](../examples/leo_i.cyr) finds Leo I's last closest approach and its next farthest one, in three such halos.
+
+## stellar
+
+brahmanda knows how much time passes between two redshifts, and tara how long a star lives. This bridge joins them.
+
+```cyrius
+var c: BrahmandaCosmology;
+if (brahmanda_cosmology_planck2018(&c) != BRAHMANDA_ERR_NONE) { return 1; }
+
+# A galaxy at z = 1 that made its stars at z = 3, as metal-rich as the Sun: the heaviest left on the main sequence.
+var heaviest: f64 = 0.0;
+if (brahmanda_stellar_turnoff_mass(&heaviest, 1.0, 3.0, 0.02, &c, 0) != BRAHMANDA_ERR_NONE) { return 1; }
+fmt_float(heaviest, 2);                       # 1.36
+println(" M_sun");
+
+# A star of 8 M☉ that dies at z = 2 was born at:
+var born: f64 = 0.0;
+if (brahmanda_stellar_birth_redshift(&born, 8.0, 0.02, 2.0, &c, 0) != BRAHMANDA_ERR_NONE) { return 1; }
+fmt_float(born, 3);                           # 2.027
+println("");
+```
+
+| Function | Gives |
+|---|---|
+| `brahmanda_stellar_turnoff_mass` | the initial mass of the stars that leave the main sequence at z, in a population all born at `z_form`. The heavier ones have left it |
+| `brahmanda_stellar_birth_redshift` | the redshift at which a star of a given initial mass was born, if it dies at z |
+
+`brahmanda_stellar_mass_density` is not of this bridge. It is the core's: the mass of all the stars formed from z = 10 to z, in M☉ per comoving Mpc³,
+with nothing taken off for those that have died since.
+
+- **The metallicity is a mass fraction**, Z, as tara's `tara_sse_*` functions take it, with 0.02 for the Sun. A `TaraStar`'s `metallicity` is [Fe/H] in
+  dex, and is not this number: 0.0 is refused, but 0.02 is taken for a Z. The core's `brahmanda_mass_metallicity_tremonti` and `_z` give 12 + log(O/H)
+  instead, and the bridge does not turn one into the other: that takes the Sun's own oxygen, on which papers differ. Outside 0.0001 to 0.03 the bridge refuses, where
+  tara by itself takes the nearest end.
+- **The two lives are not the same.** A turnoff counts the main sequence alone. A birth counts all of the star's life, until its
+  remnant forms or nothing is left of it.
+- **A star keeps its mass here.** With tara's winds a star of 60 M☉ lives 5.7 % longer at Z = 0.02, and 6.8 % shorter at Z = 0.0001. Near 1 M☉ the
+  difference is small. From 1.44 M☉ to some 5 or 6 a star that keeps its mass ends in a supernova that leaves nothing, where one with winds leaves a white
+  dwarf, up to 1 % sooner.
+- **A birth is not held to when the first stars formed.** In the Planck 2018 cosmology a star of 0.9732 M☉ and Z = 0.02 that dies today comes out at
+  z = 144, before there were any. Compare it with the redshift that you hold to be the first.
+- **tara's fits rest on models of 0.5 to 50 M☉** (Hurley, Pols & Tout 2000). From 50 to 100, where a star leaves the main sequence within some 4.5 million
+  years, they are extrapolated. Below 0.5 a star lives more than five times as long as the universe has, and the bridge says that it outlives it.
+- **No published value tests the join.** tara holds its lives to Hurley's own code, and the suites here hold the time between two redshifts to its exact
+  value.
+
+| Refused with | When |
+|---|---|
+| `BRAHMANDA_ERR_INVALID_GALAXY` | the metallicity is outside tara's range, or the mass outside 0.1 to 100 M☉ |
+| `BRAHMANDA_ERR_INVALID_STRUCTURE` | a redshift is below 0, or `z_form` is not above z |
+| `BRAHMANDA_ERR_COMPUTATION` | no star of 0.1 to 100 M☉ is leaving the main sequence then, since the population is too young or too old; the universe never was at `z_form`, or it is above 1.3e154; the star lives longer than the universe is old, or so nearly as long that no redshift can be given; or it was born past z = 8e149, as it can be in a universe of dark energy alone |
+
+[old_stars.cyr](../examples/old_stars.cyr) follows such a galaxy down to today, and tells when the stars that die in one were born.

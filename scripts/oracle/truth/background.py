@@ -76,10 +76,10 @@ def growth_rate(z, c):
     return (late - early) / (2 * STEP)
 
 
-def _over_e(z, c, power):
-    """∫₀ᶻ dz′ / ((1+z′)^power E(z′))."""
-    return I.integrate(lambda x: 1 / ((1 + x) ** power * T.sqrt(e2(1 + x, c))), 0, z,
-                       splits=sorted({*_splits(z), *_dips(0.0, z, c), *_hump(0.0, z, c)}))
+def _over_e(z, c, power, start=0):
+    """∫ dz′ / ((1+z′)^power E(z′)) from `start`, which is 0, to z."""
+    return I.integrate(lambda x: 1 / ((1 + x) ** power * T.sqrt(e2(1 + x, c))), start, z,
+                       splits=sorted({*_splits(z), *_dips(start, z, c), *_hump(start, z, c)}))
 
 
 def _dips(z_lo, z_hi, c):
@@ -172,6 +172,11 @@ def comoving_volume_element(z, c):
 
 def lookback_time(z, c):
     return _over_e(z, c, 1) / (c.h0_si * GYR_S)
+
+
+def time_between(z, z_form, c):
+    """In Gyr, the time that passes from z_form to a lower z."""
+    return _over_e(z_form, c, 1, z) / (c.h0_si * GYR_S)
 
 
 def age_of_universe(z, c):

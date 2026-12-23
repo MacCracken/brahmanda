@@ -18,7 +18,7 @@
 # - the read-only Python and C checks run beside them, a few at once, and every one is joined before anything that benchmarks.
 #   A step's order in the log is not its order in time: ">>>" says when one starts, "===" is its verdict;
 # - a wine run can lose its output and still exit 0, so each target's test log must equal ELF's, and every warning counts;
-# - a check whose sources are not here (rust-old/, the published ones, a checkout of pramana) is SKIPped by name, never passed
+# - a check whose sources are not here (rust-old/, the published ones, a checkout of pramana or tara) is SKIPped by name, never passed
 #   silently; a part of the library that is missing fails;
 # - everything is written under build/ and tests/golden/; nothing is staged; no Rust is compiled or run.
 #
@@ -249,6 +249,11 @@ if want reference; then
         run vendor-check '^vendor_pramana --check: [0-9]+ files.*, 0 not (as recorded|current)' $PY scripts/vendor_pramana.py --check ../pramana
     else
         run vendor-check '^vendor_pramana --check: [0-9]+ files.*, 0 not (as recorded|current)' $PY scripts/vendor_pramana.py --check
+    fi
+    if [ -d ../tara ]; then # the lives that the stellar bridge's rows stand on, against the pinned tag's own model
+        beside tara-lives '^tara_lives --check: [1-9][0-9]* stars of tara .*, as recorded$' $PY scripts/oracle/tara_lives.py --check ../tara
+    else
+        skip "tara_lives.py --check (no checkout of tara beside this one)"
     fi
     beside gen-digests 'every digest as recorded$' $PY scripts/oracle/gen.py --digests .
     beside mpfr-self '^mpfr_ref: self-checks pass' $PY scripts/oracle/mpfr_ref.py

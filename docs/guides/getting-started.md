@@ -40,7 +40,8 @@ model, and the gates compare the two on three targets:
 cyrius build docs/examples/basic.cyr build/basic && ./build/basic
 ```
 
-Where a satellite galaxy has been in its halo is a question for brahmanda and falak together: see [the bridges](bridges.md).
+Where a satellite galaxy has been in its halo is a question for brahmanda and falak together, and which stars an old galaxy has left is one for brahmanda
+and tara: see [the bridges](bridges.md).
 
 **Units.** Masses are in M☉, a halo's lengths in kpc and velocities in km/s, distances in Mpc and times in Gyr. Wavenumbers are in h/Mpc, and the
 radii of σ(R) and of the void abundance in Mpc/h. Each function's comment in `src/` names its own. Three that are easy to miss:

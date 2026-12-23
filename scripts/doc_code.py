@@ -16,7 +16,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 END = "\nvar exit_code = main();\nsys_exit_group(exit_code);\n"
-BRIDGES = {"brahmanda_orbital_": ("lib/falak.cyr", "dist/brahmanda-orbital.cyr")}
+# What a block that calls a bridge has in it. `brahmanda_stellar_mass_density` is the core's.
+BRIDGES = {r"\bbrahmanda_orbital_": ("lib/falak.cyr", "dist/brahmanda-orbital.cyr"),
+           r"\bbrahmanda_stellar_(turnoff|birth)_": ("lib/tara.cyr", "dist/brahmanda-stellar.cyr")}
 SHOWN = re.compile(r"(?m)^\s*fmt_float\(.*;\s+# (-?[\d.]+)\b")
 
 
@@ -26,7 +28,7 @@ def blocks(text):
 
 def program(block):
     """The whole source of a block."""
-    files = ["dist/brahmanda.cyr", *(f for name, fs in BRIDGES.items() if name in block for f in fs)]
+    files = ["dist/brahmanda.cyr", *(f for name, fs in BRIDGES.items() if re.search(name, block) for f in fs)]
     head = "".join(f'include "{f}"\n' for f in files) + "\n"
     if "fn main(" in block:
         return head + block + END
@@ -65,6 +67,9 @@ def main(argv):
                  "split": ("const TWO = 2;     # said so\nfn two(): i64 {\n    return TWO;\n}\nreturn two() - 2;", True),
                  "bridge": ("var h: BrahmandaOrbitalHalo;\nmemset(&h, 0, 32);\nreturn brahmanda_orbital_halo_eq(&h, &h) - 1;", True),
                  "unbridged": ("var h: BrahmandaOrbitalHalo;", False),
+                 "second": ("var m: f64 = 0.0;\nreturn brahmanda_stellar_birth_redshift(&m, 0.0, 0.02, 0.0, 0, 0) - BRAHMANDA_ERR_INVALID_GALAXY;", True),
+                 "core's": ("var c: BrahmandaCosmology;\nbrahmanda_cosmology_planck2018(&c);\nvar m: f64 = 0.0;\n"
+                            "var t: TaraSseTimescales;\nreturn brahmanda_stellar_mass_density(&m, 0.0, &c, 0);", False),
                  "shown": ("var x: f64 = 0.25;\nfmt_float(x, 2);     # 0.25", True), "stale": ("var x: f64 = 0.25;\nfmt_float(x, 2);     # 0.26", False)}
         with ThreadPoolExecutor(4) as pool:                      # builds with --locked only read lib/, and may run together
             whys = list(pool.map(lambda n: wrong(root, f"self-{n}", cases[n][0]), cases))

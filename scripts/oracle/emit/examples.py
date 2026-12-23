@@ -6,6 +6,7 @@ from model import background as MB
 from model import cosmology as MC
 from model import halo as MH
 from model import orbital as MO
+from model import stellar as MS
 from model import web as MW
 
 
@@ -52,7 +53,21 @@ def leo_i():
     return lines
 
 
-NAMES = {"basic": basic, "leo_i": leo_i}
+def old_stars():
+    c, solar = MC.planck2018(), 0.02
+    lines = ["The heaviest stars left on the main sequence, in a galaxy that made its stars at z = 3:",
+             *(f"  z = {z:.1f}: {MS.turnoff_mass(z, 3.0, solar, c):.2f} M_sun" for z in (2.0, 1.0, 0.5, 0.0)), "", "Stars that die at z = 1:"]
+    for m in (25.0, 8.0, 3.0, 1.5, 1.0):
+        try:
+            lines.append(f"  {m:.1f} M_sun: born at z = {MS.birth_redshift(m, solar, 1.0, c):.3f}")
+        except MS.N.BrahmandaError as e:
+            if e.kind != "Computation":
+                raise
+            lines.append(f"  {m:.1f} M_sun: none has died yet")
+    return lines
+
+
+NAMES = {"basic": basic, "leo_i": leo_i, "old_stars": old_stars}
 
 
 def text(name):

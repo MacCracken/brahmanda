@@ -1,0 +1,70 @@
+# old_stars.cyr — which stars an old galaxy has left, and when the stars that die in one were born: the bridge to tara
+# (docs/guides/bridges.md).
+#
+#   cyrius build docs/examples/old_stars.cyr build/old_stars && ./build/old_stars
+#
+# The galaxy made all its stars at z = 3, as metal-rich as the Sun. It prints old_stars.expected, which
+# scripts/oracle/gen.py writes from the accurate model.
+
+include "dist/brahmanda.cyr"
+include "lib/tara.cyr"
+include "dist/brahmanda-stellar.cyr"
+
+const SOLAR = 0.02;    # the Sun's metallicity by mass, as tara has it
+
+# Prints a C string.
+fn put(s: cstring): i64 {
+    return print(s, strlen(s));
+}
+
+# Prints x with `places` decimals.
+fn say(x: f64, places): i64 {
+    var text[400];
+    return print(&text, fmt_float_fixed_buf(load64(&x), &text, places));
+}
+
+# One line for z: the heaviest stars still on the main sequence.
+fn left(z: f64, c: *BrahmandaCosmology): i64 {
+    var m: f64 = 0.0;
+    var e = brahmanda_stellar_turnoff_mass(&m, z, 3.0, SOLAR, c, 0);
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    put("  z = ");
+    say(z, 1);
+    put(": ");
+    say(m, 2);
+    put(" M_sun\n");
+    return e;
+}
+
+# One line for a star that dies at z = 1: when it was born, or that it cannot have died yet.
+fn born(mass: f64, c: *BrahmandaCosmology): i64 {
+    var z: f64 = 0.0;
+    var e = brahmanda_stellar_birth_redshift(&z, mass, SOLAR, 1.0, c, 0);
+    put("  ");
+    say(mass, 1);
+    put(" M_sun: ");
+    if (e == BRAHMANDA_ERR_COMPUTATION) {
+        put("none has died yet\n");
+        return BRAHMANDA_ERR_NONE;
+    }
+    if (e != BRAHMANDA_ERR_NONE) { return e; }
+    put("born at z = ");
+    say(z, 3);
+    put("\n");
+    return e;
+}
+
+# Prints the two tables.
+fn main(): i64 {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    var e = brahmanda_cosmology_planck2018(&c);
+    put("The heaviest stars left on the main sequence, in a galaxy that made its stars at z = 3:\n");
+    e = e | left(2.0, &c) | left(1.0, &c) | left(0.5, &c) | left(0.0, &c);
+    put("\nStars that die at z = 1:\n");
+    e = e | born(25.0, &c) | born(8.0, &c) | born(3.0, &c) | born(1.5, &c) | born(1.0, &c);
+    return e;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

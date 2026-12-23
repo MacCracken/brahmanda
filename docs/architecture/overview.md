@@ -28,6 +28,7 @@ Each bridge is a bundle of its own beside it, `dist/brahmanda-<name>.cyr`, on a 
 | Bridge | Stands on | Content |
 |---|---|---|
 | `orbital` | falak 2.1.1 | an NFW halo's pull, and dark energy's push, for falak's integrator ([ADR 009](../adr/009-orbital-bridge.md)) |
+| `stellar` | tara 2.1.2 | the mass that leaves the main sequence at a redshift, and the birth of a star that dies at one ([ADR 010](../adr/010-stellar-bridge.md)) |
 
 **Every integral is hisab's** composite 16-point Gauss-Legendre rule, over a plain `f(ctx, x)` ([ADR 007](../adr/007-quadrature-by-hisabs-rule.md)).
 

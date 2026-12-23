@@ -1,0 +1,310 @@
+# stellar.tcyr — the bridge to tara (ADR 010), as a program has it: brahmanda's bundle, tara's, then the bridge. The
+# golden module `stellar` is replayed here, with tara's lives of 515 stars. Beside it: the two answers held to exact
+# ones; both held to brahmanda's own times and tara's own lives; how they change with what they are given; and what the
+# bridge refuses. tests/stellar_truth.cyr, which gen.py writes, has the exact values.
+
+include "dist/brahmanda.cyr"
+include "lib/tara.cyr"
+include "src/stellar.cyr"
+include "tests/parity_core.cyr"
+include "tests/parity_code.cyr"
+include "tests/stellar_truth.cyr"
+
+# 1 when a and b are within `rel` of each other, relative to b.
+#must_use
+fn close(a: f64, b: f64, rel: f64): i64 {
+    var off: f64 = f64_abs(a - b);
+    return off <= rel * f64_abs(b);
+}
+
+# ── the golden rows ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Runs one row's function: 1, or 0 for a function this suite does not know.
+fn _par_dispatch(fp, n): i64 {
+    var at = _par_in_val;
+    var a: f64 = load64(at);
+    var b: f64 = load64(at + 8);
+    if (_par_eq(fp, n, "stellar::life") == 1) {
+        var t: TaraSseTimescales;
+        var main: f64 = tara_sse_ms_lifetime_myr(a, b);
+        _par_got_f(main);
+        if (tara_sse_timescales(&t, a, b) == 1) { _par_got_f(t.remnant_formation_myr); }
+        return 1;
+    }
+    var turnoff = _par_eq(fp, n, "stellar::turnoff_mass");
+    if (turnoff == 0 && _par_eq(fp, n, "stellar::birth_redshift") == 0) { return 0; }
+    var live = fl_live_count();
+    var err: BrahmandaError;
+    var text: BrahmandaBuf;
+    var c: BrahmandaCosmology;
+    var out: f64 = 7.0;
+    var e = 0;
+    brahmanda_error_init(&err, 0);
+    brahmanda_buf_init(&text, 0);
+    _par_cosmology(&c, at + 24);
+    var third: f64 = load64(at + 16);
+    if (turnoff == 1) {
+        e = brahmanda_stellar_turnoff_mass(&out, a, b, third, &c, &err);
+    } else {
+        e = brahmanda_stellar_birth_redshift(&out, a, b, third, &c, &err);
+    }
+    _par_got_code(e, &out, "f", &err, &text);
+    brahmanda_buf_drop(&text);
+    brahmanda_error_drop(&err);
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return 1;
+}
+
+# The module's rows, each bit for bit.
+fn test_rows() {
+    test_group("golden corpus (python3 -I -B scripts/oracle/gen.py --write . writes it)");
+    assert(_par_file("tests/golden/stellar.tsv") > 2000, "the module stellar");
+    _par_summary();
+    assert_eq(_par_failed, 0, "every golden row is bit-identical");
+    return assert_eq(_par_ok, _par_rows, "every golden row was judged");
+}
+
+# ── the two answers ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Number j of row k of a table of `width` columns.
+#must_use
+fn cell(table, width, k, j): f64 {
+    return load64(table + 8 * (width * k + j));
+}
+
+# The time in millions of years from redshift `from` to `to`, by the core's lookback times alone.
+#must_use
+fn between(from: f64, to: f64, c: *BrahmandaCosmology): f64 {
+    var early: f64 = 0.0;
+    var late: f64 = 0.0;
+    var e = brahmanda_lookback_time(&early, from, c, 0) | brahmanda_lookback_time(&late, to, c, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "two lookback times");
+    return (early - late) * 1000.0;
+}
+
+# Asserts that `m` is where tara's lives fall below the time that the bridge counts: `m` lives it, and the next f64 not.
+fn edge(m: f64, z: f64, z_form: f64, metallicity: f64, c: *BrahmandaCosmology): i64 {
+    var k: BrahmandaStellarClock;
+    _brahmanda_stellar_clock(&k, z, c);
+    var u: f64 = _brahmanda_log1p((z_form - z) / (1.0 + z));
+    var t: f64 = _brahmanda_stellar_since(&k, u);
+    var bits = load64(&m) + 1;
+    var over: f64 = load64(&bits);
+    var life: f64 = tara_sse_ms_lifetime_myr(m, metallicity);
+    var less: f64 = tara_sse_ms_lifetime_myr(over, metallicity);
+    return assert(life >= t && less < t, "... the lower of the two f64s that the time falls between");
+}
+
+# The masses leaving the main sequence: exact, and such that tara's life for one is brahmanda's time between the two
+# redshifts. The shortest of those, of a few million years, is all that is left of two lookback times.
+fn test_turnoffs(c: *BrahmandaCosmology) {
+    test_group("the stars that leave the main sequence");
+    var k = 0;
+    while (k < TURNOFFS) {
+        var z: f64 = cell(&_turnoffs, 4, k, 0);
+        var z_form: f64 = cell(&_turnoffs, 4, k, 1);
+        var metallicity: f64 = cell(&_turnoffs, 4, k, 2);
+        var m: f64 = 0.0;
+        var e = brahmanda_stellar_turnoff_mass(&m, z, z_form, metallicity, c, 0);
+        assert_eq(e, BRAHMANDA_ERR_NONE, "a turnoff mass");
+        assert(close(m, cell(&_turnoffs, 4, k, 3), 0.000000000000002) == 1, "... is the exact one");
+        var life: f64 = tara_sse_ms_lifetime_myr(m, metallicity);
+        assert(close(life, between(z_form, z, c), 0.000000000001) == 1, "... whose life is the time that passed");
+        edge(m, z, z_form, metallicity, c);
+        k = k + 1;
+    }
+    return 0;
+}
+
+# The births: exact, and such that brahmanda's time from birth to death is tara's life.
+fn test_births(c: *BrahmandaCosmology) {
+    test_group("when a star that dies was born");
+    var k = 0;
+    while (k < BIRTHS) {
+        var mass: f64 = cell(&_births, 5, k, 0);
+        var metallicity: f64 = cell(&_births, 5, k, 1);
+        var z: f64 = cell(&_births, 5, k, 2);
+        var born: f64 = 0.0;
+        var e = brahmanda_stellar_birth_redshift(&born, mass, metallicity, z, c, 0);
+        assert_eq(e, BRAHMANDA_ERR_NONE, "a birth");
+        assert(close(born, cell(&_births, 5, k, 4), 0.000000000000002) == 1, "... at the exact redshift");
+        assert(close(between(born, z, c), cell(&_births, 5, k, 3), 0.000000000001) == 1, "... a life before the end");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# A star that has lived 0.9993 of the universe's age, by which z is good to a part in 1e12 only; and births in a
+# universe of dark energy alone, whose time from 1 + z on is (1 + z)^(-q)/(q H0), for q = 3 (1 + w0)/2.
+fn test_far_births(c: *BrahmandaCosmology) {
+    test_group("births long ago");
+    var born: f64 = 0.0;
+    var e = brahmanda_stellar_birth_redshift(&born, _aged[0], _aged[1], _aged[2], c, 0);
+    assert(e == BRAHMANDA_ERR_NONE && close(born, _aged[4], 0.000000000001) == 1, "nearly as old as the universe");
+    var other: BrahmandaCosmology;
+    brahmanda_cosmology_new(&other, 0.7, 0.0, 0.0, 0.0, 0.0, 0.96, 0.8, -0.99, 0.0, 2.7, 0);
+    var t: TaraSseTimescales;
+    assert_eq(tara_sse_timescales(&t, 0.5, 0.02), 1, "a star of half the Sun's mass");
+    var q: f64 = 1.5 * (1.0 + other.w0);
+    var spent: f64 = q * other.h0_si * _BRAHMANDA_GYR_S * t.remnant_formation_myr / 1000.0;
+    var above: f64 = _brahmanda_powf(1.0 - spent, -1.0 / q);
+    e = brahmanda_stellar_birth_redshift(&born, 0.5, 0.02, 0.0, &other, 0);
+    assert(e == BRAHMANDA_ERR_NONE && born > 1000.0, "born far back in a universe of dark energy alone");
+    return assert(close(born, above - 1.0, 0.00000000001) == 1, "... at the redshift of the closed form");
+}
+
+# The turnoff mass, which there has to be.
+#must_use
+fn turnoff(z: f64, z_form: f64, metallicity: f64, c: *BrahmandaCosmology): f64 {
+    var m: f64 = 0.0;
+    var e = brahmanda_stellar_turnoff_mass(&m, z, z_form, metallicity, c, 0);
+    assert_eq(e, BRAHMANDA_ERR_NONE, "a turnoff mass");
+    return m;
+}
+
+# Older populations have lighter stars at the turnoff; so have those poor in metals, as old. A star that dies has left
+# the main sequence some time ago: so one of the turnoff's mass was born before the population if it dies when that star
+# only leaves the main sequence. Of two that die together the lighter was born first.
+fn test_ways(c: *BrahmandaCosmology) {
+    test_group("which way they go");
+    var last: f64 = 100.0;
+    var z: f64 = 4.0;
+    while (z >= 0.0) {
+        var m: f64 = turnoff(z, 5.0, 0.02, c);
+        assert(m < last, "a population that ages keeps only lighter stars");
+        assert(turnoff(z, 5.0, 0.0001, c) < m, "... and lighter ones still if poor in metals");
+        last = m;
+        z = z - 0.5;
+    }
+    var born: f64 = 0.0;
+    var e = brahmanda_stellar_birth_redshift(&born, turnoff(1.0, 3.0, 0.02, c), 0.02, 1.0, c, 0);
+    assert(e == BRAHMANDA_ERR_NONE && born > 3.0, "a star dies later than it leaves the main sequence");
+    var young: f64 = 0.000235;                         # 3.4 million years ago
+    assert(turnoff(0.0, young, 0.02, c) > 90.0, "a population of a few million years has its heaviest stars yet");
+    var slow: BrahmandaCosmology;                      # a universe of some 3,600 billion years
+    brahmanda_cosmology_new(&slow, 0.0026, 0.3, 0.04, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7, 0);
+    var old: f64 = turnoff(0.0, 10.0, 0.02, &slow);
+    assert(old > 0.1 && old < 0.11, "one of 3,600 billion years only the lightest");
+    var life: f64 = tara_sse_ms_lifetime_myr(old, 0.02);
+    assert(close(life, between(10.0, 0.0, &slow), 0.0000000000001) == 1, "... whose life is the time that passed");
+    var before: f64 = 1000.0;
+    var mass: f64 = 2.0;
+    while (mass <= 100.0) {
+        e = brahmanda_stellar_birth_redshift(&born, mass, 0.02, 1.0, c, 0);
+        assert(e == BRAHMANDA_ERR_NONE && born < before && born > 1.0, "the heavier a star, the later it was born");
+        before = born;
+        mass = mass * 1.5;
+    }
+    return 0;
+}
+
+# ── what is refused ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Asserts that a call answered `code` with the message `text`, and left `out` as it was.
+fn said(e, out: f64, err: *BrahmandaError, code, text: cstring): i64 {
+    assert_eq(e, code, text);
+    assert(out == 7.0, "... with nothing written");
+    var got: BrahmandaBuf;
+    brahmanda_buf_init(&got, 0);
+    var told = brahmanda_error_display(err, &got) == BRAHMANDA_ERR_NONE && got.len == strlen(text);
+    assert(told && memeq(got.ptr, text, got.len) == 1, "... for that reason");
+    brahmanda_buf_drop(&got);
+    return brahmanda_error_drop(err);
+}
+
+# A turnoff that is refused, with a record for the reason and without.
+fn no_turnoff(z: f64, z_form: f64, metallicity: f64, c: *BrahmandaCosmology, code, text: cstring): i64 {
+    var err: BrahmandaError;
+    brahmanda_error_init(&err, 0);
+    var out: f64 = 7.0;
+    var e = brahmanda_stellar_turnoff_mass(&out, z, z_form, metallicity, c, &err);
+    said(e, out, &err, code, text);
+    return assert_eq(brahmanda_stellar_turnoff_mass(&out, z, z_form, metallicity, c, 0), code, "... without a record");
+}
+
+# A birth that is refused, in the same two ways.
+fn no_birth(mass: f64, metallicity: f64, z: f64, c: *BrahmandaCosmology, code, text: cstring): i64 {
+    var err: BrahmandaError;
+    brahmanda_error_init(&err, 0);
+    var out: f64 = 7.0;
+    var e = brahmanda_stellar_birth_redshift(&out, mass, metallicity, z, c, &err);
+    said(e, out, &err, code, text);
+    return assert_eq(brahmanda_stellar_birth_redshift(&out, mass, metallicity, z, c, 0), code, "... without a record");
+}
+
+# Each reason of the bridge's own, and the core's where the core has no age.
+fn test_refusals(c: *BrahmandaCosmology) {
+    test_group("what is refused");
+    var nan: f64 = 0.0 / 0.0;
+    var structure = BRAHMANDA_ERR_INVALID_STRUCTURE;
+    var galaxy = BRAHMANDA_ERR_INVALID_GALAXY;
+    var failed = BRAHMANDA_ERR_COMPUTATION;
+    var negative = "invalid structure parameter: stellar: z must be non-negative";
+    var metals = "invalid galaxy parameter: stellar: the metallicity must be from 0.0001 to 0.03, by mass";
+    var masses = "invalid galaxy parameter: stellar_birth_redshift: the mass must be from 0.1 to 100 solar masses";
+    var above = "invalid structure parameter: stellar_turnoff_mass: z_form must be above z";
+    var none = "computation error: stellar_turnoff_mass: "
+        + "no star of 0.1 to 100 solar masses leaves the main sequence then";
+    var large = "computation error: stellar_turnoff_mass: z_form is too large to integrate to";
+    no_turnoff(-0.5, 10.0, 0.02, c, structure, negative);
+    no_turnoff(0.0, -0.5, 0.02, c, structure, above);
+    no_turnoff(0.0, _brahmanda_powi(10.0, 160), 0.02, c, failed, large);
+    no_turnoff(0.0, nan, 0.02, c, BRAHMANDA_ERR_NON_FINITE, "non-finite input in stellar_turnoff_mass: NaN");
+    no_turnoff(0.0, 10.0, 0.0301, c, galaxy, metals);
+    no_turnoff(0.0, 10.0, 0.000099, c, galaxy, metals);
+    assert(turnoff(0.0, 10.0, 0.03, c) > turnoff(0.0, 10.0, 0.0001, c), "... which both ends are in");
+    no_turnoff(0.0, 10.0, 8.69, c, galaxy, metals);    # the Sun's 12 + log(O/H)
+    no_turnoff(2.0, 2.0, 0.02, c, structure, above);
+    no_turnoff(2.0, 1.0, 0.02, c, structure, above);
+    no_turnoff(2.0, 2.0001, 0.02, c, failed, none);
+    no_turnoff(0.0, 0.000235, 0.0001, c, failed, none);    # too young if poor in metals, and not if as rich as the Sun
+    var slow: BrahmandaCosmology;                      # a universe whose clock runs a hundred thousand times slower
+    brahmanda_cosmology_new(&slow, 0.00001, 0.3, 0.04, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7, 0);
+    no_turnoff(0.0, 10.0, 0.02, &slow, failed, none);
+    var other: BrahmandaCosmology;                     # one that bounced, and never was smaller than half of today's
+    brahmanda_cosmology_new(&other, 0.7, 0.1, 0.04, -0.9, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7, 0);
+    var never = "computation error: stellar_turnoff_mass: the universe is never at this redshift";
+    no_turnoff(0.0, 10.0, 0.02, &other, failed, never);
+
+    no_birth(0.0999, 0.02, 0.0, c, galaxy, masses);
+    no_birth(100.1, 0.02, 0.0, c, galaxy, masses);
+    no_birth(nan, 0.02, 0.0, c, BRAHMANDA_ERR_NON_FINITE, "non-finite input in stellar_birth_redshift: NaN");
+    no_birth(8.0, 0.0, 0.0, c, galaxy, metals);
+    no_birth(8.0, 0.02, -1.0, c, structure, negative);
+    var outlives = "computation error: stellar_birth_redshift: the star lives longer than the universe is old";
+    no_birth(0.5, 0.02, 0.0, c, failed, outlives);
+    no_birth(1.0, 0.02, 1.0, c, failed, outlives);
+    no_birth(0.945, 0.02, 0.0, c, failed, outlives);   # it leaves the main sequence in time, and lives on
+    no_birth(100.0, 0.02, 1000.0, c, failed, outlives);
+    brahmanda_cosmology_new(&other, 0.7, 0.0, 0.0, 0.0, 0.0, 0.96, 0.8, -1.0, 0.0, 2.7, 0);
+    var forever = "invalid structure parameter: age_of_universe: "
+        + "infinite without matter, radiation or curvature";
+    no_birth(8.0, 0.02, 0.0, &other, structure, forever);
+    brahmanda_cosmology_new(&other, 0.7, 0.0, 0.0, 0.0, 0.0, 0.96, 0.8, -0.9999, 0.0, 2.7, 0);
+    var first = "computation error: stellar_birth_redshift: "
+        + "the birth is at no redshift up to 8e149";
+    no_birth(0.1, 0.02, 0.0, &other, failed, first);       # past 1e150, and the core's terms leave an f64's range
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();          # so that fl_live_count counts
+    var c: BrahmandaCosmology;
+    assert_eq(brahmanda_cosmology_planck2018(&c), BRAHMANDA_ERR_NONE, "Planck 2018");
+    var live = fl_live_count();
+    test_rows();
+    test_turnoffs(&c);
+    test_births(&c);
+    test_far_births(&c);
+    test_ways(&c);
+    test_refusals(&c);
+    assert_eq(fl_live_count(), live, "no block is left behind");
+    assert_eq(fl_poison_violations(), 0, "no write outside a block or after its free");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

@@ -13,6 +13,7 @@ Generated and committed:
 - src/cosmology_data.cyr, cosmology.rs's tables: P3's presets and R2's top-hat series (model/cosmology.py);
 - tests/parity_const.cyr, which reads each constant and table back for the replay;
 - tests/orbital_truth.cyr, the exact orbits and the published numbers that tests/orbital.tcyr holds falak's runs to (emit/orbital.py);
+- tests/stellar_truth.cyr, the exact answers that tests/stellar.tcyr holds the bridge to tara to (emit/stellar.py);
 - docs/examples/*.expected, what each example prints (emit/examples.py).
 src/special.cyr and src/special_data.cyr are scripts/vendor_pramana.py's. No Rust is run.
 
@@ -26,7 +27,8 @@ The golden modules, one tests/golden/<name>.tsv each, replayed by tests/parity.t
 - `logging`: the level that BRAHMANDA_LOG and a default give (emit/logging.py). tests/logging.tcyr replays it;
 - `cosmology` (and one a Cyrius file after it): the numeric functions on the truth gate's samples and their branch points
   (emit/physics.py). tests/parity_fns.cyr, which gen.py writes, calls them.
-The bridge's module, `orbital` (emit/orbital.py), is written too. Its own suite replays it, tests/orbital.tcyr, so modules.txt does not list it.
+The bridges' modules, `orbital` and `stellar` (emit/<name>.py), are written too. Each one's own suite replays it, tests/<name>.tcyr, so
+modules.txt does not list them.
 
 The structure is falak's scripts/oracle/gen.py.
 """
@@ -48,7 +50,7 @@ import golden as G  # noqa: E402
 import mpfr_ref as M  # noqa: E402
 import sersic_fit as SF  # noqa: E402
 import rustsrc as R  # noqa: E402
-from emit import error, examples, json, logging, orbital, physics  # noqa: E402
+from emit import error, examples, json, logging, orbital, physics, stellar  # noqa: E402
 from model import background as MB  # noqa: E402
 from model import cosmology as MC  # noqa: E402
 from model import halo as MH  # noqa: E402
@@ -435,9 +437,10 @@ COMMITTED = {"src/constants.cyr": constants_file, "src/cosmology_data.cyr": cosm
              "tests/parity_const.cyr": parity_const,
              "tests/parity_fns.cyr": lambda: physics.parity_fns(MARK),
              "tests/orbital_truth.cyr": lambda: orbital.truth_file(MARK, positional),
+             "tests/stellar_truth.cyr": lambda: stellar.truth_file(MARK, positional),
              **{f"docs/examples/{n}.expected": lambda n=n: examples.text(n) for n in examples.NAMES}}
 MODULES = (constant_rows, math_rows, text_rows, error.emit, json.emit, logging.emit, *physics.MODULES)
-BRIDGES = {"orbital": orbital.emit}             # replayed by tests/<name>.tcyr, beside the library that each stands on (ADR 008)
+BRIDGES = {"orbital": orbital.emit, "stellar": stellar.emit}             # replayed by tests/<name>.tcyr, beside the library that each stands on (ADR 008)
 
 
 def committed():

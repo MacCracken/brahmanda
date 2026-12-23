@@ -35,7 +35,10 @@ Three items of the old lists are part of the port itself: adversarial inputs (ev
 
 Each lands with its own ADR, and none in 2.1.0. What the core lacks ([ADR 008](../adr/008-how-bridges-are-built.md)):
 
-- [ ] The redshift a given time before z. The stellar bridge carries it as a private helper until then
+- [ ] The redshift a given time before z. The stellar bridge carries it as a private helper, `_brahmanda_stellar_born`, until then
+- [ ] The rounding of 1/(1 + z), from which `brahmanda_age_of_universe` starts. The lookback time and the distances start from today, and do not have it.
+  With steep dark energy (w₀ above some 25) and a small z that is not 0, the age is up to some 60 units off, against the K = 16 of [ADR 004](../adr/004-two-gates-truth-and-bits.md). The stellar bridge carries the sliver
+  ([010](../adr/010-stellar-bridge.md)); the core could in the same way, and its bits would move
 - [ ] The Local Group, for bhava: its mass and next meeting from the approach of Andromeda (Kahn & Woltjer's timing argument), on hisab's rule; then a
   catalogue of its galaxies
 - [ ] Dutton & Macciò's c(M, z) above z = 0, with R₂₀₀ and r_s at that z and the paper's ranges. The core's fit is for z = 0: 8.36 for 1e12 M☉, where

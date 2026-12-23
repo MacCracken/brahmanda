@@ -1,0 +1,67 @@
+# stellar.bcyr — the bridge to tara: the two functions, and what of each is tara's and what the core's. 1.0.1 has no
+# such module, so there is no Rust to read them against; the floor is the same loop with no call.
+
+include "dist/brahmanda.cyr"
+include "lib/tara.cyr"
+include "src/stellar.cyr"
+
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var sink = 0;
+var solar: f64 = 0.0;     # a metallicity, read from memory
+var bad = 0;              # calls that were refused: a refusal is no bench of the work
+
+# One call of bench `which`, with an argument that is read from memory.
+fn call(which, c: *BrahmandaCosmology): i64 {
+    var out: f64 = solar;
+    var e = 0;
+    if (which == 1) { e = brahmanda_stellar_turnoff_mass(&out, 2.0, 10.0, solar, c, 0); }
+    if (which == 2) { e = brahmanda_stellar_birth_redshift(&out, 8.0, solar, 2.0, c, 0); }
+    if (which == 3) { e = brahmanda_stellar_birth_redshift(&out, 1.0, solar, 0.0, c, 0); }
+    if (which == 4) { out = tara_sse_ms_lifetime_myr(100.0 * solar, solar); }
+    if (which == 5) {
+        var t: TaraSseTimescales;
+        e = tara_sse_timescales(&t, 8.0, solar) - 1;
+        out = t.remnant_formation_myr;
+    }
+    if (which == 6) { e = brahmanda_age_of_universe(&out, 100.0 * solar, c, 0); }
+    if (e != 0) { bad = bad + 1; }
+    return load64(&out);
+}
+
+# Times WINDOWS windows of `calls` calls of bench `which`.
+fn measure(name, which, c: *BrahmandaCosmology, calls) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            sink = sink ^ call(which, c);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls);
+        w = w + 1;
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Times the floor, then the rest, for Planck's universe and the Sun's metallicity.
+fn main(): i64 {
+    alloc_init();
+    var c: BrahmandaCosmology;
+    bad = brahmanda_cosmology_planck2018(&c);
+    solar = 0.02;
+    measure("stellar_floor", 0, &c, 65536);
+    measure("stellar_turnoff_mass, z = 2, born at 10", 1, &c, 256);
+    measure("stellar_birth_redshift, 8 M_sun at z = 2", 2, &c, 256);
+    measure("stellar_birth_redshift, 1 M_sun today", 3, &c, 256);
+    measure("tara_sse_ms_lifetime_myr", 4, &c, 4096);
+    measure("tara_sse_timescales", 5, &c, 1024);
+    measure("age_of_universe, z = 2", 6, &c, 1024);
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

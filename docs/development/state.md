@@ -38,6 +38,28 @@ The plan of record is [`brahmanda-port-plan.md`](brahmanda-port-plan.md); its de
 
 **P3 and P4 report to the maintainer before any module is written** (plan §5).
 
+### 2.1.0 part 3, 2026-12-22: `stellar`, the bridge to tara
+
+- **What it is** ([ADR 010](../adr/010-stellar-bridge.md), [guide](../guides/bridges.md)): the mass of the stars that leave the main sequence at z in a population born
+  at z_form, and the redshift at which a star that dies at z was born. `src/stellar.cyr`, two functions and no record, in a bundle of its own. The core's sources,
+  bundle and golden rows are as they were.
+- **The truth gate** has five cases more, 98. Over two draws of 600 rows none is past K = 16: 2.2 for a turnoff and 2.9 for a birth, and 2.5 and 6.7 where the
+  expansion loiters or dark energy all but stops the clock.
+- **The bits**: 2,266 golden rows on the three targets, and 18,128 fresh ones on x86_64 with no difference. 515 of them hold tara itself: both lives of 515 stars, by tara's own reference model, run from the tag that
+  `cyrius.cyml` names (`scripts/oracle/tara_lives.py`). With a checkout of tara beside this one the gate works them out again.
+- **49 planted faults** are each caught: 48 by the golden rows, 35 of those by the suite's own checks or the fuzz harness too, and one by the suite alone. 600,000 random
+  calls broke no property.
+- **The review**: four readers and four sceptics, 22 findings. All stood, whole or in part, and are repaired. Two were wrong results, neither in a universe like ours: a
+  birth past z = 1e158, in a universe of dark energy alone, came out wrong with success; and steep dark energy (w₀ above some 25) at a small z took both answers past K, by
+  up to some 60 units, through the rounding of the 1/(1 + z) that they start from. The rest were sentences that said too much and checks that let a fault by: a refusal was
+  held to nothing but the model's own, and is now held to the core's times and tara's lives by the fuzz harness.
+- **The repairs' review**, two readers more: no wrong answer, and 7 findings in the checks and the wording, all repaired.
+- **Left in the core**: `brahmanda_age_of_universe` starts from the same rounding, and is up to some 60 units off there. It is on the [roadmap](roadmap.md), since its bits
+  would move.
+- **A consumer's project** with the guide's manifest prints the example's output. Without its own tara it does not build.
+- **The gate**: every gate passed, its six parts in three copies of the tree at once (29, 54 and 5 steps, 637 s for the longest) on a busy host, with
+  nothing skipped: the 23 suites on ELF, with bounds, with logging, on aarch64 under qemu and as PE under wine, and the truth gate at 98 cases and 9,071 rows.
+
 ### 2.1.0 part 2, 2026-12-22: `orbital`, the bridge to falak
 
 - **What it is** ([ADR 009](../adr/009-orbital-bridge.md), [guide](../guides/bridges.md)): an NFW halo's pull, and dark energy's push, for falak's integrator.
@@ -537,12 +559,12 @@ The probes' records are in [`port-parity.md`](port-parity.md).
   `benches/`. Frozen at `rust-old/`.
 - **Cyrius port**: 27 files in `dist/brahmanda.cyr`, 7,339 lines, of which 1,120 are pramana's special functions and 1,581 constants and tables,
   nearly all generated; and the scaffold binary (`src/main.cyr`).
-- **The bridges**: `src/orbital.cyr`, 133 lines, in `dist/brahmanda-orbital.cyr`.
+- **The bridges**: `src/orbital.cyr`, 133 lines, in `dist/brahmanda-orbital.cyr`; and `src/stellar.cyr`, 203, in `dist/brahmanda-stellar.cyr`.
 
 ## Tests
 
-22 suites with 1,702 assertions, among them the replay of 29,723 golden rows of the core and 1,550 of `orbital` on the three targets, and of 554 log
-levels; 10 fuzz harnesses; and 8 bench files. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts for all 343 tests, one of them not carried,
+23 suites with 1,965 assertions, among them the replay of 29,723 golden rows of the core, 1,550 of `orbital` and 2,266 of `stellar` on the three targets,
+and of 554 log levels; 11 fuzz harnesses; and 9 bench files. The Rust test ledger ([`rust-test-ledger.md`](rust-test-ledger.md)) accounts for all 343 tests, one of them not carried,
 all 25 benches and the example. The bridges' are not in it: 1.0.1 has none.
 
 ## Dependencies
@@ -564,15 +586,9 @@ mention brahmanda, and joshua has no repository here (read 2026-12-22). Consumer
 | Part of 2.1.0 | Status |
 |---|---|
 | 1: falak 2.1.1 and tara 2.1.2 as optional dependencies, and the gate made ready for bridges | done 2026-12-22 (`f42639b`) |
-| 2: `orbital` ([009](../adr/009-orbital-bridge.md)) | done 2026-12-22 |
-| 3: `stellar` ([010](../adr/010-stellar-bridge.md)) | next |
-| 4: the guide's two corrections, the release's text, the full gate, and `VERSION` on the maintainer's word | |
-
-For part 3:
-
-- `literals.py` takes a `# lit:` mark in a file with an `# own:` line since part 2. `stellar`'s 0.1, 0.03, 0.0001 and 1e-9, which are not exact, need one each.
-- `doc_code.py`'s and `gen.py`'s tables `BRIDGES`, `constants.py`'s set `BRIDGED` if a source of its own is read, `emit/examples.py`'s `NAMES` and the guide each get a line for the bridge. The gate asks for the example, for
-  its model and for the suite.
+| 2: `orbital` ([009](../adr/009-orbital-bridge.md)) | done 2026-12-22 (`53ca002`) |
+| 3: `stellar` ([010](../adr/010-stellar-bridge.md)) | done 2026-12-22 |
+| 4: the guide's two corrections, the release's text, the full gate, and `VERSION` on the maintainer's word | next |
 
 For part 4: the release's text names hisab alone, and a bridge's bundle needs falak or tara beside it.
 

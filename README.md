@@ -106,6 +106,8 @@ All of these are in one bundle, `dist/brahmanda.cyr`, and a program built with `
 
 - `orbital`, on falak: a satellite galaxy's past and future in a halo, with or without an edge and dark energy's push. It is
   `dist/brahmanda-orbital.cyr`, from 2.1.0 on ([guide](docs/guides/bridges.md)).
+- `stellar`, on tara: the mass of the stars that leave the main sequence at a redshift, in a population all born at an earlier one, and when a star that dies there was born. It is
+  `dist/brahmanda-stellar.cyr`, from 2.1.0 on too.
 
 ## Building
 
@@ -135,7 +137,7 @@ program that names brahmanda in its manifest. A release's `brahmanda.cyr` by its
 the stdlib's `ganita` and hisab 3.6.0's bundle.
 
 falak and tara are in `cyrius.cyml` as optional dependencies, for the bridges ([ADR 008](docs/adr/008-how-bridges-are-built.md)): `orbital` stands on falak, and
-`stellar`, which 2.1.0 is to have too, on tara. A program that uses no bridge gets neither, and one that does lists the bridge's library itself.
+`stellar` on tara. A program that uses no bridge gets neither, and one that does lists the bridge's library itself.
 
 ## Documentation
 

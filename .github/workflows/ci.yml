@@ -17,9 +17,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # CI is the gate: it runs scripts/gates.sh whole, on the three targets, as the maintainer does, in its six parts, each on a runner of
-# its own. The gate's `reference` part fails if the list below is not every part it has. Three things need what a runner
+# its own. The gate's `reference` part fails if the list below is not every part it has. Four things need what a runner
 # has not, and the log names each: the checks against the published sources (fetched once by hand), src/special*.cyr against a
-# checkout of pramana, and the upstream ledger's look into ../cyrius and ../ganita.
+# checkout of pramana, the stars' lives against one of tara, and the upstream ledger's look into ../cyrius and ../ganita.
 jobs:
   gates:
     name: Gates, ${{ matrix.part }}

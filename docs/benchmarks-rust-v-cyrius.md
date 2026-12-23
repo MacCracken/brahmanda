@@ -151,3 +151,18 @@ falling from 5.6 to 5.3; the three runs are within 0.6% of each other, and the f
 | the same with no perturbation | 190 |
 
 A step asks for the pull four times. A billion years of a satellite's orbit, by steps of a million years, is under a millisecond.
+
+**`stellar`** (`tests/stellar.bcyr`, 2026-12-22, cyrius 6.7.24, tara 2.1.2): the least of three runs on core 3, on a host busy with other work
+(load average 8); the floor, 4 ns, is not taken off.
+
+| Bench | ns |
+|---|---:|
+| `brahmanda_stellar_turnoff_mass`, z = 2, born at 10 | 39,182 |
+| `brahmanda_stellar_birth_redshift`, 8 M☉ at z = 2 | 67,220 |
+| the same, 1 M☉ today | 106,192 |
+| `tara_sse_ms_lifetime_myr`, the main sequence alone | 562 |
+| `tara_sse_timescales`, all of a star's life | 18,001 |
+| `brahmanda_age_of_universe`, z = 2 | 43,535 |
+
+A turnoff halves some 50 times, each by a life of tara's. A birth asks for the age of the universe first, to see that the star does not outlive it, and
+for tara's life; the search itself is a few microseconds for a short life, and some 45 for one of 12 billion years.

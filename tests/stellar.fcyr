@@ -1,0 +1,245 @@
+# stellar.fcyr — the bridge to tara on random arguments, under `cyrius fuzz --poison=ab --bounds`: cosmologies around
+# the presets and far from them, redshifts from today to far back, masses and metallicities over tara's ranges and past
+# them, and random bits in one argument in sixteen.
+#
+# Whatever the arguments, each function either gives a finite number or refuses with a code it can give, and leaves
+# `out` as it was. A mass is one of tara's, and a birth is before the death. brahmanda's lookback times, which the
+# bridge does not call, agree with both answers: the time between the two redshifts is the star's life. They bear out
+# the refusals too: of good arguments, a turnoff is refused only for a time that no star of tara's lives, and a birth
+# only for a star older than the universe.
+
+include "dist/brahmanda.cyr"
+include "lib/tara.cyr"
+include "src/stellar.cyr"
+
+const ROUNDS = 4000;
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var calls = 0;
+var refused = 0;
+var seen: i64[8];    # how often each code came up
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn roll(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# A uniform f64 in [0, 1).
+#must_use
+fn unit(): f64 {
+    var top = roll() >> 11;
+    var u: f64 = f64_from(top) / 9007199254740992.0;
+    return u;
+}
+
+# x, or one time in sixteen an f64 of random bits, a quarter of them no number at all.
+#must_use
+fn maybe(x: f64): f64 {
+    var bits = roll();
+    if ((bits & 15) != 0) { return x; }
+    bits = roll();
+    if ((roll() & 3) == 0) { bits = bits | 0x7FF0000000000000; }
+    return load64(&bits);
+}
+
+# e^u for a u drawn from [lo, hi).
+#must_use
+fn spread(lo: f64, hi: f64): f64 {
+    var u: f64 = lo + (hi - lo) * unit();
+    return _brahmanda_exp(u);
+}
+
+# Counts a property that does not hold, and names it and the round.
+fn want(ok, what: cstring, round): i64 {
+    if (ok == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 20) {
+        print(what, strlen(what));
+        print(" in round ", 10);
+        print_num(round);
+        println("");
+    }
+    return 0;
+}
+
+# Makes `c` a random cosmology: half of them ΛCDM, some with no matter, one in eight with any number in any field.
+# 1 when the core takes it.
+fn some_cosmology(c: *BrahmandaCosmology): i64 {
+    var h: f64 = spread(-2.0, 0.5);
+    var om: f64 = 1.5 * unit();
+    if ((roll() & 7) == 0) { om = 0.0; }
+    var ok: f64 = 0.0;
+    if ((roll() & 1) == 0) { ok = 0.4 * unit() - 0.2; }
+    var orad: f64 = 0.001 * unit();
+    var w0: f64 = -1.0;
+    var wa: f64 = 0.0;
+    if ((roll() & 1) == 0) {
+        w0 = unit() - 1.5;
+        wa = 1.6 * unit() - 0.8;
+    }
+    var e = brahmanda_cosmology_new(c, h, om, 0.1 * om, ok, orad, 0.965, 0.811, w0, wa, 2.7255, 0);
+    if ((roll() & 7) == 0) {
+        var cells = c;
+        var k = 0;
+        while (k < 13) {
+            var x: f64 = maybe(load64(cells + 8 * k));
+            store64(cells + 8 * k, load64(&x));
+            k = k + 1;
+        }
+    }
+    return e == BRAHMANDA_ERR_NONE;
+}
+
+# A redshift: today, of the last billions of years, or far back.
+#must_use
+fn redshift(): f64 {
+    var kind = roll() & 3;
+    var u: f64 = unit();
+    if (kind == 0) { return 0.0; }
+    if (kind == 1) { return spread(-14.0, 7.0); }
+    return 6.0 * u;
+}
+
+# 1 when the time from redshift `from` to `to` by the core's lookback times is `life` million years, to what is left of
+# their digits. 0 when the core gives no such times: then the bridge has none to give either.
+#must_use
+fn takes(from: f64, to: f64, life: f64, c: *BrahmandaCosmology): i64 {
+    var early: f64 = 0.0;
+    var late: f64 = 0.0;
+    var steep: f64 = f64_abs(c.w0) + f64_abs(c.wa);
+    if (steep > 10000.0) { return 1; }                      # neither has its digits then
+    if (brahmanda_lookback_time(&early, from, c, 0) != BRAHMANDA_ERR_NONE) { return 0; }
+    if (brahmanda_lookback_time(&late, to, c, 0) != BRAHMANDA_ERR_NONE) { return 0; }
+    var off: f64 = f64_abs((early - late) * 1000.0 - life);
+    return off <= 0.0000000000001 * (early * 1000.0 + life);
+}
+
+# 1 when a metallicity is one of tara's.
+#must_use
+fn is_metal(x: f64): i64 {
+    return x >= 0.0001 && x <= 0.03;
+}
+
+# 1 when tara has no star that leaves the main sequence then, or the core no time to say so by: what a turnoff of good
+# arguments is refused for.
+#must_use
+fn none_leaves(z: f64, z_form: f64, metallicity: f64, c: *BrahmandaCosmology): i64 {
+    var early: f64 = 0.0;
+    var late: f64 = 0.0;
+    if (brahmanda_lookback_time(&early, z_form, c, 0) != BRAHMANDA_ERR_NONE) { return 1; }
+    if (brahmanda_lookback_time(&late, z, c, 0) != BRAHMANDA_ERR_NONE) { return 1; }
+    var t: f64 = (early - late) * 1000.0;
+    var slop: f64 = 0.0000000000001 * early * 1000.0;
+    var shortest: f64 = tara_sse_ms_lifetime_myr(100.0, metallicity);
+    var longest: f64 = tara_sse_ms_lifetime_myr(0.1, metallicity);
+    return t <= shortest + slop || t >= longest - slop;
+}
+
+# 1 when a star outlives the universe, or lives to within the last digits of its age, or the core has no age: what a
+# birth of good arguments is refused for.
+#must_use
+fn outlives(mass: f64, metallicity: f64, z: f64, c: *BrahmandaCosmology): i64 {
+    var age: f64 = 0.0;
+    if (brahmanda_age_of_universe(&age, z, c, 0) != BRAHMANDA_ERR_NONE) { return 1; }
+    var t: TaraSseTimescales;
+    if (tara_sse_timescales(&t, mass, metallicity) == 0) { return 0; }
+    return t.remnant_formation_myr >= age * 1000.0 * (1.0 - 0.000000000000001);
+}
+
+# What a refusal has to be: a code that the function gives, with the same in the record, and `out` as it was.
+fn no(e, out: f64, err: *BrahmandaError, k): i64 {
+    refused = refused + 1;
+    want(out == 7.0, "a refusal leaves out as it was", k);
+    var known = e == BRAHMANDA_ERR_NON_FINITE || e == BRAHMANDA_ERR_INVALID_STRUCTURE;
+    known = known || e == BRAHMANDA_ERR_INVALID_GALAXY || e == BRAHMANDA_ERR_COMPUTATION;
+    want(known, "a refusal's code is one the function gives", k);
+    if (known == 1) { seen[e] = seen[e] + 1; }
+    if (err != 0) { want(err.code == e, "the error record has the code", k); }
+    return 0;
+}
+
+# The turnoff of a random population: 1 when there is one.
+fn turnoff(c: *BrahmandaCosmology, err: *BrahmandaError, k): i64 {
+    var z: f64 = maybe(redshift());
+    var z_form: f64 = z + spread(-7.0, 5.0);
+    if ((roll() & 15) == 0) { z_form = maybe(redshift()); }
+    var metallicity: f64 = maybe(spread(-9.5, -3.4));
+    var out: f64 = 7.0;
+    calls = calls + 1;
+    var e = brahmanda_stellar_turnoff_mass(&out, z, z_form, metallicity, c, err);
+    if (e != BRAHMANDA_ERR_NONE) {
+        var good = z >= 0.0 && z_form > z && _brahmanda_is_finite(z_form) == 1 && is_metal(metallicity) == 1;
+        if (good == 1) { want(none_leaves(z, z_form, metallicity, c), "a turnoff is refused for a reason", k); }
+        return no(e, out, err, k);
+    }
+    want(out >= 0.1 && out <= 100.0, "the mass is one of tara's", k);
+    var life: f64 = tara_sse_ms_lifetime_myr(out, metallicity);
+    want(takes(z_form, z, life, c), "the turnoff's life is the time that passed", k);
+    return 1;
+}
+
+# The birth of a random star: 1 when there is one.
+fn birth(c: *BrahmandaCosmology, err: *BrahmandaError, k): i64 {
+    var mass: f64 = maybe(spread(-0.5, 4.7));
+    var metallicity: f64 = maybe(spread(-9.5, -3.4));
+    var z: f64 = maybe(redshift());
+    var out: f64 = 7.0;
+    calls = calls + 1;
+    var e = brahmanda_stellar_birth_redshift(&out, mass, metallicity, z, c, err);
+    if (e != BRAHMANDA_ERR_NONE) {
+        var good = mass >= 0.1 && mass <= 100.0 && z >= 0.0 && _brahmanda_is_finite(z) == 1;
+        if (good == 1 && is_metal(metallicity) == 1) {
+            want(outlives(mass, metallicity, z, c), "a birth is refused for a reason", k);
+        }
+        return no(e, out, err, k);
+    }
+    want(_brahmanda_is_finite(out), "a success is finite", k);
+    var t: TaraSseTimescales;
+    want(tara_sse_timescales(&t, mass, metallicity), "a star of tara's", k);
+    var e2: f64 = _brahmanda_e2_of_z(z, c);
+    var step: f64 = (1.0 + z) * f64_sqrt(e2) * c.h0_si * _BRAHMANDA_GYR_S * t.remnant_formation_myr / 1000.0;
+    var close: f64 = z + 0.501 * step;                      # z when the whole life is less than half of its last digit
+    want(out > z || (out == z && close == z), "a star is born before it dies", k);
+    want(takes(out, z, t.remnant_formation_myr, c), "from birth to death is the star's life", k);
+    return 1;
+}
+
+# Runs the rounds; a property that failed fails the harness.
+fn main(): i64 {
+    alloc_init();
+    var masses = 0;
+    var births = 0;
+    var k = 0;
+    while (k < ROUNDS) {
+        var c: BrahmandaCosmology;
+        var err: BrahmandaError;
+        brahmanda_error_init(&err, 0);
+        var at = 0;
+        if ((k & 1) == 1) { at = &err; }
+        if (some_cosmology(&c) == 1) {
+            masses = masses + turnoff(&c, at, k);
+            births = births + birth(&c, at, k);
+        }
+        brahmanda_error_drop(&err);
+        k = k + 1;
+    }
+    want(masses > ROUNDS / 3 && births > ROUNDS / 3, "a good part of the calls have an answer", k);
+    var each = seen[BRAHMANDA_ERR_NON_FINITE] > 0 && seen[BRAHMANDA_ERR_INVALID_STRUCTURE] > 0;
+    each = each && seen[BRAHMANDA_ERR_INVALID_GALAXY] > 0 && seen[BRAHMANDA_ERR_COMPUTATION] > 0;
+    want(each, "each way to refuse came up", k);
+    print("fuzz: ", 6);
+    print_num(calls);
+    print(" calls, ", 8);
+    print_num(refused);
+    print(" refused, ", 10);
+    print_num(bad);
+    println(" properties broken");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

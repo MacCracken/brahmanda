@@ -9,11 +9,13 @@ binary64 value the port stores.
 import math
 from typing import Callable, NamedTuple
 
+import tara_lives
 from model import background as MB
 from model import cosmology as MC
 from model import halo as MH
 from model import orbital as MO
 from model import power as MP
+from model import stellar as MS
 from model import web as MW
 
 from . import background as TB
@@ -21,6 +23,7 @@ from . import halo as TH
 from . import orbital as TO
 from . import power as TP
 from . import real as TR
+from . import stellar as TS
 from . import web as TW
 
 FIELDS = TB.FIELDS
@@ -690,4 +693,113 @@ def orbital_cases():
         Case("orbital.step", orbital_state, lambda *c: MO.step(halo(*c[:4]), c[4], c[5:11], c[11]), TO.step, "rrrrrr", 2)]
 
 
-CASES = background_cases() + window_cases() + record_cases() + power_cases() + halo_cases() + web_cases() + orbital_cases()
+# ── the bridge to tara (ADR 010) ────────────────────────────────────────────────────────────────────────────────────
+
+def metallicity(r):
+    return r.choice((lg(r, 0.0001, 0.03), lg(r, 0.0001, 0.03), 0.0001, 0.001, 0.02, 0.03))
+
+
+def a_time(r, draw=cosmo):
+    """(z, a higher redshift, a cosmology)."""
+    z = r.choice((0.0, r.uniform(0.0, 3.0), lg(r, 1e-6, 1.0), lg(r, 1.0, 8.0)))
+    z_form = r.choice((10.0, z + (1.0 + z) * lg(r, 3e-4, 30.0), z + lg(r, 0.1, 1000.0)))
+    return z, z_form, *draw(r, z_form, z)
+
+
+def uneven(r):
+    """(z, a cosmology) whose expansion pauses before z, or that dark energy all but stops the clock of for a while: the core's two hard kinds."""
+    return loitering(r) if r.random() < 0.5 else hump(r)
+
+
+def soon(r):
+    """A redshift near 0 and not 0, where 1/(1 + z) is rounded and a hump at its steepest."""
+    return lg(r, 1e-8, 0.3)
+
+
+def an_uneven_time(r):
+    end, *f = uneven(r)
+    return r.choice((end * r.random(), min(soon(r), 0.9 * end))), end, *f
+
+
+def an_uneven_moment(r):
+    """(the age of the universe in millions of years, a redshift, a cosmology), as a_moment's."""
+    while True:
+        (end, *f), z = uneven(r), soon(r)
+        z = r.choice((0.0, z, z, end))
+        try:
+            return 1000.0 * MB.age_of_universe(z, MC.Cosmology(*f)), z, *f
+        except MS.N.BrahmandaError:
+            continue
+
+
+def stellar_turnoff_args(r, time=a_time):
+    """Two redshifts, a metallicity and a cosmology between which some star's main sequence ends."""
+    while True:
+        z, z_form, *f = time(r)
+        args = z, z_form, metallicity(r), *f
+        try:
+            stellar_turnoff(*args)
+        except MS.N.BrahmandaError:
+            continue
+        return args
+
+
+def a_moment(r, draw):
+    """(the age of the universe in millions of years, a redshift, a cosmology)."""
+    while True:
+        z = r.choice((0.0, r.uniform(0.0, 3.0), lg(r, 1e-6, 1.0), lg(r, 1.0, 100.0)))
+        f = draw(r, z)
+        try:
+            return 1000.0 * MB.age_of_universe(z, MC.Cosmology(*f)), z, *f
+        except MS.N.BrahmandaError:
+            continue
+
+
+def birth_alone(r):
+    """A life, a redshift and a universe of dark energy alone, whose age is 1/(q H0) for q = 3 (1 + w0)/2 and whose births go back to any redshift: the
+    life is drawn by ln(1 + z) at the birth, up to that of 1e149, or to where a part in 1e10 of the age is left. Nearer the beginning than an f64
+    of the life can say, there is no birth to find."""
+    f = record((r.uniform(0.5, 1.0), 0.0, 0.0, 0.0, 0.0, 0.965, 0.811, -1.0 + lg(r, 1e-3, 0.3), 0.0, 2.7255))
+    c, z = MC.Cosmology(*f), r.choice((0.0, soon(r), r.uniform(0.0, 5.0)))
+    q, x = 1.5 * (1.0 + c.w0), math.log1p(z)
+    far = x + lg(r, 1e-4, min(343.0 - x, 23.0 / q))
+    return (math.exp(-q * x) - math.exp(-q * far)) / (q * c.h0_si * MB.GYR_S) * 1000.0, z, *f
+
+
+def stellar_birth_args(r, moment=lambda r: a_moment(r, cosmo_age)):
+    """A life, a redshift and a cosmology old enough by then: tara's lives, any other, and one that takes all but the first moments."""
+    while True:
+        age, z, *f = moment(r)
+        life = r.choice((r.choice(LIVES), r.choice(LIVES), lg(r, 1.0, 20000.0), age * (1.0 - lg(r, 1e-10, 0.1))))
+        if life < age:
+            return life, z, *f
+
+
+LIVES = list(tara_lives.recorded().values())
+
+
+def stellar_turnoff(z, z_form, metal, *f):
+    return MS.turnoff_mass(z, z_form, metal, MC.Cosmology(*f))
+
+
+# Dark energy at its steepest near today, at redshifts whose 1/(1 + z) is rounded badly: 17 and 35 units off without the clock's slip (ADR 010).
+STEEP_TURNOFF = (2.4118265971614368e-08, 0.5473591781690246, 0.0001, *record((0.7, 0.2690884406900731, 0.04, 0.1, 9.2e-5, 0.965, 0.8,
+                                                                              72.8699257751136, -75.01102905904435, 2.7255)))
+STEEP_BIRTH = (146.9678111843876, 2.3656979258863633e-06, *record((0.7, 0.31820848699522114, 0.04, 0.1, 0.0, 0.965, 0.811, 75.18911672284555,
+                                                                    -85.88092864142862, 2.7255)))
+
+
+def stellar_cases():
+    def turnoff(name, args, cost, edges=()):
+        return Case(f"stellar.turnoff_mass{name}", args, stellar_turnoff, lambda z, z_form, metal, *f: TS.turnoff_mass(z, z_form, metal, TB.Cosmo(f)),
+                    cost=cost, moved=(0, 1, 2, *(n + 2 for n in (*E_IN[1:], H0))), edges=edges)
+
+    def birth(name, args, cost, edges=()):
+        return Case(f"stellar.birth_redshift{name}", args, lambda life, z, *f: MS.born(life, z, MC.Cosmology(*f)),
+                    lambda life, z, *f: TS.born(life, z, TB.Cosmo(f)), cost=cost, moved=(0, 1, *(n + 1 for n in (*E_IN[1:], H0))), edges=edges)
+    return [turnoff("", stellar_turnoff_args, 20), turnoff(".uneven", lambda r: stellar_turnoff_args(r, an_uneven_time), 60, [STEEP_TURNOFF]),
+            birth("", stellar_birth_args, 20), birth(".uneven", lambda r: stellar_birth_args(r, an_uneven_moment), 60, [STEEP_BIRTH]),
+            birth(".alone", birth_alone, 20)]
+
+
+CASES = background_cases() + window_cases() + record_cases() + power_cases() + halo_cases() + web_cases() + orbital_cases() + stellar_cases()

@@ -81,12 +81,14 @@ modules = [
     "src/angular.cyr",
 ]
 
-# The bridges, a bundle each (ADR 008): dist/brahmanda-orbital.cyr on falak.
+# The bridges, a bundle each (ADR 008): dist/brahmanda-orbital.cyr on falak, dist/brahmanda-stellar.cyr on tara.
 [lib.orbital]
 modules = ["src/orbital.cyr"]
 
-# One feature a bridge. `stellar`'s bundle, [lib.stellar], joins with its source file. The Rust crate's `std` and `full` have no
-# meaning here, and `logging` is -D BRAHMANDA_LOGGING (D6).
+[lib.stellar]
+modules = ["src/stellar.cyr"]
+
+# One feature a bridge. The Rust crate's `std` and `full` have no meaning here, and `logging` is -D BRAHMANDA_LOGGING (D6).
 [features]
 default = []
 orbital = ["falak"]
